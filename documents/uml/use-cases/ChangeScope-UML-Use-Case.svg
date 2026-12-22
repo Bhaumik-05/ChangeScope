@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1765" height="2072" viewBox="0 0 1765 2072" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#10294A" text-anchor="middle">
+  <title>ChangeScope use case diagram (SRS v2.1)</title>
+  <defs>
+    <marker id="open" viewBox="0 0 20 20" refX="18" refY="10" markerWidth="20" markerHeight="20" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M2 1 L18 10 L2 19" fill="none" stroke="#10294A" stroke-width="3"/>
+    </marker>
+    <g id="actor" fill="none" stroke="#10294A" stroke-width="3.5">
+      <circle cx="0" cy="-44" r="16"/>
+      <path d="M0 -28 V26 M-32 0 H32 M-28 63 L0 26 L28 63"/>
+    </g>
+  </defs>
+  <rect width="1765" height="2072" fill="#FFFFFF"/>
+
+  <!-- System boundary -->
+  <rect x="287" y="27" width="1204" height="2018" fill="none" stroke="#10294A" stroke-width="2"/>
+  <text x="889" y="80" font-size="39">ChangeScope</text>
+
+  <!-- Associations -->
+  <g fill="none" stroke="#45607A" stroke-width="2">
+    <!-- Developer -->
+    <path d="M184 1147 L361 152 H615"/>
+    <path d="M184 1147 L361 260 H615"/>
+    <path d="M184 1147 L361 369 H615"/>
+    <path d="M184 1147 L361 477 H615"/>
+    <path d="M184 1147 L361 585 H615"/>
+    <path d="M184 1147 L361 694 H615"/>
+    <path d="M184 1147 L361 802 H615"/>
+    <path d="M184 1147 H352"/>
+    <path d="M184 1147 L361 1637 H615"/>
+    <path d="M184 1147 L361 1745 H615"/>
+    <path d="M184 1147 L361 1854 H615"/>
+    <path d="M184 1147 L361 1962 H615"/>
+    <!-- GitHub Platform -->
+    <path d="M1107 152 H1471 L1599 334"/>
+    <path d="M1107 260 H1471 L1599 334"/>
+    <path d="M1107 369 H1471 L1599 334"/>
+    <path d="M1107 477 H1471 L1599 334"/>
+    <path d="M699 1106 L841 1056 V878 H1522 V394 L1599 334"/>
+    <!-- Gemini API -->
+    <path d="M1444 1274 H1511 L1599 1384"/>
+    <path d="M1444 1497 H1511 L1599 1384"/>
+  </g>
+  <g font-size="22" fill="#45607A">
+    <text x="1277" y="461">{remote only}</text>
+    <text x="1272" y="862">{remote only}</text>
+  </g>
+
+  <!-- Include and extend -->
+  <g fill="none" stroke="#10294A" stroke-width="2.8" stroke-dasharray="11 7">
+    <path d="M561 1085 V1006" marker-end="url(#open)"/>
+    <path d="M561 1339 V1453" marker-end="url(#open)"/>
+    <path d="M1198 1115 V1006" marker-end="url(#open)"/>
+    <path d="M952 1159 H785" marker-end="url(#open)"/>
+    <path d="M952 1274 H892 V1234 H805" marker-end="url(#open)"/>
+    <path d="M952 1497 H857 V1369 L746 1297" marker-end="url(#open)"/>
+  </g>
+  <g font-size="25">
+    <text x="475" y="1055">«include»</text>
+    <text x="475" y="1406">«include»</text>
+    <text x="1282" y="1071">«include»</text>
+    <text x="864" y="1139">«extend»</text>
+    <text x="879" y="1211">«extend»</text>
+    <text x="931" y="1420">«extend»</text>
+  </g>
+
+  <!-- Use cases -->
+  <g fill="#EEF3FA" stroke="#1F5288" stroke-width="2.4">
+    <ellipse cx="861" cy="152" rx="246" ry="44"/>
+    <ellipse cx="861" cy="260" rx="246" ry="44"/>
+    <ellipse cx="861" cy="369" rx="246" ry="44"/>
+    <ellipse cx="861" cy="477" rx="246" ry="44"/>
+    <ellipse cx="861" cy="585" rx="246" ry="44"/>
+    <ellipse cx="861" cy="694" rx="246" ry="44"/>
+    <ellipse cx="861" cy="802" rx="246" ry="44"/>
+    <ellipse cx="561" cy="962" rx="246" ry="44"/>
+    <ellipse cx="561" cy="1497" rx="246" ry="44"/>
+    <ellipse cx="1198" cy="962" rx="246" ry="44"/>
+    <ellipse cx="1198" cy="1159" rx="246" ry="44"/>
+    <ellipse cx="1198" cy="1274" rx="246" ry="44"/>
+    <ellipse cx="1198" cy="1497" rx="246" ry="44"/>
+    <ellipse cx="861" cy="1637" rx="246" ry="44"/>
+    <ellipse cx="861" cy="1745" rx="246" ry="44"/>
+    <ellipse cx="861" cy="1854" rx="246" ry="44"/>
+    <ellipse cx="861" cy="1962" rx="246" ry="44"/>
+    <ellipse cx="561" cy="1212" rx="246" ry="127" fill="#DEEAFA"/>
+    <path d="M325 1176 H797" stroke-width="2"/>
+  </g>
+  <g font-size="20" fill="#1F5288">
+    <text x="861" y="144">UC-01</text>
+    <text x="861" y="252">UC-03</text>
+    <text x="861" y="361">UC-17</text>
+    <text x="861" y="469">UC-04</text>
+    <text x="861" y="577">UC-02</text>
+    <text x="861" y="686">UC-16</text>
+    <text x="861" y="794">UC-05</text>
+    <text x="561" y="954">UC-08</text>
+    <text x="561" y="1125">UC-06</text>
+    <text x="561" y="1489">UC-07</text>
+    <text x="1198" y="954">UC-18</text>
+    <text x="1198" y="1151">UC-09</text>
+    <text x="1198" y="1266">UC-10</text>
+    <text x="1198" y="1489">UC-11</text>
+    <text x="861" y="1629">UC-12</text>
+    <text x="861" y="1737">UC-13</text>
+    <text x="861" y="1846">UC-14</text>
+    <text x="861" y="1954">UC-15</text>
+  </g>
+  <g font-size="27">
+    <text x="861" y="173">Sign In with GitHub</text>
+    <text x="861" y="281">Manage Repositories</text>
+    <text x="861" y="390">Browse Repository Revisions</text>
+    <text x="861" y="498">Index Repository</text>
+    <text x="861" y="606">Sign Out</text>
+    <text x="861" y="715">Initialize Local Project</text>
+    <text x="861" y="823">Explore Dependencies</text>
+    <text x="561" y="983">Assess Change Impact</text>
+    <text x="561" y="1159" font-size="28">Analyze Code Changes</text>
+    <text x="561" y="1518">Recommend Relevant Tests</text>
+    <text x="1198" y="983">Explain ML Prediction</text>
+    <text x="1198" y="1180">Predict Defect Risk</text>
+    <text x="1198" y="1295">Generate AI Explanations</text>
+    <text x="1198" y="1518">Suggest Test Scenarios</text>
+    <text x="861" y="1658">Monitor Job Status</text>
+    <text x="861" y="1766">View Analysis Reports</text>
+    <text x="861" y="1875">View Analysis History</text>
+    <text x="861" y="1983">Generate JSON Report</text>
+  </g>
+  <g font-size="22">
+    <text x="561" y="1204">extension points</text>
+    <g font-weight="normal">
+      <text x="561" y="1233">Defect risk estimation</text>
+      <text x="561" y="1261">Analysis explanation</text>
+      <text x="561" y="1289">Test scenario suggestions</text>
+    </g>
+  </g>
+
+  <!-- Actors -->
+  <use href="#actor" x="152" y="1147"/>
+  <use href="#actor" x="1631" y="334"/>
+  <use href="#actor" x="1631" y="1384"/>
+  <g font-size="22">
+    <text x="118" y="1241">Developer</text>
+    <text x="1639" y="429">GitHub Platform</text>
+    <text x="1631" y="1478">Gemini API</text>
+  </g>
+</svg>
