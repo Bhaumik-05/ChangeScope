@@ -1,6 +1,6 @@
 # ChangeScope use cases
 
-[Software requirements specification v2.1](../../SRS00.md)
+[Software requirements specification v3.0](../../SRS01.md)
 
 The Developer uses ChangeScope to explore the dependencies of a MERN application and assess changes to it. Coverage includes React, Node.js, Express, MongoDB access, HTML and CSS. GitHub Platform supplies authentication and remote repository data. Gemini API provides explanations and test scenario suggestions. Model training and evaluation run offline, outside this application boundary.
 
@@ -55,7 +55,7 @@ Diagram source: [ChangeScope-UML-Use-Case.svg](ChangeScope-UML-Use-Case.svg). Ed
 
 **Preconditions**  The developer is signed in and has the necessary GitHub permissions.
 
-**Description**  View, connect or disconnect a repository. ChangeScope verifies access before saving a connection. Disconnecting leaves the GitHub repository intact.
+**Description**  View, connect or disconnect a repository. ChangeScope verifies access before saving a connection. Disconnecting deletes the clone, graphs, jobs and reports in ChangeScope and leaves the GitHub repository intact.
 
 ### UC-04 — Index Repository
 
@@ -91,7 +91,7 @@ Diagram source: [ChangeScope-UML-Use-Case.svg](ChangeScope-UML-Use-Case.svg). Ed
 
 **Preconditions**  The developer can read the base and head revisions.
 
-**Description**  Compare local commits, remote commits or a manually selected GitHub pull request. ChangeScope classifies code, interface, markup, styling and data-access changes, assesses impact and ranks tests. It keeps a file-level change when no finer match is possible. The deterministic report remains available if ML or Gemini is disabled, unavailable or rate-limited, and shows the status of each. Local comparisons work offline.
+**Description**  Compare local commits, remote commits or a manually selected GitHub pull request. The comparison starts from the merge base. ChangeScope classifies code, interface, markup, styling and data-access changes, assesses impact and ranks tests. It keeps a file-level change when no finer match is possible. The deterministic report remains available if ML or Gemini is disabled, unavailable or rate-limited, and shows the status of each. Local comparisons work offline.
 
 ### UC-07 — Recommend Relevant Tests
 
@@ -139,7 +139,7 @@ Diagram source: [ChangeScope-UML-Use-Case.svg](ChangeScope-UML-Use-Case.svg). Ed
 
 **Requirements**  FR-31
 
-**Preconditions**  Gemini is enabled, within its free quota and permitted for the repository. It is off by default for private repositories, which need explicit authorization.
+**Preconditions**  Gemini is enabled, within its free quota and permitted for the repository. It is disabled for private repositories in this version.
 
 **Description**  ChangeScope sends sanitized evidence to Gemini in one bounded request shared with UC-11. Source code, raw diffs, secrets and personal data are never sent. ChangeScope validates the response and its evidence references, then labels the summary as AI-generated. The summary never changes measured results.
 
@@ -246,8 +246,3 @@ Diagram source: [ChangeScope-UML-Use-Case.svg](ChangeScope-UML-Use-Case.svg). Ed
 ## Requirements outside the diagram
 
 FR-26, FR-28, the training part of FR-27 and the model comparison in FR-30 are offline development work, so they have no use case here. All other functional requirements map to at least one use case above.
-
-## Open questions
-
-- How does a developer authorize Gemini for a private repository? NFR-02 requires explicit authorization, but the SRS defines no screen, endpoint or command for it.
-- Can the CLI request ML predictions or Gemini output? The SRS guarantees offline deterministic analysis and keeps the intelligence endpoints private, but does not say whether the CLI can reach them through the hosted API.

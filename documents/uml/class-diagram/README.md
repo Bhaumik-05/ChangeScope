@@ -1,8 +1,8 @@
 # ChangeScope class diagrams
 
-[Software requirements specification v2.1](../../SRS00.md)
+[Software requirements specification v3.0](../../SRS01.md)
 
-Two views: the domain model that the analysis produces, and the components that produce it. Types are language-neutral because the M02–M05 language is still open (SRS §8). Class names, operations and signatures are **a proposed design**; the SRS defines behaviour, not classes.
+Two views: the domain model that the analysis produces, and the components that produce it. The engine is written in TypeScript; the types below stay language-neutral. The SRS defines behaviour, not classes. Field details are in [contracts](../../architecture/contracts.md).
 
 ## Domain model
 
@@ -27,6 +27,7 @@ classDiagram
     class Entity {
         <<abstract>>
         +String id
+        +String key
         +EntityKind kind
         +String qualifiedName
         +Layer layer
@@ -64,7 +65,8 @@ classDiagram
         +SourceRange location
     }
     class AnalysisReport {
-        +String baseSha
+        +String requestedBaseSha
+        +String effectiveBaseSha
         +String headSha
         +String engineVersion
         +float structuralImpactScore
@@ -73,6 +75,7 @@ classDiagram
         +toJson() String
     }
     class ChangedEntity {
+        +String key
         +ChangeKind changeKind
         +String oldRef
         +String newRef
@@ -101,6 +104,7 @@ classDiagram
     }
     class MlPrediction {
         +PredictionStatus status
+        +ChangeCategory category
         +String reason
         +String modelVersion
         +String featureSchemaVersion
@@ -163,6 +167,7 @@ classDiagram
 | `DependencyType` | `IMPORTS`, `CALLS`, `REFERENCES`, `RENDERS`, `USES_HOOK`, `LOADS_SCRIPT`, `LOADS_STYLE`, `USES_STYLE`, `REQUESTS`, `HANDLED_BY`, `USES_MIDDLEWARE`, `READS`, `WRITES`, `USES_SCHEMA` |
 | `ResolutionStatus` | resolved, inferred |
 | `ChangeKind` | added, modified, deleted |
+| `ChangeCategory` | `SERVER`, `CLIENT`, `MIXED`, `UNSUPPORTED` |
 | `PredictionStatus` | `SUCCESS`, `UNSUPPORTED`, `UNAVAILABLE` |
 | `AiStatus` | success, disabled, quota-limited, unavailable |
 
@@ -176,6 +181,10 @@ Unresolved candidates are `UnresolvedReference` objects, not dependencies, so tr
 classDiagram
     direction LR
 
+    class Runner {
+        +index(ref)
+        +analyze(base, head)
+    }
     class CliApp {
         +init()
         +index(ref)
@@ -258,8 +267,9 @@ classDiagram
     GraphStore <|.. InMemoryGraphStore
     GraphStore <|.. Neo4jGraphStore
 
-    CliApp ..> IndexingPipeline
-    CliApp ..> AnalysisPipeline
+    CliApp ..> Runner
+    Runner ..> IndexingPipeline
+    Runner ..> AnalysisPipeline
     ApiServer ..> AuthService
     ApiServer ..> GitHubClient
     ApiServer ..> JobWorker : enqueues
@@ -283,7 +293,7 @@ classDiagram
     AnalysisPipeline --> FeatureExtractor
 ```
 
-The pipelines form the offline core used by the CLI. `JobWorker` adds ML and Gemini results for hosted analyses, so a failure there leaves the deterministic report intact (NFR-05).
+The pipelines form the offline core used by the internal runner and the CLI. `JobWorker` adds ML and Gemini results for hosted analyses, so a failure there leaves the deterministic report intact (NFR-05).
 
 ## Requirements covered
 
@@ -301,8 +311,3 @@ The pipelines form the offline core used by the CLI. `JobWorker` adds ML and Gem
 | `CliApp`, `ApiServer`, `JobWorker` | FR-33, FR-34 |
 
 Not shown: graph exploration and dashboard views (FR-17, FR-35) and offline dataset generation and training (FR-26, FR-28).
-
-## Open questions
-
-- Which language implements M02–M05?
-- Can the CLI request ML or Gemini results? This design assumes it cannot.
