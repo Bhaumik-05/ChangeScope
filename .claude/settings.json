@@ -1,8 +1,48 @@
 {
-    "permissions": {
-        "deny": [
-            "Read(./learnings/**)",
-            "Edit(./learnings/**)"
+  "permissions": {
+    "allow": [
+      "Bash(pnpm check)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm lint)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Edit(./documents/SRS01.md)"
+    ],
+    "deny": [
+      "Read(./learnings/**)",
+      "Edit(./learnings/**)",
+      "Edit(./documents/SRS00.md)",
+      "Read(./**/.env)",
+      "Read(./**/.env.local)"
+    ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/session-context.mjs"], "timeout": 10 }
         ]
-    }
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/spec-gate.mjs"], "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/typecheck.mjs"], "timeout": 120 }
+        ]
+      }
+    ]
+  }
 }

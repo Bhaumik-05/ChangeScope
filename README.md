@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development (documentation and design phase).
+🚧 In early development. Requirements and architecture are approved, and implementation of the analysis engine is starting.
 
 ## Timeline
 
@@ -15,22 +15,15 @@ ChangeScope helps developers understand what a code change affects before it is 
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
 
-## Repository Structure
-
-```
-ChangeScope/
-├── docs/          # UML use case diagram and specifications
-├── learnings/     # Research notes (git objects, TypeScript compiler overview)
-└── README.md
-```
-
 ## Documentation
 
-- **Feature description**: overview of what ChangeScope does and why
-- **UML use case diagram and specifications**: actors, use cases, and system behavior
-- **Learnings**: concept notes supporting the implementation
-  - Git objects (commits, trees, blobs)
-  - TypeScript compiler overview (parsing code into an AST for analysis)
+- [Requirements (SRS 3.0)](documents/SRS01.md)
+- [Architecture](documents/architecture/README.md)
+- [Roadmap](documents/ROADMAP.md): features, schedule and how each feature is built
+- [Decisions](documents/decisions/)
+- [UML and ER diagrams](documents/uml/)
+- [Claude Code setup](documents/CLAUDE_CODE_SETUP.md)
+- [Learnings](learnings/): concept notes
 
 ## Team
 
@@ -40,4 +33,4 @@ ChangeScope/
 
 ## Getting Started
 
-Setup instructions will be added once implementation begins.
+Build instructions arrive with feature F01. To set up Claude Code, see [Claude Code setup](documents/CLAUDE_CODE_SETUP.md).
