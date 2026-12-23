@@ -1,7 +1,8 @@
 # F01 — Foundation
 
-**Status:** Approved
+**Status:** Planned
 Approved: spec, Bhaumik-05, 2026-12-23
+Approved: plan, Bhaumik-05, 2026-12-23
 **Requirements:** NFR-07; groundwork for NFR-01, NFR-02, NFR-04, NFR-06 and NFR-10
 **Depends on:** decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** whole team
