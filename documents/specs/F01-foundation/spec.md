@@ -1,6 +1,6 @@
 # F01 — Foundation
 
-**Status:** Building
+**Status:** Verified
 Approved: spec, Bhaumik-05, 2026-12-23
 Approved: plan, dhruvrajsinh9765, 2026-12-23
 **Requirements:** NFR-07; groundwork for NFR-01, NFR-02, NFR-04, NFR-06 and NFR-10
@@ -92,7 +92,7 @@ Three developers can start F02, F03 and F05 at the same time, against shared typ
 | Any other unexpected error | Exit 1, `INTERNAL_ERROR` |
 | The path is a subfolder of a Git repository | Accepted: the runner indexes the whole repository that contains it, not only the subfolder. Exit 0 with that repository's commit. This is not `NOT_A_REPOSITORY`. |
 | A committed tree has no supported file | Exit 0, the same empty index with its limitation |
-| macOS | Not tested in CI. Anyone with a Mac runs `pnpm check` once before F01 ships. |
+| macOS | Not tested. The team has no Mac. |
 
 ## Acceptance criteria
 
