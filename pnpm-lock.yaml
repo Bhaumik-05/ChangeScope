@@ -209,6 +209,10 @@ importers:
       '@cs/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+    devDependencies:
+      '@cs/fixtures-tools':
+        specifier: workspace:*
+        version: link:../../packages/fixtures-tools
 
   packages/contracts:
     dependencies:

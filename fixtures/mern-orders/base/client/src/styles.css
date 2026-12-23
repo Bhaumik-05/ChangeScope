@@ -1,0 +1,8 @@
+.banner {
+  font-size: 1.5rem;
+}
+
+.checkout {
+  display: grid;
+  gap: 0.5rem;
+}
