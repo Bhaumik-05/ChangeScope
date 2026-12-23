@@ -1,6 +1,6 @@
 # F01 — Foundation
 
-**Status:** Planned
+**Status:** Building
 Approved: spec, Bhaumik-05, 2026-12-23
 Approved: plan, dhruvrajsinh9765, 2026-12-23
 **Requirements:** NFR-07; groundwork for NFR-01, NFR-02, NFR-04, NFR-06 and NFR-10
