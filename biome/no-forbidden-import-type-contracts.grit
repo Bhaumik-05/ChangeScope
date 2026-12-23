@@ -1,0 +1,14 @@
+// Type-position import('...') in packages/contracts/src. Biome's noRestrictedImports does not see it.
+TsImportType() as $node where {
+    or {
+        $node <: r"import.*@cs/engine.*",
+        $node <: r"import.*@cs/runner.*",
+        $node <: r"import.*/engine[/'].*",
+        $node <: r"import.*/apps[/'].*"
+    },
+    register_diagnostic(
+        span = $node,
+        severity = "error",
+        message = "The contracts do not use the engine or an app (noRestrictedImports)."
+    )
+}
