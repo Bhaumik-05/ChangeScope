@@ -45,7 +45,7 @@ function git(cwd: string, ...args: string[]): string {
 
 function runner(args: string[], env: NodeJS.ProcessEnv = process.env) {
   // npm_execpath is a script for some installs of pnpm and a native program for others.
-  const native = pnpm?.endsWith('.exe') === true;
+  const native = !/\.[cm]?js$/.test(pnpm as string);
   const command = native ? (pnpm as string) : process.execPath;
   const prefix = native ? [] : [pnpm as string];
   const run = spawnSync(command, [...prefix, '--silent', 'runner', ...args], {
