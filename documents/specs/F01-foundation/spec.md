@@ -118,4 +118,3 @@ Three developers can start F02, F03 and F05 at the same time, against shared typ
 None is BLOCKING.
 
 - Not blocking: the 200 code unit limit is a starting value chosen in this spec. F03 may need to change it, through a contracts pull request.
-- Not blocking: `plan.md` was written before this revision and does not cover AC10 to AC17. Run `/cs-plan F01` again after the spec is approved.
