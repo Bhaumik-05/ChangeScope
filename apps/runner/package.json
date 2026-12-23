@@ -7,5 +7,8 @@
   "dependencies": {
     "@cs/contracts": "workspace:*",
     "@cs/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@cs/fixtures-tools": "workspace:*"
   }
 }
