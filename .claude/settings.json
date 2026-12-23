@@ -4,7 +4,9 @@
       "Bash(pnpm check)",
       "Bash(pnpm test *)",
       "Bash(pnpm typecheck)",
-      "Bash(pnpm lint)"
+      "Bash(pnpm lint)",
+      "mcp__context7__resolve-library-id",
+      "mcp__context7__query-docs"
     ],
     "ask": [
       "Bash(git push *)",
