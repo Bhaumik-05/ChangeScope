@@ -191,18 +191,6 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
-      tree-sitter-css:
-        specifier: ^0.25.0
-        version: 0.25.0
-      tree-sitter-html:
-        specifier: ^0.23.2
-        version: 0.23.2
-      tree-sitter-javascript:
-        specifier: ^0.25.0
-        version: 0.25.0
-      tree-sitter-typescript:
-        specifier: ^0.23.2
-        version: 0.23.2
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -212,9 +200,6 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.5(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16))
-      web-tree-sitter:
-        specifier: 0.27.3
-        version: 0.27.3
 
   apps/runner:
     dependencies:
@@ -236,6 +221,21 @@ importers:
       '@cs/contracts':
         specifier: workspace:*
         version: link:../contracts
+      tree-sitter-css:
+        specifier: ^0.25.0
+        version: 0.25.0
+      tree-sitter-html:
+        specifier: ^0.23.2
+        version: 0.23.2
+      tree-sitter-javascript:
+        specifier: ^0.25.0
+        version: 0.25.0
+      tree-sitter-typescript:
+        specifier: ^0.23.2
+        version: 0.23.2
+      web-tree-sitter:
+        specifier: 0.27.3
+        version: 0.27.3
 
   packages/fixtures-tools:
     dependencies:
