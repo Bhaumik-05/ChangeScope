@@ -19,12 +19,18 @@ const forbidden = [
   ['engine', '@cs/fixtures-tools/src/index.ts'],
   ['engine', '../../../../apps/runner/src/index.ts'],
   ['engine', '../../../fixtures-tools/src/index.ts'],
+  // A bare folder, with nothing after its name.
+  ['engine', '../../../fixtures-tools'],
+  ['engine', '../../../../apps'],
+  ['engine', '../../../../apps/runner'],
   // The contracts use neither the engine nor an app.
   ['contracts', '@cs/engine'],
   ['contracts', '@cs/engine/src/index.ts'],
   ['contracts', '@cs/runner'],
   ['contracts', '../../../engine/src/index.ts'],
   ['contracts', '../../../../apps/runner/src/index.ts'],
+  ['contracts', '../../../engine'],
+  ['contracts', '../../../../apps'],
 ] as const;
 
 const allowed = [
@@ -38,7 +44,12 @@ const allowed = [
 const forms = {
   import: (from: string) => `import * as used from '${from}';\n\nexport const value = used;\n`,
   're-export': (from: string) => `export * from '${from}';\n`,
+  require: (from: string) => `const used = require('${from}');\n\nexport const value = used;\n`,
+  'type import()': (from: string) => `export type Used = import('${from}').Thing;\n`,
 };
+
+// `require` is banned outright (noCommonJs), so it has no allowed case.
+const allowedForms = Object.entries(forms).filter(([form]) => form !== 'require');
 
 let count = 0;
 
@@ -65,10 +76,12 @@ describe('import rules', () => {
     it.each(forbidden)('%s may not use %s', (pkg, from) => {
       const result = lint(pkg, source(from));
 
-      expect(result.output).toContain('noRestrictedImports');
+      expect(result.output).toMatch(/noRestrictedImports|noCommonJs/);
       expect(result.status).toBe(1);
     });
+  });
 
+  describe.each(allowedForms)('%s', (_form, source) => {
     it.each(allowed)('%s may use %s', (pkg, from) => {
       const result = lint(pkg, source(from));
 

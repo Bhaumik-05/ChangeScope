@@ -27,12 +27,13 @@
                     "message": "The engine uses only the contracts."
                   },
                   {
-                    "group": ["**/apps/**", "**/fixtures-tools/**"],
+                    "group": ["**/apps", "**/apps/**", "**/fixtures-tools", "**/fixtures-tools/**"],
                     "message": "The engine uses only the contracts."
                   }
                 ]
               }
-            }
+            },
+            "noCommonJs": "error"
           }
         }
       }
@@ -51,15 +52,26 @@
                     "message": "The contracts do not use the engine or an app."
                   },
                   {
-                    "group": ["**/engine/**", "**/apps/**"],
+                    "group": ["**/engine", "**/engine/**", "**/apps", "**/apps/**"],
                     "message": "The contracts do not use the engine or an app."
                   }
                 ]
               }
-            }
+            },
+            "noCommonJs": "error"
           }
         }
       }
+    }
+  ],
+  "plugins": [
+    {
+      "path": "./biome/no-forbidden-import-type-engine.grit",
+      "includes": ["packages/engine/src/**"]
+    },
+    {
+      "path": "./biome/no-forbidden-import-type-contracts.grit",
+      "includes": ["packages/contracts/src/**"]
     }
   ]
 }

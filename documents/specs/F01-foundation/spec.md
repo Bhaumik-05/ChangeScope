@@ -90,6 +90,7 @@ Three developers can start F02, F03 and F05 at the same time, against shared typ
 | The path or `--ref` is missing, or the command is unknown | Exit 2, `INVALID_ARGUMENTS` |
 | Git is not installed or not on the `PATH` | Exit 1, `GIT_NOT_FOUND` |
 | Any other unexpected error | Exit 1, `INTERNAL_ERROR` |
+| The path is a subfolder of a Git repository | Accepted: the runner indexes the whole repository that contains it, not only the subfolder. Exit 0 with that repository's commit. This is not `NOT_A_REPOSITORY`. |
 | A committed tree has no supported file | Exit 0, the same empty index with its limitation |
 | macOS | Not tested in CI. Anyone with a Mac runs `pnpm check` once before F01 ships. |
 
