@@ -20,28 +20,48 @@ ChangeScope is an AI-powered code change impact analyzer for **MERN applications
 
 ## Commands
 
-**No code or `package.json` exists yet.** Feature F01 (`documents/specs/F01-foundation/`) creates the workspace. Its plan defines a pnpm workspace on Node.js 22+ with Biome and Vitest:
+You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinned in `package.json`. Run everything from the repository root. No database, queue or Python service is needed.
 
 | Command | Use |
 | --- | --- |
-| `pnpm check` | `typecheck`, `lint` and `test` together; CI runs it on pull requests |
-| `pnpm typecheck`, `pnpm lint`, `pnpm test` | Each on its own |
-| `pnpm runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists |
+| `pnpm install` | Install dependencies |
+| `pnpm check` | `typecheck`, `lint` and `test` together; CI runs it on pull requests, on Linux and Windows |
+| `pnpm typecheck` | Type-check with `tsc`; nothing is built |
+| `pnpm lint` | Biome: lint, format and import rules |
+| `pnpm exec biome check --write` | Apply Biome's safe fixes |
+| `pnpm test` | All tests |
+| `pnpm test packages/contracts/test/index-types.test.ts` | One test file |
+| `pnpm test -t "turns CRLF into LF"` | Tests whose name matches |
+| `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. For now it prints an empty index with `NOT_IMPLEMENTED`. |
 
-Replace this section with verified commands, including how to run a single test, when F01 lands.
+Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
+
+## Layout
+
+What exists after F01:
+
+| Path | Holds |
+| --- | --- |
+| `packages/contracts/` | Zod schemas and types: index, report, positions, keys and errors |
+| `packages/engine/` | The analysis engine. So far: revision resolution and the empty index |
+| `packages/fixtures-tools/` | Builds a fixture into a temporary Git repository; schema of `expected.json` |
+| `apps/runner/` | The `runner index` command |
+| `fixtures/mern-orders/` | The main sample project: `base/`, `head/` and the hand-written `expected.json` |
+
+Tests are in the `test/` folder of each package or app. `fixtures/` is data: it is not type-checked, linted, installed or run.
 
 ## Feature workflow
 
 Product code is written one feature at a time: `/cs-spec` → `/cs-approve` → `/cs-plan` → `/cs-approve` → `/cs-build` (one task per run, test first) → `/cs-verify` → `/cs-ship`. `/cs-status` shows progress. Only a developer can start `/cs-approve`.
 
 - The `spec-gate` hook blocks edits under `packages/`, `apps/`, `services/` and `fixtures/` unless the branch name contains a feature ID (for example `raj/F02-git-ingestion`) whose spec status is Planned, Building or Verified. Branches containing `/fix-` are exempt, for repairs to shipped features. Do not work around a block, for example by writing files from a shell.
-- Once a `typecheck` script exists, a Stop hook runs it whenever TypeScript files have uncommitted changes.
+- A Stop hook runs `typecheck` whenever TypeScript files have uncommitted changes.
 - A change to `packages/contracts` goes in its own small pull request, because every feature depends on it.
 - Commit messages use a tag prefix (`[ADD]`, `[IMP]`, `[UPD]`). `main` is the PR target and a teammate merges.
 
 ## Architecture
 
-A modular monolith around one analysis engine library, plus one Python service:
+The target design is a modular monolith around one analysis engine library, plus one Python service. Folders that are not under "Layout" do not exist yet.
 
 ```text
 packages/contracts/     Zod schemas and types; generated JSON Schema is checked by Python

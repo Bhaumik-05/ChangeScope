@@ -33,4 +33,35 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Getting Started
 
-Build instructions arrive with feature F01. To set up Claude Code, see [Claude Code setup](documents/CLAUDE_CODE_SETUP.md).
+You need Node.js 22.12 or later, [pnpm](https://pnpm.io) and Git.
+
+```bash
+git clone https://github.com/Bhaumik-05/ChangeScope.git
+cd ChangeScope
+pnpm install
+pnpm check
+```
+
+`pnpm check` type-checks, lints and runs all tests. To run one test file:
+
+```bash
+pnpm test packages/contracts/test/index-types.test.ts
+```
+
+To try the internal runner on this repository:
+
+```bash
+pnpm --silent runner index . --ref HEAD
+```
+
+Analysis is not implemented yet, so it prints an empty index with a `NOT_IMPLEMENTED` note.
+
+| Folder | Holds |
+| --- | --- |
+| `packages/contracts` | Shared schemas and types |
+| `packages/engine` | The analysis engine |
+| `packages/fixtures-tools` | Test helpers for sample projects |
+| `apps/runner` | The internal command-line runner |
+| `fixtures` | Sample projects with hand-written expected results |
+
+To set up Claude Code, see [Claude Code setup](documents/CLAUDE_CODE_SETUP.md).
