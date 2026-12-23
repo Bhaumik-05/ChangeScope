@@ -1,0 +1,65 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["packages/**", "apps/**", "*.json", "*.ts", "!.mcp.json"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/engine/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@cs/**", "!@cs/contracts"],
+                    "message": "The engine uses only the contracts."
+                  },
+                  {
+                    "group": ["**/apps/**", "**/fixtures-tools/**"],
+                    "message": "The engine uses only the contracts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/contracts/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@cs/engine", "@cs/engine/**", "@cs/runner", "@cs/runner/**"],
+                    "message": "The contracts do not use the engine or an app."
+                  },
+                  {
+                    "group": ["**/engine/**", "**/apps/**"],
+                    "message": "The contracts do not use the engine or an app."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

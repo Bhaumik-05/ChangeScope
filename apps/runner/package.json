@@ -1,0 +1,11 @@
+{
+  "name": "@cs/runner",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@cs/contracts": "workspace:*",
+    "@cs/engine": "workspace:*"
+  }
+}

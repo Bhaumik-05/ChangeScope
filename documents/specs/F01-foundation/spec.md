@@ -1,7 +1,8 @@
 # F01 — Foundation
 
-**Status:** Approved
+**Status:** Building
 Approved: spec, Bhaumik-05, 2026-12-23
+Approved: plan, dhruvrajsinh9765, 2026-12-23
 **Requirements:** NFR-07; groundwork for NFR-01, NFR-02, NFR-04, NFR-06 and NFR-10
 **Depends on:** decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** whole team
@@ -117,4 +118,3 @@ Three developers can start F02, F03 and F05 at the same time, against shared typ
 None is BLOCKING.
 
 - Not blocking: the 200 code unit limit is a starting value chosen in this spec. F03 may need to change it, through a contracts pull request.
-- Not blocking: `plan.md` was written before this revision and does not cover AC10 to AC17. Run `/cs-plan F01` again after the spec is approved.

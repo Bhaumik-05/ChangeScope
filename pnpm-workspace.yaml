@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - apps/*
+
+# No dependency build script runs. The grammar packages ship the .wasm files we use.
+allowBuilds:
+  esbuild: false
+  tree-sitter-css: false
+  tree-sitter-html: false
+  tree-sitter-javascript: false
+  tree-sitter-typescript: false
