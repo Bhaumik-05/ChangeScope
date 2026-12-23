@@ -55,7 +55,7 @@ T1, then T2. After T2, three people can take T3, T4 and T5 with T7 at the same t
 - [x] **T5** `mern-orders` sources with the decoy, and the repository helper. The helper turns CRLF into LF and writes mode `100644`. Add the `runner index` run on `mern-orders`. Test: `packages/fixtures-tools/test/build-repo.test.ts`, `apps/runner/test/mern-orders.test.ts`. Covers: AC5, AC8
 - [x] **T6** `expected.json`, worked out by hand from SRS §3.3 and §3.4, and its schema. Test: `packages/fixtures-tools/test/expected.test.ts`. Covers: AC15
 - [x] **T7** Toolchain test: `typescript` is version 6 and one sample of each file type parses. Test: `packages/engine/test/toolchain.test.ts`. Covers: AC2
-- [ ] **T8** Put the real commands, including how to run one test, and the layout into `CLAUDE.md` and `README.md`. Follow them in a fresh clone. Run `pnpm check` on a Mac if anyone has one. Test: the fresh clone. Covers: AC1
+- [x] **T8** Put the real commands, including how to run one test, and the layout into `CLAUDE.md` and `README.md`. Follow them in a fresh clone. Run `pnpm check` on a Mac if anyone has one. Test: the fresh clone. Covers: AC1
 
 ## Notes on testing
 
