@@ -92,6 +92,24 @@ const detailsOfKind: Partial<Record<EntityKind, EntityDetails['type']>> = {
   selector: 'style',
 };
 
+/** Adds an issue when an entity's details do not match its kind. Shared with the report's entity. */
+export function checkEntityDetails(
+  entity: { kind: EntityKind; details?: EntityDetails | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  const expected = detailsOfKind[entity.kind];
+  if (entity.details?.type !== expected) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['details'],
+      message:
+        expected === undefined
+          ? `A ${entity.kind} has no details.`
+          : `A ${entity.kind} needs ${expected} details.`,
+    });
+  }
+}
+
 export const EntitySchema = z
   .strictObject({
     id: nonEmpty,
@@ -109,19 +127,7 @@ export const EntitySchema = z
     contentHash: nonEmpty,
     details: EntityDetailsSchema.optional(),
   })
-  .superRefine((entity, ctx) => {
-    const expected = detailsOfKind[entity.kind];
-    if (entity.details?.type !== expected) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['details'],
-        message:
-          expected === undefined
-            ? `A ${entity.kind} has no details.`
-            : `A ${entity.kind} needs ${expected} details.`,
-      });
-    }
-  });
+  .superRefine(checkEntityDetails);
 export type Entity = z.infer<typeof EntitySchema>;
 
 export const DependencySchema = z.strictObject({
