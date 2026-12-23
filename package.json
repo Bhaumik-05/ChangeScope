@@ -10,7 +10,8 @@
     "typecheck": "tsc",
     "lint": "biome check",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm lint && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "runner": "tsx apps/runner/src/index.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
