@@ -1,0 +1,484 @@
+{
+  "base": {
+    "entities": [
+      "client|client/index.html|document|index.html",
+      "client|client/src/Checkout.tsx|component|Checkout",
+      "client|client/src/Checkout.tsx|file|Checkout.tsx",
+      "client|client/src/api.ts|file|api.ts",
+      "client|client/src/api.ts|function|placeOrder",
+      "client|client/src/api.ts|interface|OrderItem",
+      "client|client/src/format.js|file|format.js",
+      "client|client/src/format.js|function|formatTotal",
+      "client|client/src/main.jsx|file|main.jsx",
+      "client|client/src/main.jsx|variable|items",
+      "client|client/src/styles.css|file|styles.css",
+      "client|client/src/styles.css|selector|.banner",
+      "client|client/src/styles.css|selector|.checkout",
+      "client|client/test/Checkout.test.tsx|file|Checkout.test.tsx",
+      "client|client|package|client",
+      "server|server/src/app.ts|file|app.ts",
+      "server|server/src/app.ts|variable|app",
+      "server|server/src/controllers/orders.ts|file|orders.ts",
+      "server|server/src/controllers/orders.ts|function|createOrder",
+      "server|server/src/models/order.ts|file|order.ts",
+      "server|server/src/models/order.ts|model|Order",
+      "server|server/src/models/order.ts|schema|OrderSchema",
+      "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+      "server|server/src/routes/orders.ts|file|orders.ts",
+      "server|server/src/routes/orders.ts|variable|ordersRouter",
+      "server|server/test/orders.test.ts|file|orders.test.ts",
+      "server|server|package|server",
+      "warehouse|warehouse/src/queue.ts|file|queue.ts",
+      "warehouse|warehouse/src/queue.ts|function|placeOrder",
+      "warehouse|warehouse|package|warehouse"
+    ],
+    "dependencies": [
+      {
+        "source": "client|client/index.html|document|index.html",
+        "target": "client|client/src/main.jsx|file|main.jsx",
+        "type": "LOADS_SCRIPT",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/index.html|document|index.html",
+        "target": "client|client/src/styles.css|file|styles.css",
+        "type": "LOADS_STYLE",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/index.html|document|index.html",
+        "target": "client|client/src/styles.css|selector|.banner",
+        "type": "USES_STYLE",
+        "status": "inferred"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|component|Checkout",
+        "target": "client|client/src/api.ts|function|placeOrder",
+        "type": "CALLS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|component|Checkout",
+        "target": "client|client/src/api.ts|interface|OrderItem",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|component|Checkout",
+        "target": "client|client/src/format.js|function|formatTotal",
+        "type": "CALLS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "target": "client|client/src/api.ts|file|api.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "target": "client|client/src/format.js|file|format.js",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/api.ts|function|placeOrder",
+        "target": "client|client/src/api.ts|interface|OrderItem",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/api.ts|function|placeOrder",
+        "target": "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+        "type": "REQUESTS",
+        "status": "inferred"
+      },
+      {
+        "source": "client|client/src/main.jsx|file|main.jsx",
+        "target": "client|client/src/Checkout.tsx|component|Checkout",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/main.jsx|file|main.jsx",
+        "target": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/main.jsx|file|main.jsx",
+        "target": "client|client/src/main.jsx|variable|items",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/test/Checkout.test.tsx|file|Checkout.test.tsx",
+        "target": "client|client/src/Checkout.tsx|component|Checkout",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/test/Checkout.test.tsx|file|Checkout.test.tsx",
+        "target": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/app.ts|file|app.ts",
+        "target": "server|server/src/app.ts|variable|app",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/app.ts|file|app.ts",
+        "target": "server|server/src/routes/orders.ts|file|orders.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/app.ts|file|app.ts",
+        "target": "server|server/src/routes/orders.ts|variable|ordersRouter",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/controllers/orders.ts|file|orders.ts",
+        "target": "server|server/src/models/order.ts|file|order.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/controllers/orders.ts|function|createOrder",
+        "target": "server|server/src/models/order.ts|model|Order",
+        "type": "WRITES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/models/order.ts|model|Order",
+        "target": "server|server/src/models/order.ts|schema|OrderSchema",
+        "type": "USES_SCHEMA",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+        "target": "server|server/src/controllers/orders.ts|function|createOrder",
+        "type": "HANDLED_BY",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/routes/orders.ts|file|orders.ts",
+        "target": "server|server/src/controllers/orders.ts|file|orders.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/routes/orders.ts|file|orders.ts",
+        "target": "server|server/src/routes/orders.ts|variable|ordersRouter",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/test/orders.test.ts|file|orders.test.ts",
+        "target": "server|server/src/app.ts|file|app.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/test/orders.test.ts|file|orders.test.ts",
+        "target": "server|server/src/app.ts|variable|app",
+        "type": "REFERENCES",
+        "status": "resolved"
+      }
+    ],
+    "unresolvedReferences": []
+  },
+  "head": {
+    "entities": [
+      "client|client/index.html|document|index.html",
+      "client|client/src/Checkout.tsx|component|Checkout",
+      "client|client/src/Checkout.tsx|file|Checkout.tsx",
+      "client|client/src/api.ts|file|api.ts",
+      "client|client/src/api.ts|function|placeOrder",
+      "client|client/src/api.ts|interface|OrderItem",
+      "client|client/src/format.js|file|format.js",
+      "client|client/src/format.js|function|formatTotal",
+      "client|client/src/main.jsx|file|main.jsx",
+      "client|client/src/main.jsx|variable|items",
+      "client|client/src/styles.css|file|styles.css",
+      "client|client/src/styles.css|selector|.banner",
+      "client|client/src/styles.css|selector|.checkout",
+      "client|client/test/Checkout.test.tsx|file|Checkout.test.tsx",
+      "client|client|package|client",
+      "server|server/src/app.ts|file|app.ts",
+      "server|server/src/app.ts|variable|app",
+      "server|server/src/controllers/orders.ts|file|orders.ts",
+      "server|server/src/controllers/orders.ts|function|createOrder",
+      "server|server/src/models/order.ts|file|order.ts",
+      "server|server/src/models/order.ts|model|Order",
+      "server|server/src/models/order.ts|schema|OrderSchema",
+      "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+      "server|server/src/routes/orders.ts|file|orders.ts",
+      "server|server/src/routes/orders.ts|variable|ordersRouter",
+      "server|server/test/orders.test.ts|file|orders.test.ts",
+      "server|server|package|server",
+      "warehouse|warehouse/src/queue.ts|file|queue.ts",
+      "warehouse|warehouse/src/queue.ts|function|placeOrder",
+      "warehouse|warehouse|package|warehouse"
+    ],
+    "dependencies": [
+      {
+        "source": "client|client/index.html|document|index.html",
+        "target": "client|client/src/main.jsx|file|main.jsx",
+        "type": "LOADS_SCRIPT",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/index.html|document|index.html",
+        "target": "client|client/src/styles.css|file|styles.css",
+        "type": "LOADS_STYLE",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/index.html|document|index.html",
+        "target": "client|client/src/styles.css|selector|.banner",
+        "type": "USES_STYLE",
+        "status": "inferred"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|component|Checkout",
+        "target": "client|client/src/api.ts|function|placeOrder",
+        "type": "CALLS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|component|Checkout",
+        "target": "client|client/src/api.ts|interface|OrderItem",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|component|Checkout",
+        "target": "client|client/src/format.js|function|formatTotal",
+        "type": "CALLS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "target": "client|client/src/api.ts|file|api.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "target": "client|client/src/format.js|file|format.js",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/api.ts|function|placeOrder",
+        "target": "client|client/src/api.ts|interface|OrderItem",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/api.ts|function|placeOrder",
+        "target": "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+        "type": "REQUESTS",
+        "status": "inferred"
+      },
+      {
+        "source": "client|client/src/main.jsx|file|main.jsx",
+        "target": "client|client/src/Checkout.tsx|component|Checkout",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/main.jsx|file|main.jsx",
+        "target": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/src/main.jsx|file|main.jsx",
+        "target": "client|client/src/main.jsx|variable|items",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/test/Checkout.test.tsx|file|Checkout.test.tsx",
+        "target": "client|client/src/Checkout.tsx|component|Checkout",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "client|client/test/Checkout.test.tsx|file|Checkout.test.tsx",
+        "target": "client|client/src/Checkout.tsx|file|Checkout.tsx",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/app.ts|file|app.ts",
+        "target": "server|server/src/app.ts|variable|app",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/app.ts|file|app.ts",
+        "target": "server|server/src/routes/orders.ts|file|orders.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/app.ts|file|app.ts",
+        "target": "server|server/src/routes/orders.ts|variable|ordersRouter",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/controllers/orders.ts|file|orders.ts",
+        "target": "server|server/src/models/order.ts|file|order.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/controllers/orders.ts|function|createOrder",
+        "target": "server|server/src/models/order.ts|model|Order",
+        "type": "WRITES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/models/order.ts|model|Order",
+        "target": "server|server/src/models/order.ts|schema|OrderSchema",
+        "type": "USES_SCHEMA",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+        "target": "server|server/src/controllers/orders.ts|function|createOrder",
+        "type": "HANDLED_BY",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/routes/orders.ts|file|orders.ts",
+        "target": "server|server/src/controllers/orders.ts|file|orders.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/src/routes/orders.ts|file|orders.ts",
+        "target": "server|server/src/routes/orders.ts|variable|ordersRouter",
+        "type": "REFERENCES",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/test/orders.test.ts|file|orders.test.ts",
+        "target": "server|server/src/app.ts|file|app.ts",
+        "type": "IMPORTS",
+        "status": "resolved"
+      },
+      {
+        "source": "server|server/test/orders.test.ts|file|orders.test.ts",
+        "target": "server|server/src/app.ts|variable|app",
+        "type": "REFERENCES",
+        "status": "resolved"
+      }
+    ],
+    "unresolvedReferences": []
+  },
+  "changedEntities": [
+    {
+      "key": "server|server/src/models/order.ts|schema|OrderSchema",
+      "changeKind": "modified"
+    }
+  ],
+  "impacts": [
+    {
+      "key": "server|server/src/models/order.ts|model|Order",
+      "revision": "base",
+      "distance": 1,
+      "inferred": false
+    },
+    {
+      "key": "server|server/src/controllers/orders.ts|function|createOrder",
+      "revision": "base",
+      "distance": 2,
+      "inferred": false
+    },
+    {
+      "key": "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+      "revision": "base",
+      "distance": 3,
+      "inferred": false
+    },
+    {
+      "key": "client|client/src/api.ts|function|placeOrder",
+      "revision": "base",
+      "distance": 4,
+      "inferred": true
+    },
+    {
+      "key": "client|client/src/Checkout.tsx|component|Checkout",
+      "revision": "base",
+      "distance": 5,
+      "inferred": true
+    },
+    {
+      "key": "client|client/src/main.jsx|file|main.jsx",
+      "revision": "base",
+      "distance": 6,
+      "inferred": true
+    },
+    {
+      "key": "client|client/index.html|document|index.html",
+      "revision": "base",
+      "distance": 7,
+      "inferred": true
+    },
+    {
+      "key": "server|server/src/models/order.ts|model|Order",
+      "revision": "head",
+      "distance": 1,
+      "inferred": false
+    },
+    {
+      "key": "server|server/src/controllers/orders.ts|function|createOrder",
+      "revision": "head",
+      "distance": 2,
+      "inferred": false
+    },
+    {
+      "key": "server|server/src/routes/orders.ts|endpoint|POST /api/orders",
+      "revision": "head",
+      "distance": 3,
+      "inferred": false
+    },
+    {
+      "key": "client|client/src/api.ts|function|placeOrder",
+      "revision": "head",
+      "distance": 4,
+      "inferred": true
+    },
+    {
+      "key": "client|client/src/Checkout.tsx|component|Checkout",
+      "revision": "head",
+      "distance": 5,
+      "inferred": true
+    },
+    {
+      "key": "client|client/src/main.jsx|file|main.jsx",
+      "revision": "head",
+      "distance": 6,
+      "inferred": true
+    },
+    {
+      "key": "client|client/index.html|document|index.html",
+      "revision": "head",
+      "distance": 7,
+      "inferred": true
+    }
+  ],
+  "recommendedTests": [
+    "client/test/Checkout.test.tsx",
+    "server/test/orders.test.ts"
+  ]
+}
