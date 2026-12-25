@@ -270,7 +270,7 @@ export function declarationsOf(root: Node): Declaration[] {
 
     if (kind && name) {
       const { outer, exported } = statementOf(node);
-      const qualifiedName = add(kind, scope, name.text, outer, { exported, top });
+      const qualifiedName = add(kind, scope, name.text, outer, { exported, top, value: node });
       const declaration = found.at(-1);
       if (declaration) declaration.signatureOnly = signatureTypes.has(node.type);
       if (kind === 'function' || kind === 'class') scopes.set(node.id, qualifiedName);

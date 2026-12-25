@@ -1,9 +1,11 @@
 import type { Entity, Range } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
+import { complexityOf } from './complexity.ts';
 import { reactBaseNames, refinedKind } from './component.ts';
 import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
 import { type Declaration, declarationsOf } from './script.ts';
+import { signatureOf } from './signature.ts';
 import type { ParseFile } from './types.ts';
 
 /**
@@ -32,7 +34,13 @@ export function scriptEntities(
   rangeAt: (start: number, end: number) => Range,
 ): Entity[] {
   const reactBases = reactBaseNames(root);
-  const entities = kept(declarationsOf(root)).map((d) =>
+  const declarations = declarationsOf(root);
+  const isCallable = (d: Declaration) => d.kind === 'function' || d.kind === 'method';
+  // What counts its own branches, so that they are not counted again around it.
+  const separate = new Set(
+    declarations.filter((d) => isCallable(d) || d.kind === 'class').map((d) => d.value.id),
+  );
+  const entities = kept(declarations).map((d) =>
     createEntity(commitSha, {
       kind: refinedKind(d, reactBases),
       name: d.name,
@@ -43,6 +51,10 @@ export function scriptEntities(
       range: rangeAt(d.start, d.end),
       exported: d.exported,
       contentHash: contentHash(d.node, text),
+      ...(isCallable(d) && {
+        signature: signatureOf(d.value),
+        complexity: complexityOf(d.value, separate),
+      }),
     }),
   );
   return numberKeys(commitSha, entities);

@@ -73,7 +73,7 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 - [x] **T1** End to end: input and output types, grammar loading, line index, `file`, `document` and `package` entities with a first version of the hash, `PARSE_ERROR`, sorted output. Runs on `mern-orders`. Test: `parse-sources.test.ts`. Covers: AC1
 - [x] **T2** JavaScript and TypeScript declarations: functions, classes, methods, variables, interfaces, types; names, keys, duplicates, overloads, ranges, `exported`, broken declarations left out, and the functions of exported objects, which AC6 and AC7 need. Test: `declarations.test.ts`. Covers: AC2, AC6, AC7, AC17
 - [x] **T3** Components, hooks and wrapped functions. Test: `kinds.test.ts`. Covers: AC4, AC5
-- [ ] **T4** Signatures and complexity. Test: `metrics.test.ts`. Covers: AC8, AC16
+- [x] **T4** Signatures and complexity. Test: `metrics.test.ts`. Covers: AC8, AC16
 - [ ] **T5** Script hashing: normalization and own tokens only. Test: `hash.test.ts`. Covers: AC9 (script files), AC10
 - [ ] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC4 (selector and style-rule rows), AC6 (style rule name), AC9 (`.a .b`), AC11
 - [ ] **T7** HTML: document hash, references, inline code limitation. Test: `html.test.ts`. Covers: AC9 (`<pre>`), AC12

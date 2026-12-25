@@ -63,6 +63,15 @@ describe('components (AC4)', () => {
     expect(await kindOfApp(imports, source)).toEqual(['component App']);
   });
 
+  it.each([
+    'export function App() { return <b />; }',
+    'export default function App() { return <b />; }',
+    'export class App extends React.Component {}',
+    'export default class App extends React.PureComponent {}',
+  ])('sees an exported declaration: %s', async (source) => {
+    expect(await kindOfApp(source)).toEqual(['component App']);
+  });
+
   it('keeps the methods of a class component as methods', async () => {
     expect(
       await kinds('a.jsx', 'class App extends React.Component { render() { return <b />; } }'),
