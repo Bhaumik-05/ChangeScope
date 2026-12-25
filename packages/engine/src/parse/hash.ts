@@ -109,6 +109,8 @@ export function contentHash(
     if (node.type === 'string' || node.type === 'string_value') {
       // A string is never simplified from another node, so the parent is still its own.
       hash.update(stringToken(node, item.parent));
+    } else if (node.type === 'plain_value' && item.parent?.type === 'attribute_selector') {
+      hash.update(token('string', node.text));
     } else if (node.childCount === 0 && !wholeFiles.has(node.type)) {
       hash.update(token(node.type, node.text));
     } else {

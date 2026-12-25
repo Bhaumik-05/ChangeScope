@@ -24,10 +24,14 @@ export interface ParseInput {
   files: readonly ParseFile[];
 }
 
-/** A name taken from a module, and what it is called here. `*` is the whole module. */
+/** What is read from a module, and what holds it here. */
 export interface BoundName {
+  /** The name asked of the module; `*` is the module itself. */
   imported: string;
-  local: string;
+  /** The names then read from it in turn, as `ObjectId` in `require('m').Types.ObjectId`. */
+  members?: string[];
+  /** Missing when no binding holds what is read. */
+  local?: string;
 }
 
 /** One `import`, `export … from`, `import()`, `require` or `@import`. */

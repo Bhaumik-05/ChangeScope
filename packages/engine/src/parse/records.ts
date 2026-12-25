@@ -77,42 +77,85 @@ const passesValueOn = new Set([
   'non_null_expression',
 ]);
 
-/** The variables that a `require` or `import()` call is bound to. */
+/** The name of what `parent` reads from `node`; null when which one it is is not known. */
+function memberRead(parent: Node, node: Node): string | null | undefined {
+  if (parent.childForFieldName('object')?.id !== node.id) return undefined;
+  if (parent.type === 'member_expression')
+    return parent.childForFieldName('property')?.text ?? null;
+  if (parent.type !== 'subscript_expression') return undefined;
+  return literal(parent.childForFieldName('index') ?? undefined) ?? null;
+}
+
+/** What is read at the end of `path`, which starts at the module. */
+function readAt(path: readonly string[], local?: string): BoundName {
+  const [imported = '*', ...members] = path;
+  return {
+    imported,
+    ...(members.length > 0 && { members }),
+    ...(local !== undefined && { local }),
+  };
+}
+
+/** The bindings of a destructuring, each with the path to what it holds. */
+function destructured(pattern: Node, path: readonly string[]): BoundName[] {
+  const names: BoundName[] = [];
+  const pending: { node: Node; path: readonly string[] }[] = [{ node: pattern, path }];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { node } = next;
+    if (node.type === 'identifier' || node.type === 'shorthand_property_identifier_pattern') {
+      // A shorthand is its own key.
+      const own = node.type === 'identifier' ? next.path : [...next.path, node.text];
+      names.push(readAt(own, node.text));
+    } else if (node.type === 'object_pattern') {
+      pushReversed(
+        pending,
+        node.namedChildren.map((child) => ({ node: child, path: next.path })),
+      );
+    } else if (node.type === 'rest_pattern') {
+      for (const bound of boundNodes(node)) names.push(readAt(next.path, bound.text));
+    } else if (node.type === 'object_assignment_pattern' || node.type === 'assignment_pattern') {
+      const left = node.childForFieldName('left');
+      if (left) pending.push({ node: left, path: next.path });
+    } else if (node.type === 'pair_pattern') {
+      const written = node.childForFieldName('key');
+      // A computed key names what is not known here.
+      const key = written ? propertyName(written) : undefined;
+      const value = node.childForFieldName('value');
+      if (key !== undefined && value) pending.push({ node: value, path: [...next.path, key] });
+    }
+  }
+  return names;
+}
+
+/** What a `require` or `import()` call reads from its module, and what holds it. */
 function boundByCall(call: Node): BoundName[] {
+  const path: string[] = [];
+  /** Without `await`, `import()` gives a promise, whose members are not those of the module. */
+  let loaded = call.childForFieldName('function')?.type !== 'import';
   let node = call;
-  let member: string | undefined;
   let parent = node.parent;
+  let called = false;
   while (parent) {
-    if (member === undefined && parent.type === 'member_expression') {
-      member = parent.childForFieldName('property')?.text;
-    } else if (member === undefined && parent.type === 'subscript_expression') {
-      const index = literal(parent.childForFieldName('index') ?? undefined);
-      // Which name a computed index reads is not known.
-      if (index === undefined) return [];
-      member = index;
-    } else if (!passesValueOn.has(parent.type)) break;
+    const member = memberRead(parent, node);
+    if (member === null) return [];
+    if (member !== undefined) {
+      if (!loaded) return [];
+      path.push(member);
+    } else if (parent.type === 'call_expression') {
+      // What is read after a call is read from its result.
+      called = parent.childForFieldName('function')?.id === node.id;
+      break;
+    } else if (parent.type === 'await_expression') loaded = true;
+    else if (!passesValueOn.has(parent.type)) break;
     node = parent;
     parent = node.parent;
   }
-  if (parent?.type !== 'variable_declarator') return [];
-  const target = parent.childForFieldName('name');
-  if (target?.type === 'identifier') return [bound(member ?? '*', target.text)];
-  // Names taken from a member of the module are not names of the module.
-  if (target?.type !== 'object_pattern' || member !== undefined) return [];
-  return target.namedChildren.flatMap((property) => {
-    if (property.type === 'rest_pattern') {
-      return boundNodes(property).map((n) => bound('*', n.text));
-    }
-    if (property.type !== 'pair_pattern') {
-      return boundNodes(property).map((n) => bound(n.text));
-    }
-    const written = property.childForFieldName('key');
-    // A computed key names what is not known here.
-    const key = written ? propertyName(written) : undefined;
-    const value = property.childForFieldName('value');
-    const local = value?.type === 'assignment_pattern' ? value.childForFieldName('left') : value;
-    return key !== undefined && local?.type === 'identifier' ? [bound(key, local.text)] : [];
-  });
+  if (!called && parent?.type === 'variable_declarator') {
+    const target = parent.childForFieldName('name');
+    if (target?.type === 'identifier') return [readAt(path, target.text)];
+    if (target?.type === 'object_pattern') return destructured(target, path);
+  }
+  return path.length > 0 ? [readAt(path)] : [];
 }
 
 /** Every `import`, `export … from`, `import()` and `require`, in source order. */

@@ -3,6 +3,7 @@ import type { Node } from 'web-tree-sitter';
 import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
 import { endOf } from './script.ts';
+import { selectorName } from './selector.ts';
 import { pushReversed } from './stack.ts';
 import type { ImportRecord, ParseFile } from './types.ts';
 
@@ -66,12 +67,6 @@ function namesIn(selectors: Node): string[] {
   }
   return [...names];
 }
-
-const oneLine = (selectors: Node) =>
-  selectors.text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 
 /** The rules of the stylesheet, and the at-rules that hold nothing but rules. */
 function ruleNodes({ rules, statements }: Stylesheet): Set<number> {
@@ -165,7 +160,7 @@ export function cssEntities(
     }
     // A nested rule without a class or ID is part of the rule around it.
     if (names.length === 0 && !rule.nested) {
-      styleRules.push(entity('style-rule', oneLine(selectors), [rule]));
+      styleRules.push(entity('style-rule', selectorName(selectors.text), [rule]));
     }
   }
 

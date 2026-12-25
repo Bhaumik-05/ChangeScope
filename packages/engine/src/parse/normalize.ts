@@ -101,6 +101,9 @@ export function isNoise(parent: Node, children: readonly Node[], index: number):
   if (!child) return true;
   if (isComment(child) || child.type === ';') return true;
   if (child.type === 'empty_statement') return blocks.has(parent.type);
+  if (child.type === 'arguments') {
+    return parent.type === 'new_expression' && notComments(child).length === 0;
+  }
   if (child.type === 'jsx_expression') {
     return child.namedChildCount > 0 && notComments(child).length === 0;
   }

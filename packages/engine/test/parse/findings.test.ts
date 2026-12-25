@@ -42,7 +42,11 @@ const exportsOf = async (path: string, text: string) =>
 
 describe('false facts', () => {
   it('does not take a name from a member of a module for one of the module', async () => {
-    expect(await bound('a.js', "const { Router } = require('lib').express;\n")).toEqual([[]]);
+    const { file } = await parse('a.js', "const { Router } = require('lib').express;\n");
+
+    expect(file.imports.map((i) => i.names)).toEqual([
+      [{ imported: 'express', members: ['Router'], local: 'Router' }],
+    ]);
   });
 
   it('keeps an export list inside a namespace to that namespace', async () => {
