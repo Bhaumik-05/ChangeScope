@@ -4,6 +4,7 @@ import { errorNodes } from './errors.ts';
 import { loadParsers, type Parsers } from './grammars.ts';
 import { contentHash } from './hash.ts';
 import { lineIndex } from './positions.ts';
+import { scriptEntities } from './script-entities.ts';
 import type { Grammar, PackageFolder, ParsedSources, ParseFile, ParseInput } from './types.ts';
 
 const grammarOfType = new Map<string, Grammar>([
@@ -65,7 +66,11 @@ function parseFile(
       path: file.path,
       range: rangeAt(node.startIndex, node.endIndex),
     }));
-    return { entities: [entity], limitations };
+    const declared =
+      grammar === 'html' || grammar === 'css'
+        ? []
+        : scriptEntities(commitSha, file, tree.rootNode, text, rangeAt);
+    return { entities: [entity, ...declared], limitations };
   } finally {
     tree.delete();
   }

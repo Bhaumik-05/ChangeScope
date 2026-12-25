@@ -1,0 +1,47 @@
+import type { Entity, Range } from '@cs/contracts';
+import type { Node } from 'web-tree-sitter';
+import { createEntity, numberKeys } from './entity.ts';
+import { contentHash } from './hash.ts';
+import { type Declaration, declarationsOf } from './script.ts';
+import type { ParseFile } from './types.ts';
+
+/**
+ * Leaves out broken declarations, and folds the overloads of a function or method into its
+ * implementation, or into the first of them when there is none.
+ */
+function kept(declarations: Declaration[]): Declaration[] {
+  const intact = declarations.filter((d) => !d.node.hasError).sort((a, b) => a.start - b.start);
+  const key = (d: Declaration) => `${d.kind} ${d.qualifiedName}`;
+  const implemented = new Set(intact.filter((d) => !d.signatureOnly).map(key));
+  const signed = new Set<string>();
+  return intact.filter((d) => {
+    if (!d.signatureOnly) return true;
+    if (implemented.has(key(d)) || signed.has(key(d))) return false;
+    signed.add(key(d));
+    return true;
+  });
+}
+
+/** The entities declared in a JavaScript or TypeScript file. */
+export function scriptEntities(
+  commitSha: string,
+  file: ParseFile,
+  root: Node,
+  text: string,
+  rangeAt: (start: number, end: number) => Range,
+): Entity[] {
+  const entities = kept(declarationsOf(root)).map((d) =>
+    createEntity(commitSha, {
+      kind: d.kind,
+      name: d.name,
+      qualifiedName: d.qualifiedName,
+      layer: file.layer,
+      package: file.package,
+      path: file.path,
+      range: rangeAt(d.start, d.end),
+      exported: d.exported,
+      contentHash: contentHash(d.node, text),
+    }),
+  );
+  return numberKeys(commitSha, entities);
+}

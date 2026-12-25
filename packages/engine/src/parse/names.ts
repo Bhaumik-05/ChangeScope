@@ -1,0 +1,66 @@
+import type { Node } from 'web-tree-sitter';
+
+/** The name a property or method is written with, or nothing when it is computed. */
+export function propertyName(key: Node): string | undefined {
+  if (key.type === 'computed_property_name') return undefined;
+  if (key.type === 'string') return key.text.slice(1, -1) || undefined;
+  return key.text;
+}
+
+/** The names that a binding target gives: one, or one for each name in a destructuring. */
+export function boundNames(target: Node): string[] {
+  switch (target.type) {
+    case 'identifier':
+    case 'shorthand_property_identifier_pattern':
+      return [target.text];
+    case 'object_pattern':
+    case 'array_pattern':
+    case 'rest_pattern':
+      return target.namedChildren.flatMap(boundNames);
+    case 'pair_pattern':
+    case 'assignment_pattern':
+    case 'object_assignment_pattern': {
+      const bound = target.childForFieldName(target.type === 'pair_pattern' ? 'value' : 'left');
+      return bound ? boundNames(bound) : [];
+    }
+    default:
+      return [];
+  }
+}
+
+const wrappers = new Set([
+  'parenthesized_expression',
+  'as_expression',
+  'satisfies_expression',
+  'non_null_expression',
+  'type_assertion',
+]);
+
+/** The expression inside parentheses and type assertions. */
+export function unwrap(expression: Node): Node {
+  let node = expression;
+  while (wrappers.has(node.type)) {
+    const named = node.namedChildren.filter((c) => c.type !== 'comment');
+    // `<T>x` has its type first; the other forms have their expression first.
+    const inner = node.type === 'type_assertion' ? named.at(-1) : named[0];
+    if (!inner) break;
+    node = inner;
+  }
+  return node;
+}
+
+const functions = new Set(['arrow_function', 'function_expression', 'generator_function']);
+
+export const isFunction = (value: Node) => functions.has(value.type);
+export const isClass = (value: Node) => value.type === 'class';
+
+/** `require(…)` or `import(…)`, also awaited or with members read from it. */
+export function isImportBinding(value: Node): boolean {
+  let node: Node | null = value;
+  while (node?.type === 'await_expression' || node?.type === 'member_expression') {
+    node = node.type === 'await_expression' ? node.namedChild(0) : node.childForFieldName('object');
+    if (node) node = unwrap(node);
+  }
+  const callee = node?.type === 'call_expression' ? node.childForFieldName('function') : null;
+  return callee?.text === 'require' || callee?.type === 'import';
+}
