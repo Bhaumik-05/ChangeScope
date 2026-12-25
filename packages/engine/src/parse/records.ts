@@ -1,6 +1,13 @@
 import type { Range } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
-import { boundNodes, commonJsAssignment, propertyName, unwrap } from './names.ts';
+import {
+  boundNodes,
+  commonJsAssignment,
+  isComment,
+  propertyName,
+  unwrap,
+  wrappedName,
+} from './names.ts';
 import { endOf } from './script.ts';
 import { pushReversed } from './stack.ts';
 import type { BoundName, ExportRecord, ImportRecord } from './types.ts';
@@ -70,6 +77,11 @@ function boundByCall(call: Node): BoundName[] {
   while (parent) {
     if (member === undefined && parent.type === 'member_expression') {
       member = parent.childForFieldName('property')?.text;
+    } else if (member === undefined && parent.type === 'subscript_expression') {
+      const index = literal(parent.childForFieldName('index') ?? undefined);
+      // Which name a computed index reads is not known.
+      if (index === undefined) return [];
+      member = index;
     } else if (!passesValueOn.has(parent.type)) break;
     node = parent;
     parent = node.parent;
@@ -77,7 +89,8 @@ function boundByCall(call: Node): BoundName[] {
   if (parent?.type !== 'variable_declarator') return [];
   const target = parent.childForFieldName('name');
   if (target?.type === 'identifier') return [bound(member ?? '*', target.text)];
-  if (target?.type !== 'object_pattern') return [];
+  // Names taken from a member of the module are not names of the module.
+  if (target?.type !== 'object_pattern' || member !== undefined) return [];
   return target.namedChildren.flatMap((property) => {
     if (property.type === 'rest_pattern') {
       return boundNodes(property).map((n) => bound('*', n.text));
@@ -87,7 +100,8 @@ function boundByCall(call: Node): BoundName[] {
     }
     const key = property.childForFieldName('key');
     const value = property.childForFieldName('value');
-    return key && value?.type === 'identifier' ? [bound(key.text, value.text)] : [];
+    const local = value?.type === 'assignment_pattern' ? value.childForFieldName('left') : value;
+    return key && local?.type === 'identifier' ? [bound(key.text, local.text)] : [];
   });
 }
 
@@ -119,9 +133,7 @@ export function importsOf(root: Node, rangeAt: RangeAt): ImportRecord[] {
     ) {
       continue;
     }
-    const argument = node
-      .childForFieldName('arguments')
-      ?.namedChildren.find((c) => c.type !== 'comment');
+    const argument = node.childForFieldName('arguments')?.namedChildren.find((c) => !isComment(c));
     const specifier = literal(argument);
     records.push({
       ...(specifier !== undefined && { specifier }),
@@ -161,7 +173,8 @@ function exportedByStatement(statement: Node): Exported[] {
   const written = statement.childForFieldName('value');
   if (written) {
     const value = unwrap(written);
-    return [[value.type === 'identifier' ? value.text : ownName(value), 'default']];
+    const given = value.type === 'identifier' ? value.text : wrappedName(value);
+    return [[given ?? ownName(value), 'default']];
   }
   if (statement.children.some((c) => c.type === '=')) {
     const value = statement.namedChild(0);
@@ -172,21 +185,40 @@ function exportedByStatement(statement: Node): Exported[] {
 }
 
 /** What `module.exports = …`, `module.exports.x = …` and `exports.x = …` export. */
-function exportedByCommonJs(statement: Node): Exported[] {
-  const assignment = commonJsAssignment(statement);
+function exportedByCommonJs(expression: Node | null, declaredAs?: string): Exported[] {
+  const assignment = commonJsAssignment(expression);
   if (!assignment) return [];
-  const { name, value } = assignment;
-  const local = value.type === 'identifier' ? value.text : undefined;
-  if (name !== '') return [[local ?? name, name]];
-  if (value.type !== 'object') return [[local ?? ownName(value), '=']];
+  const { targets, value } = assignment;
+  const given = value.type === 'identifier' ? value.text : wrappedName(value);
+  const known = declaredAs ?? given;
+  const first = targets.find((t) => t.name !== '')?.name;
 
-  return value.namedChildren.flatMap((member): Exported[] => {
-    if (member.type === 'shorthand_property_identifier') return [[member.text, member.text]];
-    const key = member.childForFieldName(member.type === 'pair' ? 'key' : 'name');
-    const exported = key ? propertyName(key) : undefined;
-    if (exported === undefined) return [];
-    const given = member.childForFieldName('value');
-    return [[given?.type === 'identifier' ? given.text : exported, exported]];
+  return targets.flatMap(({ name }): Exported[] => {
+    if (name !== '') return [[known ?? first ?? name, name]];
+    if (value.type !== 'object') return [[known ?? ownName(value), '=']];
+    return value.namedChildren.flatMap((member): Exported[] => {
+      if (member.type === 'shorthand_property_identifier') return [[member.text, member.text]];
+      const key = member.childForFieldName(member.type === 'pair' ? 'key' : 'name');
+      const exported = key ? propertyName(key) : undefined;
+      if (exported === undefined) return [];
+      const written = member.childForFieldName('value');
+      return [[written?.type === 'identifier' ? written.text : exported, exported]];
+    });
+  });
+}
+
+/** What one statement of the file exports. */
+function exportedBy(statement: Node): Exported[] {
+  if (statement.type === 'export_statement') return exportedByStatement(statement);
+  if (statement.type === 'expression_statement') {
+    return exportedByCommonJs(statement.namedChild(0));
+  }
+  // `const x = exports.y = …`
+  return statement.namedChildren.flatMap((declarator) => {
+    if (declarator.type !== 'variable_declarator') return [];
+    const name = declarator.childForFieldName('name')?.text;
+    const value = declarator.childForFieldName('value');
+    return exportedByCommonJs(value && unwrap(value), name);
   });
 }
 
@@ -195,13 +227,7 @@ export function exportsOf(root: Node, rangeAt: RangeAt): ExportRecord[] {
   // Overloads export one name several times; the last statement is the implementation.
   const records = new Map<string, ExportRecord>();
   for (const statement of root.namedChildren) {
-    const names =
-      statement.type === 'export_statement'
-        ? exportedByStatement(statement)
-        : statement.type === 'expression_statement'
-          ? exportedByCommonJs(statement)
-          : [];
-    for (const [local, exported] of names) {
+    for (const [local, exported] of exportedBy(statement)) {
       const range = statementRange(statement, rangeAt);
       records.set(`${local} ${exported}`, { local, exported, range });
     }

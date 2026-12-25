@@ -44,6 +44,12 @@ function partsOf(node: Node, source: string, excluded: ReadonlySet<number>): (No
   };
   /** Where a run of JSX text started, while inside one. */
   let textStart: number | undefined;
+  /** The text as rendered so far: a comment between two runs does not separate them. */
+  let rendered = '';
+  const addText = () => {
+    if (rendered !== '') parts.push(token('jsx_text', rendered));
+    rendered = '';
+  };
 
   for (const [i, child] of children.entries()) {
     if (isJsxText(child)) {
@@ -54,15 +60,17 @@ function partsOf(node: Node, source: string, excluded: ReadonlySet<number>): (No
       end = child.endIndex;
       const next = children[i + 1];
       if (next && isJsxText(next)) continue;
-      const text = renderedText(source.slice(textStart, end));
-      if (text !== '') parts.push(token('jsx_text', text));
+      rendered += renderedText(source.slice(textStart, end));
       textStart = undefined;
       continue;
     }
     gap(child.startIndex);
     end = child.endIndex;
-    if (!isExcluded(child, excluded) && !isNoise(node, children, i)) parts.push(child);
+    if (isExcluded(child, excluded) || isNoise(node, children, i)) continue;
+    addText();
+    parts.push(child);
   }
+  addText();
   gap(node.endIndex);
   return parts;
 }

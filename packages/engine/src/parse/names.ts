@@ -28,6 +28,8 @@ export function boundNodes(target: Node): Node[] {
   }
 }
 
+export const isComment = (node: Node) => node.type === 'comment' || node.type === 'html_comment';
+
 const wrappers = new Set([
   'parenthesized_expression',
   'as_expression',
@@ -40,7 +42,7 @@ const wrappers = new Set([
 export function unwrap(expression: Node): Node {
   let node = expression;
   while (wrappers.has(node.type)) {
-    const named = node.namedChildren.filter((c) => c.type !== 'comment');
+    const named = node.namedChildren.filter((c) => !isComment(c));
     // `<T>x` has its type first; the other forms have their expression first.
     const inner = node.type === 'type_assertion' ? named.at(-1) : named[0];
     if (!inner) break;
@@ -70,10 +72,12 @@ export function wrappedFunction(value: Node): Node | undefined {
   return found.length === 1 ? found[0] : undefined;
 }
 
+const memberReads = new Set(['member_expression', 'subscript_expression']);
+
 /** `require(…)` or `import(…)`, also awaited or with members read from it. */
 export function isImportBinding(value: Node): boolean {
   let node: Node | null = value;
-  while (node?.type === 'await_expression' || node?.type === 'member_expression') {
+  while (node && (node.type === 'await_expression' || memberReads.has(node.type))) {
     node = node.type === 'await_expression' ? node.namedChild(0) : node.childForFieldName('object');
     if (node) node = unwrap(node);
   }
@@ -90,20 +94,39 @@ function commonJsName(left: Node): string | undefined {
   return object === 'module.exports' || object === 'exports' ? property : undefined;
 }
 
-/** A statement that assigns to `module.exports` or `exports`, also through a chain. */
-export function commonJsAssignment(
-  statement: Node,
-): { name: string; nameNode: Node | null; value: Node } | undefined {
-  let value = statement.namedChild(0);
-  let target: { name: string; nameNode: Node | null } | undefined;
+export interface CommonJsAssignment {
+  /** Each target, outermost first; `module.exports` itself has an empty name. */
+  targets: { name: string; nameNode: Node | null }[];
+  value: Node;
+}
+
+/** What an assignment to `module.exports` or `exports` assigns, also through a chain. */
+export function commonJsAssignment(expression: Node | null): CommonJsAssignment | undefined {
+  let value = expression;
+  const targets: CommonJsAssignment['targets'] = [];
   while (value?.type === 'assignment_expression') {
-    const left = value.childForFieldName('left');
+    const left: Node | null = value.childForFieldName('left');
     const name = left ? commonJsName(left) : undefined;
     if (left && name !== undefined) {
-      target ??= { name, nameNode: left.childForFieldName('property') };
+      targets.push({ name, nameNode: left.childForFieldName('property') });
     }
-    const right = value.childForFieldName('right');
+    const right: Node | null = value.childForFieldName('right');
     value = right && unwrap(right);
   }
-  return target && value ? { ...target, value } : undefined;
+  return targets.length > 0 && value ? { targets, value } : undefined;
+}
+
+/**
+ * The name in a call such as `memo(App)`, which is exported when the call is. Only a name with a
+ * capital letter counts: `start(config)` exports what the call returns, not `config`.
+ */
+export function wrappedName(value: Node): string | undefined {
+  if (value.type !== 'call_expression') return undefined;
+  const callee = value.childForFieldName('function');
+  if (!callee) return undefined;
+  if (callee.type !== 'identifier' && !namespacedWrappers.has(callee.text)) return undefined;
+  const written = value.childForFieldName('arguments')?.namedChildren ?? [];
+  const [only, ...others] = written.filter((c) => !isComment(c));
+  if (only?.type !== 'identifier' || others.length > 0) return undefined;
+  return /^\p{Lu}/u.test(only.text) ? only.text : undefined;
 }

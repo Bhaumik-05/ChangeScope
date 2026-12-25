@@ -16,55 +16,97 @@ const elements = new Set(['jsx_element', 'jsx_self_closing_element']);
 const elementCalls = new Set(['createElement', 'React.createElement']);
 const eitherSide = new Set(['&&', '||', '??']);
 
+/** A node of a function body, with the blocks inside the body that it is in, outermost first. */
+interface Own {
+  node: Node;
+  blocks: Node[];
+}
+
+const blockTypes = new Set(['statement_block', 'switch_body']);
+
 /** The nodes of a function body, leaving out what belongs to a function or class inside it. */
-function ownNodes(body: Node): Node[] {
-  const nodes: Node[] = [];
-  const pending = [body];
-  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-    nodes.push(node);
+function ownNodes(body: Node): Own[] {
+  const nodes: Own[] = [];
+  const pending: Own[] = [{ node: body, blocks: [] }];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    nodes.push(next);
+    const { node } = next;
+    const blocks =
+      node !== body && blockTypes.has(node.type) ? [...next.blocks, node] : next.blocks;
     pushReversed(
       pending,
-      node.namedChildren.filter((c) => !isFunction(c) && !ownScope.has(c.type)),
+      node.namedChildren
+        .filter((c) => !isFunction(c) && !ownScope.has(c.type))
+        .map((child) => ({ node: child, blocks })),
     );
   }
   return nodes;
 }
 
-/** Whether any of a function's own `return` expressions gives a React element. */
+/** Which of its blocks, if any, declares a name with `let` or `const`. */
+function declaringBlock(
+  name: string,
+  blocks: readonly Node[],
+  declared: ReadonlyMap<number, ReadonlySet<string>>,
+): number | undefined {
+  return blocks.findLast((block) => declared.get(block.id)?.has(name))?.id;
+}
+
 function returnsElement(fn: Node): boolean {
   const body = fn.childForFieldName('body');
   if (!body) return false;
   const own = ownNodes(body);
   const followed = new Set<string>();
 
-  /** The expressions that are assigned to a local variable. */
-  const assigned = (name: string) =>
-    own.flatMap((node) => {
-      const declared = node.type === 'variable_declarator';
-      if (!declared && node.type !== 'assignment_expression') return [];
-      const target = node.childForFieldName(declared ? 'name' : 'left');
-      const value = node.childForFieldName(declared ? 'value' : 'right');
-      return target?.text === name && value ? [value] : [];
+  const declared = new Map<number, Set<string>>();
+  for (const { node, blocks } of own) {
+    const block = blocks.at(-1);
+    if (!block || node.type !== 'lexical_declaration') continue;
+    const names = declared.get(block.id) ?? new Set<string>();
+    for (const declarator of node.namedChildren) {
+      const name = declarator.childForFieldName('name')?.text;
+      if (name !== undefined) names.add(name);
+    }
+    declared.set(block.id, names);
+  }
+
+  interface Written {
+    node: Node | null;
+    blocks: Node[];
+  }
+
+  /** The expressions that are assigned to the variable that `name` means in these blocks. */
+  const assigned = (name: string, at: readonly Node[]): Written[] => {
+    const meant = declaringBlock(name, at, declared);
+    return own.flatMap(({ node, blocks }) => {
+      const isDeclarator = node.type === 'variable_declarator';
+      if (!isDeclarator && node.type !== 'assignment_expression') return [];
+      const target = node.childForFieldName(isDeclarator ? 'name' : 'left');
+      const value = node.childForFieldName(isDeclarator ? 'value' : 'right');
+      if (target?.text !== name || !value) return [];
+      return declaringBlock(name, blocks, declared) === meant ? [{ node: value, blocks }] : [];
     });
+  };
 
   /** Whether one of the expressions is an element, or leads to one. */
-  function gives(written: Node | null): boolean {
-    const pending = [written];
-    while (pending.length > 0) {
-      const next = pending.pop();
-      if (!next) continue;
-      const node = unwrap(next);
+  function gives(written: Written): boolean {
+    const pending: Written[] = [written];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      if (!next.node) continue;
+      const node = unwrap(next.node);
+      const { blocks } = next;
+      const also = (field: string) => pending.push({ node: node.childForFieldName(field), blocks });
       if (elements.has(node.type)) return true;
       if (node.type === 'ternary_expression') {
-        pending.push(node.childForFieldName('consequence'));
-        pending.push(node.childForFieldName('alternative'));
+        also('consequence');
+        also('alternative');
       } else if (node.type === 'binary_expression') {
-        const operator = node.childForFieldName('operator')?.text ?? '';
-        if (eitherSide.has(operator)) pending.push(node.childForFieldName('right'));
+        if (eitherSide.has(node.childForFieldName('operator')?.text ?? '')) also('right');
       } else if (node.type === 'identifier') {
-        if (followed.has(node.text)) continue;
-        followed.add(node.text);
-        pushReversed(pending, assigned(node.text));
+        const key = `${node.text} ${declaringBlock(node.text, blocks, declared)}`;
+        if (followed.has(key)) continue;
+        followed.add(key);
+        pushReversed(pending, assigned(node.text, blocks));
       } else if (node.type === 'call_expression' && givenByCall(node)) return true;
     }
     return false;
@@ -79,8 +121,11 @@ function returnsElement(fn: Node): boolean {
     return !!callback && isFunction(callback) && returnsElement(callback);
   }
 
-  if (body.type !== 'statement_block') return gives(body);
-  return own.some((node) => node.type === 'return_statement' && gives(node.namedChild(0)));
+  if (body.type !== 'statement_block') return gives({ node: body, blocks: [] });
+  return own.some(
+    ({ node, blocks }) =>
+      node.type === 'return_statement' && gives({ node: node.namedChild(0), blocks }),
+  );
 }
 
 const baseClasses = new Set(['Component', 'PureComponent']);
@@ -91,6 +136,17 @@ export function reactBaseNames(root: Node): Set<string> {
   for (const statement of root.namedChildren) {
     if (statement.type === 'import_statement') {
       if (statement.childForFieldName('source')?.text.slice(1, -1) !== 'react') continue;
+      const clause = statement.namedChildren.find((c) => c.type === 'import_clause');
+      for (const whole of clause?.namedChildren ?? []) {
+        const local =
+          whole.type === 'identifier'
+            ? whole.text
+            : whole.type === 'namespace_import'
+              ? whole.namedChild(0)?.text
+              : undefined;
+        if (local === undefined) continue;
+        for (const base of baseClasses) names.add(`${local}.${base}`);
+      }
       for (const specifier of statement.descendantsOfType('import_specifier')) {
         const imported = specifier?.childForFieldName('name')?.text ?? '';
         const local = specifier?.childForFieldName('alias')?.text ?? imported;

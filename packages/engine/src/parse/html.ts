@@ -141,7 +141,7 @@ function referencesOf(tag: Node, rangeAt: (start: number, end: number) => Range)
         ? (['stylesheet', 'href'] as const)
         : undefined;
 
-  return attributes.flatMap(({ name, value, start }) => {
+  return attributes.flatMap(({ name, value, start }): HtmlReference[] => {
     const type = name === loads?.[1] ? loads[0] : name === 'id' || name === 'class' ? name : null;
     if (!type) return [];
     // Blanked at the same length, so that the names beside it keep their places.
@@ -151,12 +151,13 @@ function referencesOf(tag: Node, rangeAt: (start: number, end: number) => Range)
         ? [...literal.matchAll(/\S+/g)].map((m) => ({ text: m[0], offset: m.index }))
         : [{ text: literal, offset: 0 }];
     return names
-      .filter(({ text }) => text !== '' && !text.includes('\0'))
-      .map(({ text, offset }) => ({
-        type,
-        value: text,
-        range: rangeAt(start + offset, start + offset + text.length),
-      }));
+      .filter(({ text }) => text !== '')
+      .flatMap(({ text, offset }): HtmlReference[] => {
+        const range = rangeAt(start + offset, start + offset + text.length);
+        if (!text.includes('\0')) return [{ type, value: text, range }];
+        // What is loaded is still recorded, so that it can be reported as unresolved.
+        return type === 'script' || type === 'stylesheet' ? [{ type, range }] : [];
+      });
   });
 }
 

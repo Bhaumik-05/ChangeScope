@@ -1,4 +1,5 @@
 import type { Node } from 'web-tree-sitter';
+import { isComment } from './names.ts';
 
 /*
  * The rules that make two ways of writing the same code give the same hash (FR-10). The structure
@@ -12,7 +13,7 @@ export type Token = string;
 export const token = (type: string, text: string): Token =>
   `${type} ${JSON.stringify(text.replaceAll('\r\n', '\n'))};`;
 
-const notComments = (node: Node) => node.namedChildren.filter((c) => c.type !== 'comment');
+const notComments = (node: Node) => node.namedChildren.filter((c) => !isComment(c));
 
 /** Whether there is a `?.` inside a node. */
 export type HasChain = (node: Node) => boolean;
@@ -55,6 +56,8 @@ function simplerOnce(node: Node, parent: Node | null, hasChain: HasChain): Node 
   const inside = notComments(node);
   const [only] = inside;
   if (inside.length !== 1 || !only) return undefined;
+  // `('use strict')` is an expression; without the parentheses it is a directive.
+  if (parent?.type === 'expression_statement' && only.type === 'string') return undefined;
   switch (node.type) {
     case 'parenthesized_expression':
     case 'parenthesized_type':
@@ -93,7 +96,7 @@ const blocks = new Set(['program', 'statement_block', 'switch_case', 'switch_def
 export function isNoise(parent: Node, children: readonly Node[], index: number): boolean {
   const child = children[index];
   if (!child) return true;
-  if (child.type === 'comment' || child.type === ';') return true;
+  if (isComment(child) || child.type === ';') return true;
   if (child.type === 'empty_statement') return blocks.has(parent.type);
   if (child.type === 'jsx_expression') {
     return child.namedChildCount > 0 && notComments(child).length === 0;
@@ -103,7 +106,7 @@ export function isNoise(parent: Node, children: readonly Node[], index: number):
   // A trailing comma, unless it makes a hole in an array.
   const beside = (step: 1 | -1) => {
     let i = index + step;
-    while (children[i]?.type === 'comment') i += step;
+    for (let c = children[i]; c && isComment(c); c = children[i]) i += step;
     return children[i]?.type ?? '';
   };
   const previous = beside(-1);
@@ -125,9 +128,12 @@ const identifier = /^[$_\p{ID_Start}](?:\p{ID_Continue}|\$|\u200C|\u200D)*$/u;
 
 /** A string without its quotes; a key that does not need them is written as a plain name. */
 export function stringToken(node: Node, parent: Node | null): Token {
-  const content = node.text
-    .slice(1, -1)
-    .replace(/\\(.)/gsu, (written, c: string) => (c === '"' || c === "'" ? c : written));
+  const written = node.text.slice(1, -1);
+  // A JSX attribute has no escapes: its backslashes are part of the value.
+  const content =
+    parent?.type === 'jsx_attribute'
+      ? written
+      : written.replace(/\\(.)/gsu, (pair, c: string) => (c === '"' || c === "'" ? c : pair));
   const isKey =
     parent !== null &&
     keyOwners.has(parent.type) &&

@@ -56,7 +56,8 @@ export interface NameRecord {
 /** What an HTML file loads, and the ids and class names written in it. */
 export interface HtmlReference {
   type: 'script' | 'stylesheet' | 'id' | 'class';
-  value: string;
+  /** Missing when a `src` or `href` is filled in by a template. */
+  value?: string;
   range: Range;
 }
 

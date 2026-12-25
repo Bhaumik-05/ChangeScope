@@ -1,5 +1,6 @@
 import { buildSignature, type Fragment, type SignatureParameter } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
+import { isComment } from './names.ts';
 import { pushReversed } from './stack.ts';
 
 /**
@@ -10,7 +11,7 @@ function render(node: Node): string {
   const edits: { from: number; to: number; text: string }[] = [];
   const pending = [node];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    if (next.type === 'comment') {
+    if (isComment(next)) {
       edits.push({ from: next.startIndex, to: next.endIndex, text: '' });
       continue;
     }
@@ -60,7 +61,7 @@ export function signatureOf(fn: Node): Fragment {
   // `x => x` has one parameter and no list.
   const single = fn.childForFieldName('parameter');
   const list = fn.childForFieldName('parameters')?.namedChildren ?? [];
-  const written = single ? [single] : list.filter((c) => c.type !== 'comment');
+  const written = single ? [single] : list.filter((c) => !isComment(c));
   const returned = fn.childForFieldName('return_type');
   return buildSignature({
     parameters: written.map(parameterOf),

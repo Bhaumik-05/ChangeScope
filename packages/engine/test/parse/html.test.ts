@@ -69,7 +69,10 @@ describe('HTML (AC12)', () => {
       '<div id="{{ id }}" class="a <%= b %> ${c} d-{{ e }}"></div>\n<script src="{{ s }}"></script>\n',
     );
 
-    expect(files[0]?.references.map((r) => r.value)).toEqual(['a']);
+    expect(files[0]?.references.map((r) => [r.type, r.value])).toEqual([
+      ['class', 'a'],
+      ['script', undefined],
+    ]);
   });
 
   it('reports inline code once for the file', async () => {

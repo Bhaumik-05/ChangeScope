@@ -24,7 +24,8 @@ export function enclosingEntity(
   for (const entity of entities) {
     if (entity.path !== path) continue;
     if (entity.kind === 'file' || entity.kind === 'document') file = entity;
-    if (!callables.has(entity.kind)) continue;
+    // A class component is a class, not a callable: it has no signature.
+    if (!callables.has(entity.kind) || entity.signature === undefined) continue;
     const { startLine, startColumn, endLine, endColumn } = entity.range;
     if (compare(line, column, startLine, startColumn) < 0) continue;
     if (compare(line, column, endLine, endColumn) >= 0) continue;

@@ -54,6 +54,8 @@ No decision record: hashes are only compared between indexes made by the same en
 | `packages/engine/src/parse/types.ts` | New: input, output and record types |
 | `packages/engine/src/parse/grammars.ts` | New: load the grammars once, parse, free trees |
 | `packages/engine/src/parse/positions.ts` | New: line index |
+| `packages/engine/src/parse/repair.ts` | New: the workarounds for valid code that the grammars reject |
+| `packages/engine/src/parse/stack.ts` | New: walking large trees without overflow |
 | `packages/engine/src/parse/errors.ts` | New: error nodes to `PARSE_ERROR` |
 | `packages/engine/src/parse/entity.ts` | New: entity builder, key numbering |
 | `packages/engine/src/parse/callable.ts` | New: the builder for functions and methods, which F11 reuses |

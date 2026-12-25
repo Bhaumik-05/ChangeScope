@@ -14,7 +14,7 @@ import type { ParseFile, Records } from './types.ts';
  */
 function kept(declarations: Declaration[]): Declaration[] {
   const intact = declarations.filter((d) => !d.node.hasError).sort((a, b) => a.start - b.start);
-  const key = (d: Declaration) => `${d.kind} ${d.qualifiedName}`;
+  const key = (d: Declaration) => `${d.kind} ${d.qualifiedName} ${d.group}`;
   const implemented = new Set(intact.filter((d) => !d.signatureOnly).map(key));
   const overloads = new Map<string, Declaration>();
   const result: Declaration[] = [];
