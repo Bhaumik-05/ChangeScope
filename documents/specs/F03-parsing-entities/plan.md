@@ -56,6 +56,7 @@ No decision record: hashes are only compared between indexes made by the same en
 | `packages/engine/src/parse/positions.ts` | New: line index |
 | `packages/engine/src/parse/nested.ts` | New: overload folding, and what the declarations inside a node take from it |
 | `packages/engine/src/parse/selector.ts` | New: the text of a style rule selector, written one way |
+| `packages/engine/src/parse/spelling.ts` | New: one spelling for numbers and CSS hex colours |
 | `packages/engine/src/parse/repair.ts` | New: the workarounds for valid code that the grammars reject |
 | `packages/engine/src/parse/stack.ts` | New: walking large trees without overflow |
 | `packages/engine/src/parse/errors.ts` | New: error nodes to `PARSE_ERROR` |

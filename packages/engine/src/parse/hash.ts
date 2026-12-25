@@ -11,6 +11,7 @@ import {
   token,
   writtenSpaces,
 } from './normalize.ts';
+import { dimensionSpelling, isHexColour, numberSpelling, takesAnId } from './spelling.ts';
 import { pushReversed } from './stack.ts';
 
 /** What holds a whole file: an empty one is hashed like one whose every declaration is left out. */
@@ -102,7 +103,8 @@ export function contentHash(
   const hasChain = optionalChains(roots);
   // No root needs its parent: a declaration or a rule is written the same way wherever it is, and
   // asking for one is slow in a deep tree.
-  const pending: (Token | { node: Node; parent: Node | null })[] = roots
+  // `namesIds` is set inside `url()` and the like, where `#FFF` is not a colour.
+  const pending: (Token | { node: Node; parent: Node | null; namesIds?: boolean })[] = roots
     .map((node) => ({ node, parent: null }))
     .reverse();
 
@@ -117,15 +119,26 @@ export function contentHash(
       hash.update(stringToken(node, item.parent));
     } else if (node.type === 'plain_value' && item.parent?.type === 'attribute_selector') {
       hash.update(token('string', node.text));
+    } else if (node.type === 'number') {
+      hash.update(token('number', numberSpelling(node.text)));
+    } else if (node.type === 'integer_value' || node.type === 'float_value') {
+      hash.update(token('number', dimensionSpelling(node.text)));
+    } else if (node.type === 'color_value' && !item.namesIds && isHexColour(node.text)) {
+      hash.update(token('color', node.text.toLowerCase()));
     } else if (node.childCount === 0 && !wholeFiles.has(node.type)) {
       hash.update(token(node.type, node.text));
     } else {
       hash.update(`${node.type}(`);
       pending.push(')');
       const parts = partsOf(node, source, excluded);
+      const called = node.type === 'call_expression' ? node.firstChild : null;
+      const namesIds =
+        item.namesIds || (called?.type === 'function_name' && takesAnId(called.text));
       pushReversed(
         pending,
-        parts.map((part) => (typeof part === 'string' ? part : { node: part, parent: node })),
+        parts.map((part) =>
+          typeof part === 'string' ? part : { node: part, parent: node, namesIds },
+        ),
       );
     }
   }
