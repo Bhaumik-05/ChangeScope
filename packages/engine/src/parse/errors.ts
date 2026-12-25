@@ -1,4 +1,5 @@
 import type { Node } from 'web-tree-sitter';
+import { pushReversed } from './stack.ts';
 
 /**
  * The places where a tree has a syntax error, in source order: each error or missing node, and
@@ -16,7 +17,7 @@ export function errorNodes(root: Node): Node[] {
     if (!node.hasError) continue;
     const inside = node.children.filter((c) => c.hasError || c.isError || c.isMissing);
     if (inside.length === 0) found.push(node);
-    else pending.push(...inside.reverse());
+    else pushReversed(pending, inside);
   }
   return found;
 }

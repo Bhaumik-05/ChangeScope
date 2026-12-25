@@ -3,12 +3,14 @@ import type { Node } from 'web-tree-sitter';
 import {
   isJsxText,
   isNoise,
+  optionalChains,
   renderedText,
   simplified,
   stringToken,
   type Token,
   token,
 } from './normalize.ts';
+import { pushReversed } from './stack.ts';
 
 const declarationStatements = new Set(['lexical_declaration', 'variable_declaration']);
 
@@ -76,21 +78,30 @@ export function contentHash(
   excluded: ReadonlySet<number> = new Set(),
 ): string {
   const hash = createHash('sha256');
-  const pending: (Node | Token)[] = roots.toReversed();
+  const hasChain = optionalChains(roots);
+  const pending: (Token | { node: Node; parent: Node | null })[] = roots
+    .map((node) => ({ node, parent: node.parent }))
+    .reverse();
 
   for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
     if (typeof item === 'string') {
       hash.update(item);
       continue;
     }
-    const node = simplified(item);
+    const node = simplified(item.node, item.parent, hasChain);
     if (node.type === 'string' || node.type === 'string_value') {
-      hash.update(stringToken(node, node.parent));
+      // A string is never simplified from another node, so the parent is still its own.
+      hash.update(stringToken(node, item.parent));
     } else if (node.childCount === 0) {
       hash.update(token(node.type, node.text));
     } else {
       hash.update(`${node.type}(`);
-      pending.push(')', ...partsOf(node, source, excluded).reverse());
+      pending.push(')');
+      const parts = partsOf(node, source, excluded);
+      pushReversed(
+        pending,
+        parts.map((part) => (typeof part === 'string' ? part : { node: part, parent: node })),
+      );
     }
   }
   return hash.digest('hex');

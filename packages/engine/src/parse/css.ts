@@ -3,6 +3,7 @@ import type { Node } from 'web-tree-sitter';
 import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
 import { endOf } from './script.ts';
+import { pushReversed } from './stack.ts';
 import type { ImportRecord, ParseFile } from './types.ts';
 
 interface Rule {
@@ -41,9 +42,10 @@ function read(root: Node): Stylesheet {
         blocks = [...blocks, block.id];
       }
     }
-    for (const child of node.namedChildren.toReversed()) {
-      pending.push({ node: child, context, blocks, nested });
-    }
+    pushReversed(
+      pending,
+      node.namedChildren.map((child) => ({ node: child, context, blocks, nested })),
+    );
   }
   return found;
 }

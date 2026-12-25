@@ -1,4 +1,5 @@
 import type { Node } from 'web-tree-sitter';
+import { pushReversed } from './stack.ts';
 
 const counted = new Set([
   'if_statement',
@@ -24,7 +25,10 @@ export function complexityOf(fn: Node, separate: ReadonlySet<number>): number {
     const operator =
       node.type === 'binary_expression' ? node.childForFieldName('operator')?.text : undefined;
     if (counted.has(node.type) || countedOperators.has(operator ?? '')) complexity += 1;
-    pending.push(...node.namedChildren.filter((c) => !separate.has(c.id)));
+    pushReversed(
+      pending,
+      node.namedChildren.filter((c) => !separate.has(c.id)),
+    );
   }
   return complexity;
 }

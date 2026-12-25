@@ -2,6 +2,7 @@ import type { Range } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
 import { boundNodes, commonJsAssignment, propertyName, unwrap } from './names.ts';
 import { endOf } from './script.ts';
+import { pushReversed } from './stack.ts';
 import type { BoundName, ExportRecord, ImportRecord } from './types.ts';
 
 type RangeAt = (start: number, end: number) => Range;
@@ -95,7 +96,7 @@ export function importsOf(root: Node, rangeAt: RangeAt): ImportRecord[] {
   const records: ImportRecord[] = [];
   const pending = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-    pending.push(...node.namedChildren.toReversed());
+    pushReversed(pending, node.namedChildren);
 
     if (node.type === 'import_statement' || node.type === 'export_statement') {
       const clause = node.namedChildren.find((c) => c.type === 'import_require_clause');

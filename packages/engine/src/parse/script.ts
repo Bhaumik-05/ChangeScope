@@ -10,6 +10,7 @@ import {
   unwrap,
   wrappedFunction,
 } from './names.ts';
+import { pushReversed } from './stack.ts';
 
 export interface Declaration {
   kind: EntityKind;
@@ -273,9 +274,9 @@ export function declarationsOf(root: Node): Declaration[] {
     }
   }
 
-  const pending = [{ node: root, scope: '', top: true }];
+  const pending = [{ node: root, scope: '', top: true, parentType: '' }];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    const { node, scope, top } = next;
+    const { node, scope, top, parentType } = next;
     const kind = declarationKinds.get(node.type);
     const name = node.childForFieldName('name');
 
@@ -311,10 +312,17 @@ export function declarationsOf(root: Node): Declaration[] {
     // The body of a namespace is the one kind of block whose statements are at module level.
     const holdsModuleStatements =
       moduleLevel.has(node.type) ||
-      (node.type === 'statement_block' && moduleBlockParents.has(node.parent?.type ?? ''));
-    for (const child of node.namedChildren.toReversed()) {
-      pending.push({ node: child, scope: inner, top: top && holdsModuleStatements });
-    }
+      (node.type === 'statement_block' && moduleBlockParents.has(parentType));
+    const childTop = top && holdsModuleStatements;
+    pushReversed(
+      pending,
+      node.namedChildren.map((child) => ({
+        node: child,
+        scope: inner,
+        top: childTop,
+        parentType: node.type,
+      })),
+    );
   }
 
   for (const declaration of topLevel) {

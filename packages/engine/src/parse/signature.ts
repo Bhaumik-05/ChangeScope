@@ -1,5 +1,6 @@
 import { buildSignature, type Fragment, type SignatureParameter } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
+import { pushReversed } from './stack.ts';
 
 /**
  * The source of a parameter or type as one line, without comments and with `…` for every default
@@ -17,7 +18,10 @@ function render(node: Node): string {
       next.type === 'assignment_pattern' || next.type === 'object_assignment_pattern';
     const value = isDefault ? next.childForFieldName('right') : null;
     if (value) edits.push({ from: value.startIndex, to: value.endIndex, text: '…' });
-    pending.push(...next.namedChildren.filter((c) => c.id !== value?.id));
+    pushReversed(
+      pending,
+      next.namedChildren.filter((c) => c.id !== value?.id),
+    );
   }
 
   let text = node.text;

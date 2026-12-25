@@ -14,13 +14,44 @@ export const token = (type: string, text: string): Token =>
 
 const notComments = (node: Node) => node.namedChildren.filter((c) => c.type !== 'comment');
 
-/** The node that stands for this one: parentheses and a lone leading `|` or `&` add nothing. */
-export function simplified(node: Node): Node {
-  const inner = simplerOnce(node);
-  return inner ? simplified(inner) : node;
+/** Whether there is a `?.` inside a node. */
+export type HasChain = (node: Node) => boolean;
+
+/**
+ * Finds every `?.` under the roots once: searching below each pair of parentheses in turn would
+ * take the square of the time for nested ones.
+ */
+export function optionalChains(roots: readonly Node[]): HasChain {
+  const starts = roots
+    .flatMap((root) => root.descendantsOfType('optional_chain'))
+    .map((chain) => chain?.startIndex ?? 0)
+    .sort((a, b) => a - b);
+  return (node) => {
+    let low = 0;
+    let high = starts.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((starts[middle] ?? 0) < node.startIndex) low = middle + 1;
+      else high = middle;
+    }
+    return (starts[low] ?? node.endIndex) < node.endIndex;
+  };
 }
 
-function simplerOnce(node: Node): Node | undefined {
+/**
+ * The node that stands for this one: parentheses and a lone leading `|` or `&` add nothing. The
+ * parent is passed along because asking a node for it is slow in a large tree.
+ */
+export function simplified(node: Node, parent: Node | null, hasChain: HasChain): Node {
+  let current = node;
+  for (;;) {
+    const inner = simplerOnce(current, parent, hasChain);
+    if (!inner) return current;
+    current = inner;
+  }
+}
+
+function simplerOnce(node: Node, parent: Node | null, hasChain: HasChain): Node | undefined {
   const inside = notComments(node);
   const [only] = inside;
   if (inside.length !== 1 || !only) return undefined;
@@ -28,13 +59,13 @@ function simplerOnce(node: Node): Node | undefined {
     case 'parenthesized_expression':
     case 'parenthesized_type':
       // `(a?.b).c` ends the optional chain, so these parentheses have a meaning.
-      return node.descendantsOfType('optional_chain').length === 0 ? only : undefined;
+      return hasChain(node) ? undefined : only;
     case 'union_type':
     case 'intersection_type':
       return only;
     case 'formal_parameters': {
       // `(x) => x` is `x => x`.
-      if (node.parent?.type !== 'arrow_function') return undefined;
+      if (parent?.type !== 'arrow_function') return undefined;
       if (only.type === 'identifier') return only;
       const bare = only.type === 'required_parameter' && only.childCount === 1;
       return bare && only.firstChild?.type === 'identifier' ? only.firstChild : undefined;
@@ -70,9 +101,13 @@ export function isNoise(parent: Node, children: readonly Node[], index: number):
   if (child.type !== ',') return false;
   if (separatorsOnly.has(parent.type)) return true;
   // A trailing comma, unless it makes a hole in an array.
-  const previous = children.slice(0, index).findLast((c) => c.type !== 'comment')?.type;
-  const next = children.slice(index + 1).find((c) => c.type !== 'comment')?.type;
-  return closers.has(next ?? '') && previous !== ',' && previous !== '[';
+  const beside = (step: 1 | -1) => {
+    let i = index + step;
+    while (children[i]?.type === 'comment') i += step;
+    return children[i]?.type ?? '';
+  };
+  const previous = beside(-1);
+  return closers.has(beside(1)) && previous !== ',' && previous !== '[';
 }
 
 const keyOwners = new Set([

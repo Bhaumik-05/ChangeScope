@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Limitation, Range } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
+import { pushReversed } from './stack.ts';
 import type { HtmlReference, ParseFile } from './types.ts';
 
 /** The nodes that make up the markup. Everything between two of them is text. */
@@ -57,7 +58,7 @@ function markupOf(root: Node): Node[] {
   const pending = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (markup.has(node.type)) found.push(node);
-    else pending.push(...node.namedChildren.toReversed());
+    else pushReversed(pending, node.namedChildren);
   }
   return found;
 }

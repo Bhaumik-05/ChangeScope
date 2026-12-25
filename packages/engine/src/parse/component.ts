@@ -2,6 +2,7 @@ import type { EntityKind } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
 import { isFunction, unwrap } from './names.ts';
 import type { Declaration } from './script.ts';
+import { pushReversed } from './stack.ts';
 
 /** What has `return` expressions of its own, besides a function expression. */
 const ownScope = new Set([
@@ -21,7 +22,10 @@ function ownNodes(body: Node): Node[] {
   const pending = [body];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     nodes.push(node);
-    pending.push(...node.namedChildren.filter((c) => !isFunction(c) && !ownScope.has(c.type)));
+    pushReversed(
+      pending,
+      node.namedChildren.filter((c) => !isFunction(c) && !ownScope.has(c.type)),
+    );
   }
   return nodes;
 }
@@ -43,30 +47,35 @@ function returnsElement(fn: Node): boolean {
       return target?.text === name && value ? [value] : [];
     });
 
+  /** Whether one of the expressions is an element, or leads to one. */
   function gives(written: Node | null): boolean {
-    if (!written) return false;
-    const node = unwrap(written);
-    if (elements.has(node.type)) return true;
-    if (node.type === 'ternary_expression') {
-      return (
-        gives(node.childForFieldName('consequence')) || gives(node.childForFieldName('alternative'))
-      );
+    const pending = [written];
+    while (pending.length > 0) {
+      const next = pending.pop();
+      if (!next) continue;
+      const node = unwrap(next);
+      if (elements.has(node.type)) return true;
+      if (node.type === 'ternary_expression') {
+        pending.push(node.childForFieldName('consequence'));
+        pending.push(node.childForFieldName('alternative'));
+      } else if (node.type === 'binary_expression') {
+        const operator = node.childForFieldName('operator')?.text ?? '';
+        if (eitherSide.has(operator)) pending.push(node.childForFieldName('right'));
+      } else if (node.type === 'identifier') {
+        if (followed.has(node.text)) continue;
+        followed.add(node.text);
+        pushReversed(pending, assigned(node.text));
+      } else if (node.type === 'call_expression' && givenByCall(node)) return true;
     }
-    if (node.type === 'binary_expression') {
-      const operator = node.childForFieldName('operator')?.text ?? '';
-      return eitherSide.has(operator) && gives(node.childForFieldName('right'));
-    }
-    if (node.type === 'identifier') {
-      if (followed.has(node.text)) return false;
-      followed.add(node.text);
-      return assigned(node.text).some(gives);
-    }
-    if (node.type !== 'call_expression') return false;
-    const callee = node.childForFieldName('function');
+    return false;
+  }
+
+  function givenByCall(call: Node): boolean {
+    const callee = call.childForFieldName('function');
     if (!callee) return false;
     if (elementCalls.has(callee.text)) return true;
     if (callee.childForFieldName('property')?.text !== 'map') return false;
-    const callback = node.childForFieldName('arguments')?.namedChild(0);
+    const callback = call.childForFieldName('arguments')?.namedChild(0);
     return !!callback && isFunction(callback) && returnsElement(callback);
   }
 
