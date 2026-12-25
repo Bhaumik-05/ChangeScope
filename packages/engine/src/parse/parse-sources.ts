@@ -4,12 +4,14 @@ import { createEntity } from './entity.ts';
 import { errorNodes } from './errors.ts';
 import { loadParsers, type Parsers } from './grammars.ts';
 import { contentHash } from './hash.ts';
+import { htmlDocument } from './html.ts';
 import { lineIndex } from './positions.ts';
 import { scriptEntities } from './script-entities.ts';
 import type {
   Grammar,
   ImportRecord,
   PackageFolder,
+  ParsedFile,
   ParsedSources,
   ParseFile,
   ParseInput,
@@ -56,7 +58,7 @@ function parseFile(
   file: ParseFile,
   grammar: Grammar,
   parsers: Parsers,
-): { entities: Entity[]; limitations: Limitation[]; imports: ImportRecord[] } {
+): { entities: Entity[]; limitations: Limitation[] } & Omit<ParsedFile, 'path' | 'grammar'> {
   // The mark is not part of the text: columns and hashes are the same without it.
   const text = file.text.replace(/^\uFEFF/, '');
   const tree = parsers.get(grammar)?.parse(text);
@@ -65,34 +67,46 @@ function parseFile(
   try {
     const rangeAt = lineIndex(text);
     const name = lastPart(file.path);
-    const extract =
-      grammar === 'css' ? cssEntities : grammar === 'html' ? undefined : scriptEntities;
-    const {
-      entities,
-      declared,
-      imports = [],
-    }: Extracted = extract?.(commitSha, file, tree.rootNode, text, rangeAt) ?? {
-      entities: [],
-      declared: new Set(),
-    };
-    const entity = createEntity(commitSha, {
-      kind: grammar === 'html' ? 'document' : 'file',
-      name,
-      qualifiedName: name,
-      layer: file.layer,
-      package: file.package,
-      path: file.path,
-      range: rangeAt(0, text.length),
-      exported: false,
-      contentHash: contentHash([tree.rootNode], text, declared),
-    });
-    const limitations = errorNodes(tree.rootNode).map((node) => ({
+    const entity = (kind: 'file' | 'document', hash: string) =>
+      createEntity(commitSha, {
+        kind,
+        name,
+        qualifiedName: name,
+        layer: file.layer,
+        package: file.package,
+        path: file.path,
+        range: rangeAt(0, text.length),
+        exported: false,
+        contentHash: hash,
+      });
+    const errors = errorNodes(tree.rootNode).map((node) => ({
       code: 'PARSE_ERROR',
       message: 'The file has a syntax error here.',
       path: file.path,
       range: rangeAt(node.startIndex, node.endIndex),
     }));
-    return { entities: [entity, ...entities], limitations, imports };
+
+    if (grammar === 'html') {
+      const html = htmlDocument(file, tree.rootNode, text, rangeAt);
+      return {
+        entities: [entity('document', html.contentHash)],
+        limitations: [...errors, ...html.limitations],
+        imports: [],
+        references: html.references,
+      };
+    }
+    const extract = grammar === 'css' ? cssEntities : scriptEntities;
+    const {
+      entities,
+      declared,
+      imports = [],
+    }: Extracted = extract(commitSha, file, tree.rootNode, text, rangeAt);
+    return {
+      entities: [entity('file', contentHash([tree.rootNode], text, declared)), ...entities],
+      limitations: errors,
+      imports,
+      references: [],
+    };
   } finally {
     tree.delete();
   }
@@ -114,7 +128,8 @@ export async function parseSources(input: ParseInput): Promise<ParsedSources> {
     const grammar = grammarOfType.get(file.fileType);
     if (grammar === undefined) continue;
     const parsed = parseFile(input.commitSha, file, grammar, parsers);
-    result.files.push({ path: file.path, grammar, imports: parsed.imports });
+    const { imports, references } = parsed;
+    result.files.push({ path: file.path, grammar, imports, references });
     result.entities.push(...parsed.entities);
     result.limitations.push(...parsed.limitations);
   }

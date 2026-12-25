@@ -31,10 +31,18 @@ export interface ImportRecord {
   range: Range;
 }
 
+/** What an HTML file loads, and the ids and class names written in it. */
+export interface HtmlReference {
+  type: 'script' | 'stylesheet' | 'id' | 'class';
+  value: string;
+  range: Range;
+}
+
 export interface ParsedFile {
   path: string;
   grammar: Grammar;
   imports: ImportRecord[];
+  references: HtmlReference[];
 }
 
 export interface ParsedSources {

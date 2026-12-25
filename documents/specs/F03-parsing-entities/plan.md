@@ -77,6 +77,6 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 - [x] **T4** Signatures and complexity. Test: `metrics.test.ts`. Covers: AC8, AC16
 - [x] **T5** Script hashing: normalization and own tokens only. Test: `hash.test.ts`. Covers: AC9 (script files), AC10
 - [x] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC4 (selector and style-rule rows), AC6 (style rule name), AC9 (`.a .b`), AC11
-- [ ] **T7** HTML: document hash, references, inline code limitation. Test: `html.test.ts`. Covers: AC9 (`<pre>`), AC12
+- [x] **T7** HTML: document hash, references, inline code limitation. Test: `html.test.ts`. Covers: AC9 (`<pre>`), AC12
 - [ ] **T8** Import and export records, name positions, enclosing entity. Test: `records.test.ts`. Covers: AC13, AC14
 - [ ] **T9** Acceptance: keys of `mern-orders` base and head, byte-identical output, schema check, no bodies or defaults, the builder exposed for F11. Test: `acceptance.test.ts`. Covers: AC3, AC15, AC18
