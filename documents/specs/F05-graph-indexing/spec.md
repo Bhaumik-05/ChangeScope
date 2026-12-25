@@ -1,6 +1,7 @@
 # F05 — Graph, in-memory store and indexing
 
-**Status:** Draft <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+Approved: spec, dhruvrajsinh9765, 2026-12-25
 **Requirements:** FR-14, FR-15 (in-memory part), FR-16; groundwork for FR-17 and NFR-03
 **Depends on:** F01 (Verified). Part A needs nothing else. Part B needs F02, F03 and F04 (F02 and F04 have no spec yet; F03 is Approved).
 **Owner:** Bhaumik
