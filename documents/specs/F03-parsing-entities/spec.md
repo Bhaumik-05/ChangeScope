@@ -1,6 +1,6 @@
 # F03 — Parsing and entities
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, Raj Mevawala, 2026-12-25
 **Requirements:** FR-09, FR-10

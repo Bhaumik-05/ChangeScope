@@ -1,0 +1,36 @@
+import type { Entity, Layer, Limitation } from '@cs/contracts';
+
+export type Grammar = 'javascript' | 'typescript' | 'tsx' | 'html' | 'css';
+
+export interface PackageFolder {
+  /** The folder holding a `package.json`, relative to the root, or `.` for the root. */
+  folder: string;
+  layer: Layer;
+}
+
+export interface ParseFile {
+  path: string;
+  package: string;
+  layer: Layer;
+  /** The extension without the dot. */
+  fileType: string;
+  text: string;
+}
+
+/** The source files of one revision. */
+export interface ParseInput {
+  commitSha: string;
+  packages: readonly PackageFolder[];
+  files: readonly ParseFile[];
+}
+
+export interface ParsedFile {
+  path: string;
+  grammar: Grammar;
+}
+
+export interface ParsedSources {
+  entities: Entity[];
+  limitations: Limitation[];
+  files: ParsedFile[];
+}
