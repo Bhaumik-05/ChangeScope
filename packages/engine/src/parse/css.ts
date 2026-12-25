@@ -86,6 +86,7 @@ function importOf(statement: Node, rangeAt: (s: number, e: number) => Range): Im
     written?.type === 'string_value' ? written.text.slice(1, -1) : (written?.text ?? undefined);
   return {
     ...(specifier !== undefined && { specifier }),
+    names: [],
     range: rangeAt(statement.startIndex, endOf(statement)),
   };
 }

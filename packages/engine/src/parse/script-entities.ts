@@ -4,9 +4,10 @@ import { complexityOf } from './complexity.ts';
 import { reactBaseNames, refinedKind } from './component.ts';
 import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
+import { exportsOf, importsOf } from './records.ts';
 import { type Declaration, declarationsOf } from './script.ts';
 import { signatureOf } from './signature.ts';
-import type { ParseFile } from './types.ts';
+import type { ParseFile, Records } from './types.ts';
 
 /**
  * Leaves out broken declarations, and folds the overloads of a function or method into its
@@ -48,7 +49,7 @@ export function scriptEntities(
   root: Node,
   text: string,
   rangeAt: (start: number, end: number) => Range,
-): { entities: Entity[]; declared: Set<number> } {
+): { entities: Entity[]; declared: Set<number> } & Records {
   const declarations = declarationsOf(root);
   // What counts its own branches, so that they are not counted again around it.
   const separate = new Set(
@@ -75,5 +76,15 @@ export function scriptEntities(
       }),
     }),
   );
-  return { entities: numberKeys(commitSha, entities), declared };
+  const numbered = numberKeys(commitSha, entities);
+  return {
+    entities: numbered,
+    declared,
+    imports: importsOf(root, rangeAt),
+    exports: exportsOf(root, rangeAt),
+    names: found.map((d, i) => ({
+      entityId: numbered[i]?.id ?? '',
+      range: rangeAt(d.nameAt.startIndex, d.nameAt.endIndex),
+    })),
+  };
 }

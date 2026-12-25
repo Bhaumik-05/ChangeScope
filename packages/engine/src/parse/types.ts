@@ -24,10 +24,32 @@ export interface ParseInput {
   files: readonly ParseFile[];
 }
 
-/** One `import`, `require` or `@import`. */
+/** A name taken from a module, and what it is called here. `*` is the whole module. */
+export interface BoundName {
+  imported: string;
+  local: string;
+}
+
+/** One `import`, `export … from`, `import()`, `require` or `@import`. */
 export interface ImportRecord {
   /** Missing when it is not written as a string. */
   specifier?: string;
+  names: BoundName[];
+  /** Set for `export … from`, where `local` is the name under which it is exported again. */
+  reexport?: boolean;
+  range: Range;
+}
+
+/** One exported name. `=` is the module itself, as with `module.exports =`. */
+export interface ExportRecord {
+  local: string;
+  exported: string;
+  range: Range;
+}
+
+/** Where the name of an entity is written, for joining it to the TypeScript checker (M03). */
+export interface NameRecord {
+  entityId: string;
   range: Range;
 }
 
@@ -38,10 +60,16 @@ export interface HtmlReference {
   range: Range;
 }
 
-export interface ParsedFile {
+/** What the resolvers start from in one file. */
+export interface Records {
+  imports: ImportRecord[];
+  exports: ExportRecord[];
+  names: NameRecord[];
+}
+
+export interface ParsedFile extends Records {
   path: string;
   grammar: Grammar;
-  imports: ImportRecord[];
   references: HtmlReference[];
 }
 

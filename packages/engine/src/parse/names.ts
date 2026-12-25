@@ -8,20 +8,20 @@ export function propertyName(key: Node): string | undefined {
 }
 
 /** The names that a binding target gives: one, or one for each name in a destructuring. */
-export function boundNames(target: Node): string[] {
+export function boundNodes(target: Node): Node[] {
   switch (target.type) {
     case 'identifier':
     case 'shorthand_property_identifier_pattern':
-      return [target.text];
+      return [target];
     case 'object_pattern':
     case 'array_pattern':
     case 'rest_pattern':
-      return target.namedChildren.flatMap(boundNames);
+      return target.namedChildren.flatMap(boundNodes);
     case 'pair_pattern':
     case 'assignment_pattern':
     case 'object_assignment_pattern': {
       const bound = target.childForFieldName(target.type === 'pair_pattern' ? 'value' : 'left');
-      return bound ? boundNames(bound) : [];
+      return bound ? boundNodes(bound) : [];
     }
     default:
       return [];
@@ -79,4 +79,31 @@ export function isImportBinding(value: Node): boolean {
   }
   const callee = node?.type === 'call_expression' ? node.childForFieldName('function') : null;
   return callee?.text === 'require' || callee?.type === 'import';
+}
+
+/** `module.exports` gives an empty name; `module.exports.x` and `exports.x` give `x`. */
+function commonJsName(left: Node): string | undefined {
+  if (left.type !== 'member_expression') return undefined;
+  const object = left.childForFieldName('object')?.text;
+  const property = left.childForFieldName('property')?.text;
+  if (object === 'module' && property === 'exports') return '';
+  return object === 'module.exports' || object === 'exports' ? property : undefined;
+}
+
+/** A statement that assigns to `module.exports` or `exports`, also through a chain. */
+export function commonJsAssignment(
+  statement: Node,
+): { name: string; nameNode: Node | null; value: Node } | undefined {
+  let value = statement.namedChild(0);
+  let target: { name: string; nameNode: Node | null } | undefined;
+  while (value?.type === 'assignment_expression') {
+    const left = value.childForFieldName('left');
+    const name = left ? commonJsName(left) : undefined;
+    if (left && name !== undefined) {
+      target ??= { name, nameNode: left.childForFieldName('property') };
+    }
+    const right = value.childForFieldName('right');
+    value = right && unwrap(right);
+  }
+  return target && value ? { ...target, value } : undefined;
 }

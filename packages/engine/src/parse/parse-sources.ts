@@ -8,8 +8,10 @@ import { htmlDocument } from './html.ts';
 import { lineIndex } from './positions.ts';
 import { scriptEntities } from './script-entities.ts';
 import type {
+  ExportRecord,
   Grammar,
   ImportRecord,
+  NameRecord,
   PackageFolder,
   ParsedFile,
   ParsedSources,
@@ -23,6 +25,8 @@ interface Extracted {
   /** The nodes that are not part of the file's own tokens. */
   declared: Set<number>;
   imports?: ImportRecord[];
+  exports?: ExportRecord[];
+  names?: NameRecord[];
 }
 
 const grammarOfType = new Map<string, Grammar>([
@@ -92,6 +96,8 @@ function parseFile(
         entities: [entity('document', html.contentHash)],
         limitations: [...errors, ...html.limitations],
         imports: [],
+        exports: [],
+        names: [],
         references: html.references,
       };
     }
@@ -100,11 +106,15 @@ function parseFile(
       entities,
       declared,
       imports = [],
+      exports = [],
+      names = [],
     }: Extracted = extract(commitSha, file, tree.rootNode, text, rangeAt);
     return {
       entities: [entity('file', contentHash([tree.rootNode], text, declared)), ...entities],
       limitations: errors,
       imports,
+      exports,
+      names,
       references: [],
     };
   } finally {
@@ -128,8 +138,8 @@ export async function parseSources(input: ParseInput): Promise<ParsedSources> {
     const grammar = grammarOfType.get(file.fileType);
     if (grammar === undefined) continue;
     const parsed = parseFile(input.commitSha, file, grammar, parsers);
-    const { imports, references } = parsed;
-    result.files.push({ path: file.path, grammar, imports, references });
+    const { imports, exports, names, references } = parsed;
+    result.files.push({ path: file.path, grammar, imports, exports, names, references });
     result.entities.push(...parsed.entities);
     result.limitations.push(...parsed.limitations);
   }

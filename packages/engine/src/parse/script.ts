@@ -1,7 +1,8 @@
 import type { EntityKind } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
 import {
-  boundNames,
+  boundNodes,
+  commonJsAssignment,
   isClass,
   isFunction,
   isImportBinding,
@@ -20,6 +21,8 @@ export interface Declaration {
   parts: Node[];
   /** The function or class that is declared; for other kinds, `node`. */
   value: Node;
+  /** Where the name is written; where the declaration starts, when nothing names it. */
+  nameAt: Node;
   start: number;
   end: number;
   exported: boolean;
@@ -59,6 +62,12 @@ const moduleBlockParents = new Set(['internal_module', 'module', 'ambient_declar
 
 const join = (scope: string, name: string) => (scope === '' ? name : `${scope}.${name}`);
 
+function firstToken(node: Node): Node {
+  let first = node;
+  while (first.firstChild) first = first.firstChild;
+  return first;
+}
+
 /** Where the last token ends, leaving out a closing semicolon. */
 export function endOf(node: Node): number {
   let last = node;
@@ -91,15 +100,6 @@ function decoratorsOf(member: Node): Node[] {
   return decorators;
 }
 
-/** `module.exports` gives an empty name; `module.exports.x` and `exports.x` give `x`. */
-function commonJsTarget(left: Node): string | undefined {
-  if (left.type !== 'member_expression') return undefined;
-  const object = left.childForFieldName('object')?.text;
-  const property = left.childForFieldName('property')?.text;
-  if (object === 'module' && property === 'exports') return '';
-  return object === 'module.exports' || object === 'exports' ? property : undefined;
-}
-
 /** The declarations of a JavaScript or TypeScript tree, broken ones included. */
 export function declarationsOf(root: Node): Declaration[] {
   const found: Declaration[] = [];
@@ -114,7 +114,13 @@ export function declarationsOf(root: Node): Declaration[] {
     scope: string,
     name: string,
     node: Node,
-    { exported = false, decorators = [] as Node[], top = false, value = node } = {},
+    {
+      exported = false,
+      decorators = [] as Node[],
+      top = false,
+      value = node,
+      nameNode = undefined as Node | undefined,
+    } = {},
   ): string {
     const qualifiedName = join(scope, name);
     const declaration = {
@@ -124,6 +130,7 @@ export function declarationsOf(root: Node): Declaration[] {
       node,
       parts: [...decorators, node],
       value,
+      nameAt: nameNode ?? firstToken(node),
       start: (decorators[0] ?? node).startIndex,
       end: endOf(node),
       exported,
@@ -150,7 +157,7 @@ export function declarationsOf(root: Node): Declaration[] {
       if (!key || !value || (!isMethod && !isFunction(value))) continue;
       const name = propertyName(key);
       if (name !== undefined) {
-        scopes.set(value.id, add(kind, scope, name, member, { exported, value }));
+        scopes.set(value.id, add(kind, scope, name, member, { exported, value, nameNode: key }));
       }
     }
   }
@@ -161,7 +168,7 @@ export function declarationsOf(root: Node): Declaration[] {
     scope: string,
     name: string,
     node: Node,
-    options: { exported?: boolean; top?: boolean },
+    options: { exported?: boolean; top?: boolean; nameNode?: Node | undefined },
   ): boolean {
     if (!isFunction(value) && !isClass(value)) return false;
     const kind = isClass(value) ? 'class' : 'function';
@@ -182,11 +189,12 @@ export function declarationsOf(root: Node): Declaration[] {
       if (value && isImportBinding(value)) continue;
       if (value && target.type === 'identifier') {
         const callable = (top && wrappedFunction(value)) || value;
-        if (addValue(callable, scope, target.text, node, { exported, top })) continue;
+        const options = { exported, top, nameNode: target };
+        if (addValue(callable, scope, target.text, node, options)) continue;
       }
       if (!top) continue;
-      for (const name of boundNames(target)) {
-        add('variable', scope, name, node, { exported, top });
+      for (const bound of boundNodes(target)) {
+        add('variable', scope, bound.text, node, { exported, top, nameNode: bound });
       }
       if (value?.type === 'object' && target.type === 'identifier') {
         addFunctionProperties(value, join(scope, target.text), 'method', false);
@@ -207,7 +215,10 @@ export function declarationsOf(root: Node): Declaration[] {
       const name = propertyName(key);
       if (name === undefined) continue;
       const decorators = decoratorsOf(member);
-      scopes.set(value.id, add('method', scope, name, member, { decorators, value }));
+      scopes.set(
+        value.id,
+        add('method', scope, name, member, { decorators, value, nameNode: key }),
+      );
     }
   }
 
@@ -220,7 +231,10 @@ export function declarationsOf(root: Node): Declaration[] {
       const name = value.childForFieldName('name')?.text ?? 'default';
       if (value.type === 'identifier') exportedNames.add(value.text);
       else if (value.type === 'object') addFunctionProperties(value, 'default', 'method', false);
-      else addValue(value, '', name, statement, { exported: true });
+      else {
+        const nameNode = value.childForFieldName('name') ?? undefined;
+        addValue(value, '', name, statement, { exported: true, nameNode });
+      }
       return;
     }
     const assigned = statement.children.some((c) => c.type === '=');
@@ -236,17 +250,9 @@ export function declarationsOf(root: Node): Declaration[] {
 
   /** `module.exports = …`, `module.exports.x = …` and `exports.x = …`. */
   function readCommonJs(statement: Node) {
-    let value = statement.namedChild(0);
-    const targets: string[] = [];
-    while (value?.type === 'assignment_expression') {
-      const left = value.childForFieldName('left');
-      const target = left ? commonJsTarget(left) : undefined;
-      if (target !== undefined) targets.push(target);
-      const right = value.childForFieldName('right');
-      value = right && unwrap(right);
-    }
-    const target = targets[0];
-    if (target === undefined || !value) return;
+    const assignment = commonJsAssignment(statement);
+    if (!assignment) return;
+    const { name: target, nameNode, value } = assignment;
 
     if (value.type === 'identifier') {
       exportedNames.add(value.text);
@@ -258,10 +264,12 @@ export function declarationsOf(root: Node): Declaration[] {
         if (named?.type === 'identifier') exportedNames.add(named.text);
       }
     } else {
-      const name = target || (value.childForFieldName('name')?.text ?? 'default');
+      const ownName = value.childForFieldName('name');
+      const name = target || (ownName?.text ?? 'default');
+      const named = (target ? nameNode : ownName) ?? undefined;
       // `exports.x = wrap(…)` names a function as a binding does.
       const callable = (target && wrappedFunction(value)) || value;
-      addValue(callable, '', name, statement, { exported: true });
+      addValue(callable, '', name, statement, { exported: true, nameNode: named });
     }
   }
 
@@ -273,7 +281,12 @@ export function declarationsOf(root: Node): Declaration[] {
 
     if (kind && name) {
       const { outer, exported } = statementOf(node);
-      const qualifiedName = add(kind, scope, name.text, outer, { exported, top, value: node });
+      const qualifiedName = add(kind, scope, name.text, outer, {
+        exported,
+        top,
+        value: node,
+        nameNode: name,
+      });
       const declaration = found.at(-1);
       if (declaration) declaration.signatureOnly = signatureTypes.has(node.type);
       if (kind === 'function' || kind === 'class') scopes.set(node.id, qualifiedName);

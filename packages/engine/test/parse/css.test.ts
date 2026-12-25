@@ -178,9 +178,21 @@ describe('imports', () => {
     );
 
     expect(files[0]?.imports).toEqual([
-      { specifier: 'a.css', range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 16 } },
-      { specifier: 'b.css', range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 28 } },
-      { specifier: 'c.css', range: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 19 } },
+      {
+        specifier: 'a.css',
+        names: [],
+        range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 16 },
+      },
+      {
+        specifier: 'b.css',
+        names: [],
+        range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 28 },
+      },
+      {
+        specifier: 'c.css',
+        names: [],
+        range: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 19 },
+      },
     ]);
   });
 });
