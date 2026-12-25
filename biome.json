@@ -39,6 +39,76 @@
       }
     },
     {
+      "includes": ["packages/engine/src/graph/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@cs/**", "!@cs/contracts"],
+                    "message": "The graph uses only the contracts."
+                  },
+                  {
+                    "group": ["**/apps", "**/apps/**", "**/fixtures-tools", "**/fixtures-tools/**"],
+                    "message": "The graph uses only the contracts."
+                  },
+                  {
+                    "group": [
+                      "node:*",
+                      "fs",
+                      "fs/**",
+                      "path",
+                      "path/**",
+                      "child_process",
+                      "http",
+                      "https",
+                      "net",
+                      "os",
+                      "worker_threads"
+                    ],
+                    "message": "The graph does no input or output: no node module."
+                  },
+                  {
+                    "group": [
+                      "pg",
+                      "pg/**",
+                      "neo4j-driver",
+                      "neo4j-driver/**",
+                      "ioredis",
+                      "ioredis/**",
+                      "redis",
+                      "redis/**",
+                      "bullmq",
+                      "bullmq/**",
+                      "mongoose",
+                      "mongoose/**",
+                      "mongodb",
+                      "mongodb/**",
+                      "axios",
+                      "axios/**",
+                      "undici",
+                      "undici/**",
+                      "node-fetch",
+                      "node-fetch/**"
+                    ],
+                    "message": "The graph uses no network or database package."
+                  },
+                  {
+                    "group": ["..", "**/..", "../**", "**/../**"],
+                    "message": "The graph imports only its own folder and the contracts."
+                  }
+                ]
+              }
+            },
+            "noCommonJs": "error"
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/contracts/src/**"],
       "linter": {
         "rules": {
@@ -68,6 +138,10 @@
     {
       "path": "./biome/no-forbidden-import-type-engine.grit",
       "includes": ["packages/engine/src/**"]
+    },
+    {
+      "path": "./biome/no-forbidden-import-type-graph.grit",
+      "includes": ["packages/engine/src/graph/**"]
     },
     {
       "path": "./biome/no-forbidden-import-type-contracts.grit",
