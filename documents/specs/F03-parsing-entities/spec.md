@@ -3,6 +3,7 @@
 **Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, Raj Mevawala, 2026-12-25
+Amended: AC18, Raj Mevawala, 2026-12-25
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -168,7 +169,7 @@ F03 exposes the function that builds an entity (range, signature, complexity and
 
 - **AC16** (FR-10, NFR-02) Given typed, destructured, rest and defaulted parameters, a nested default and a multi-line type with CRLF, then each signature holds names, types and return type, writes each default as `= …`, holds no default value and is the same as with LF.
 - **AC17** (FR-10) Given hand-counted declarations with `export`, decorators and overloads, a file and a document, then each range equals the hand count.
-- **AC18** (FR-10) Given a callable node passed to the exposed function, then it returns the same signature, complexity and hash as for a declared function with the same parameters and body.
+- **AC18** (FR-10) Given a callable node passed to the exposed function, then it returns the same signature and complexity as for a declared function with the same parameters and body, and its hash changes when its parameters or body change, but not with its layout or comments.
 
 ## Open questions
 

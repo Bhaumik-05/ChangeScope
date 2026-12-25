@@ -1,12 +1,11 @@
 import type { Entity, Range } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
-import { complexityOf } from './complexity.ts';
+import { buildCallableEntity } from './callable.ts';
 import { reactBaseNames, refinedKind } from './component.ts';
 import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
 import { exportsOf, importsOf } from './records.ts';
 import { type Declaration, declarationsOf } from './script.ts';
-import { signatureOf } from './signature.ts';
 import type { ParseFile, Records } from './types.ts';
 
 /**
@@ -59,23 +58,25 @@ export function scriptEntities(
   const declared = new Set(found.flatMap((d) => d.parts.map((part) => part.id)));
   const reactBases = reactBaseNames(root);
 
-  const entities = found.map((d) =>
-    createEntity(commitSha, {
-      kind: refinedKind(d, reactBases),
-      name: d.name,
-      qualifiedName: d.qualifiedName,
+  const source = { commitSha, file, text, rangeAt };
+
+  const entities = found.map((d) => {
+    const { name, qualifiedName, exported, parts, start, end } = d;
+    const kind = refinedKind(d, reactBases);
+    const declaration = { kind, name, qualifiedName, exported };
+    if (isCallable(d)) {
+      const callable = { ...declaration, fn: d.value, parts, start, end };
+      return buildCallableEntity(source, callable, declared, separate);
+    }
+    return createEntity(commitSha, {
+      ...declaration,
       layer: file.layer,
       package: file.package,
       path: file.path,
-      range: rangeAt(d.start, d.end),
-      exported: d.exported,
-      contentHash: contentHash(d.parts, text, declared),
-      ...(isCallable(d) && {
-        signature: signatureOf(d.value),
-        complexity: complexityOf(d.value, separate),
-      }),
-    }),
-  );
+      range: rangeAt(start, end),
+      contentHash: contentHash(parts, text, declared),
+    });
+  });
   const numbered = numberKeys(commitSha, entities);
   return {
     entities: numbered,

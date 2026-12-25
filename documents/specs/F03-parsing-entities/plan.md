@@ -56,6 +56,7 @@ No decision record: hashes are only compared between indexes made by the same en
 | `packages/engine/src/parse/positions.ts` | New: line index |
 | `packages/engine/src/parse/errors.ts` | New: error nodes to `PARSE_ERROR` |
 | `packages/engine/src/parse/entity.ts` | New: entity builder, key numbering |
+| `packages/engine/src/parse/callable.ts` | New: the builder for functions and methods, which F11 reuses |
 | `packages/engine/src/parse/{hash,normalize}.ts` | New: normalized tree and SHA-256 |
 | `packages/engine/src/parse/{script,script-entities,css,html}.ts` | New: extractors |
 | `packages/engine/src/parse/{names,component,signature,complexity,records}.ts` | New: the JavaScript and TypeScript rules |
@@ -80,4 +81,4 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 - [x] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC4 (selector and style-rule rows), AC6 (style rule name), AC9 (`.a .b`), AC11
 - [x] **T7** HTML: document hash, references, inline code limitation. Test: `html.test.ts`. Covers: AC9 (`<pre>`), AC12
 - [x] **T8** Import and export records, name positions, enclosing entity. Test: `records.test.ts`. Covers: AC13, AC14
-- [ ] **T9** Acceptance: keys of `mern-orders` base and head, byte-identical output, schema check, no bodies or defaults, the builder exposed for F11. Test: `acceptance.test.ts`. Covers: AC3, AC15, AC18
+- [x] **T9** Acceptance: keys of `mern-orders` base and head, byte-identical output, schema check, no bodies or defaults, the builder exposed for F11. Tests: `acceptance.test.ts`, `callable.test.ts`. Covers: AC3, AC15, AC18
