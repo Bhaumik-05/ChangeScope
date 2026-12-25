@@ -1,6 +1,6 @@
 import type { EntityKind } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
-import { isFunction, unwrap } from './names.ts';
+import { boundNodes, isFunction, unwrap } from './names.ts';
 import type { Declaration } from './script.ts';
 import { pushReversed } from './stack.ts';
 
@@ -16,115 +16,160 @@ const elements = new Set(['jsx_element', 'jsx_self_closing_element']);
 const elementCalls = new Set(['createElement', 'React.createElement']);
 const eitherSide = new Set(['&&', '||', '??']);
 
-/** A node of a function body, with the blocks inside the body that it is in, outermost first. */
-interface Own {
-  node: Node;
-  blocks: Node[];
+/** The names that one block, loop or `catch` declares, and the scope around it. */
+interface Scope {
+  names: Set<string>;
+  parent: Scope | null;
 }
 
-const blockTypes = new Set(['statement_block', 'switch_body']);
+const scopeTypes = new Set([
+  'statement_block',
+  'switch_body',
+  'for_statement',
+  'for_in_statement',
+  'catch_clause',
+]);
 
-/** The nodes of a function body, leaving out what belongs to a function or class inside it. */
+/** A node of a function body and the innermost scope that it is in. */
+interface Own {
+  node: Node;
+  scope: Scope;
+}
+
+/** The nodes that bind the names which a node declares in its own block. */
+function targetsOf(node: Node): (Node | null)[] {
+  switch (node.type) {
+    case 'lexical_declaration':
+      return node.namedChildren.map((declarator) => declarator.childForFieldName('name'));
+    case 'for_in_statement': {
+      const kind = node.childForFieldName('kind')?.text;
+      return kind === 'const' || kind === 'let' ? [node.childForFieldName('left')] : [];
+    }
+    case 'catch_clause':
+      return [node.childForFieldName('parameter')];
+    default:
+      return [];
+  }
+}
+
+/**
+ * The nodes of a function body, leaving out what belongs to a function or class inside it, with the
+ * names that each scope declares. A `var` belongs to the whole function, so no scope holds it.
+ */
 function ownNodes(body: Node): Own[] {
   const nodes: Own[] = [];
-  const pending: Own[] = [{ node: body, blocks: [] }];
+  const pending: Own[] = [{ node: body, scope: { names: new Set(), parent: null } }];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    nodes.push(next);
     const { node } = next;
-    const blocks =
-      node !== body && blockTypes.has(node.type) ? [...next.blocks, node] : next.blocks;
-    pushReversed(
-      pending,
-      node.namedChildren
-        .filter((c) => !isFunction(c) && !ownScope.has(c.type))
-        .map((child) => ({ node: child, blocks })),
-    );
+    const opens = node !== body && scopeTypes.has(node.type);
+    const scope = opens ? { names: new Set<string>(), parent: next.scope } : next.scope;
+    nodes.push({ node, scope });
+    for (const target of targetsOf(node)) {
+      for (const bound of target ? boundNodes(target) : []) scope.names.add(bound.text);
+    }
+    const inside: Own[] = [];
+    for (const child of node.namedChildren) {
+      if (!isFunction(child) && !ownScope.has(child.type)) inside.push({ node: child, scope });
+      else if (child.type.endsWith('_declaration')) {
+        const name = child.childForFieldName('name')?.text;
+        if (name !== undefined) scope.names.add(name);
+      }
+    }
+    pushReversed(pending, inside);
   }
   return nodes;
 }
 
-/** Which of its blocks, if any, declares a name with `let` or `const`. */
-function declaringBlock(
-  name: string,
-  blocks: readonly Node[],
-  declared: ReadonlyMap<number, ReadonlySet<string>>,
-): number | undefined {
-  return blocks.findLast((block) => declared.get(block.id)?.has(name))?.id;
+/** The innermost scope that declares a name; the function's own, when none does. */
+function declaring(name: string, scope: Scope): Scope {
+  let current = scope;
+  while (current.parent && !current.names.has(name)) current = current.parent;
+  return current;
 }
 
+/** What is assigned to each variable, by the scope that declares it. */
+function assignments(own: readonly Own[]): Map<Scope, Map<string, Own[]>> {
+  const found = new Map<Scope, Map<string, Own[]>>();
+  for (const { node, scope } of own) {
+    const isDeclarator = node.type === 'variable_declarator';
+    if (!isDeclarator && node.type !== 'assignment_expression') continue;
+    const target = node.childForFieldName(isDeclarator ? 'name' : 'left');
+    const value = node.childForFieldName(isDeclarator ? 'value' : 'right');
+    if (target?.type !== 'identifier' || !value) continue;
+    const name = target.text;
+    const home = declaring(name, scope);
+    const names = found.get(home) ?? new Map<string, Own[]>();
+    found.set(home, names);
+    const written = names.get(name) ?? [];
+    names.set(name, written);
+    written.push({ node: value, scope });
+  }
+  return found;
+}
+
+/**
+ * Whether a function returns an element, itself or from the callback of a `map`. The callbacks are
+ * taken from a list, not by recursion, which deeply nested ones would overflow.
+ */
 function returnsElement(fn: Node): boolean {
+  const functions = [fn];
+  for (let next = functions.pop(); next !== undefined; next = functions.pop()) {
+    if (returnsItself(next, functions)) return true;
+  }
+  return false;
+}
+
+/** Looks at one function, and adds the callbacks of the `map` calls that it returns. */
+function returnsItself(fn: Node, callbacks: Node[]): boolean {
   const body = fn.childForFieldName('body');
   if (!body) return false;
-  const own = ownNodes(body);
-  const followed = new Set<string>();
-
-  const declared = new Map<number, Set<string>>();
-  for (const { node, blocks } of own) {
-    const block = blocks.at(-1);
-    if (!block || node.type !== 'lexical_declaration') continue;
-    const names = declared.get(block.id) ?? new Set<string>();
-    for (const declarator of node.namedChildren) {
-      const name = declarator.childForFieldName('name')?.text;
-      if (name !== undefined) names.add(name);
-    }
-    declared.set(block.id, names);
-  }
-
-  interface Written {
-    node: Node | null;
-    blocks: Node[];
-  }
-
-  /** The expressions that are assigned to the variable that `name` means in these blocks. */
-  const assigned = (name: string, at: readonly Node[]): Written[] => {
-    const meant = declaringBlock(name, at, declared);
-    return own.flatMap(({ node, blocks }) => {
-      const isDeclarator = node.type === 'variable_declarator';
-      if (!isDeclarator && node.type !== 'assignment_expression') return [];
-      const target = node.childForFieldName(isDeclarator ? 'name' : 'left');
-      const value = node.childForFieldName(isDeclarator ? 'value' : 'right');
-      if (target?.text !== name || !value) return [];
-      return declaringBlock(name, blocks, declared) === meant ? [{ node: value, blocks }] : [];
-    });
-  };
+  const whole: Scope = { names: new Set(), parent: null };
+  const own = body.type === 'statement_block' ? ownNodes(body) : [];
+  const written = assignments(own);
+  const followed = new Map<Scope, Set<string>>();
 
   /** Whether one of the expressions is an element, or leads to one. */
-  function gives(written: Written): boolean {
-    const pending: Written[] = [written];
+  function gives(returned: readonly Own[]): boolean {
+    const pending = [...returned].reverse();
     for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-      if (!next.node) continue;
       const node = unwrap(next.node);
-      const { blocks } = next;
-      const also = (field: string) => pending.push({ node: node.childForFieldName(field), blocks });
+      const { scope } = next;
+      const also = (child: Node | null) => {
+        if (child) pending.push({ node: child, scope });
+      };
       if (elements.has(node.type)) return true;
       if (node.type === 'ternary_expression') {
-        also('consequence');
-        also('alternative');
+        also(node.childForFieldName('consequence'));
+        also(node.childForFieldName('alternative'));
       } else if (node.type === 'binary_expression') {
-        if (eitherSide.has(node.childForFieldName('operator')?.text ?? '')) also('right');
+        const operator = node.childForFieldName('operator')?.text ?? '';
+        if (eitherSide.has(operator)) also(node.childForFieldName('right'));
       } else if (node.type === 'identifier') {
-        const key = `${node.text} ${declaringBlock(node.text, blocks, declared)}`;
-        if (followed.has(key)) continue;
-        followed.add(key);
-        pushReversed(pending, assigned(node.text, blocks));
-      } else if (node.type === 'call_expression' && givenByCall(node)) return true;
+        const name = node.text;
+        const home = declaring(name, scope);
+        const seen = followed.get(home) ?? new Set<string>();
+        followed.set(home, seen);
+        if (seen.has(name)) continue;
+        seen.add(name);
+        pushReversed(pending, written.get(home)?.get(name) ?? []);
+      } else if (node.type === 'call_expression') {
+        const callee = node.childForFieldName('function');
+        if (!callee) continue;
+        if (elementCalls.has(callee.text)) return true;
+        if (callee.childForFieldName('property')?.text !== 'map') continue;
+        const callback = node.childForFieldName('arguments')?.namedChild(0);
+        if (callback && isFunction(callback)) callbacks.push(callback);
+      }
     }
     return false;
   }
 
-  function givenByCall(call: Node): boolean {
-    const callee = call.childForFieldName('function');
-    if (!callee) return false;
-    if (elementCalls.has(callee.text)) return true;
-    if (callee.childForFieldName('property')?.text !== 'map') return false;
-    const callback = call.childForFieldName('arguments')?.namedChild(0);
-    return !!callback && isFunction(callback) && returnsElement(callback);
-  }
-
-  if (body.type !== 'statement_block') return gives({ node: body, blocks: [] });
-  return own.some(
-    ({ node, blocks }) =>
-      node.type === 'return_statement' && gives({ node: node.namedChild(0), blocks }),
+  if (body.type !== 'statement_block') return gives([{ node: body, scope: whole }]);
+  return gives(
+    own.flatMap(({ node, scope }) => {
+      const value = node.type === 'return_statement' ? node.namedChild(0) : null;
+      return value ? [{ node: value, scope }] : [];
+    }),
   );
 }
 

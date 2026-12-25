@@ -22,12 +22,16 @@ interface Stylesheet {
   imports: Node[];
 }
 
+/** Deeper nesting than any written by hand: the conditions of each rule are all those around it. */
+const maxNesting = 256;
+
 function read(root: Node): Stylesheet {
   const found: Stylesheet = { rules: [], statements: [], imports: [] };
   const pending = [{ node: root, context: [] as Node[], blocks: [] as number[], nested: false }];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const { node } = next;
     let { context, blocks, nested } = next;
+    if (context.length > maxNesting) throw new RangeError('The rules are nested too deeply.');
     if (node.type === 'rule_set') {
       found.rules.push({ node, context, blocks, nested });
       const selectors = selectorsOf(node);

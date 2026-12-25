@@ -126,8 +126,37 @@ function documentHash(nodes: readonly Node[], text: string): string {
   return hash.digest('hex');
 }
 
-/** What a server or a framework fills in, so its value is not in the file. */
-const templated = /\{\{.*?\}\}|<%.*?%>|\$\{.*?\}/gs;
+/** How a server or a framework marks what it fills in. */
+const templateMarks: [open: string, close: string][] = [
+  ['{{', '}}'],
+  ['{%', '%}'],
+  ['{#', '#}'],
+  ['<%', '%>'],
+  ['<?', '?>'],
+  ['${', '}'],
+];
+const opening = /\{[{%#]|<[%?]|\$\{/g;
+
+/** The value with what a template fills in blanked, so that the names beside it keep their places. */
+function blankTemplates(value: string): string {
+  let result = '';
+  let end = 0;
+  // A closing mark that is missing is not searched for again: that would take quadratic time.
+  const unclosed = new Set<string>();
+  for (const found of value.matchAll(opening)) {
+    const [open, close] = templateMarks.find(([mark]) => mark === found[0]) ?? [];
+    if (!open || !close || found.index < end || unclosed.has(close)) continue;
+    const at = value.indexOf(close, found.index + open.length);
+    if (at < 0) {
+      unclosed.add(close);
+      continue;
+    }
+    const after = at + close.length;
+    result += value.slice(end, found.index) + '\0'.repeat(after - found.index);
+    end = after;
+  }
+  return result + value.slice(end);
+}
 
 /** The references of one tag: what it loads, and its literal ids and class names. */
 function referencesOf(tag: Node, rangeAt: (start: number, end: number) => Range): HtmlReference[] {
@@ -144,8 +173,7 @@ function referencesOf(tag: Node, rangeAt: (start: number, end: number) => Range)
   return attributes.flatMap(({ name, value, start }): HtmlReference[] => {
     const type = name === loads?.[1] ? loads[0] : name === 'id' || name === 'class' ? name : null;
     if (!type) return [];
-    // Blanked at the same length, so that the names beside it keep their places.
-    const literal = value.replace(templated, (filled) => '\0'.repeat(filled.length));
+    const literal = blankTemplates(value);
     const names =
       type === 'class'
         ? [...literal.matchAll(/\S+/g)].map((m) => ({ text: m[0], offset: m.index }))

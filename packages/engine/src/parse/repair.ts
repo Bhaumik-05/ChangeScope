@@ -17,10 +17,10 @@ interface Repair {
   fits: (node: Node) => boolean;
 }
 
-/** A `&` that starts no operator such as `&&` and no reference such as `&amp;`, in JSX text. */
+/** A `&` that starts no reference such as `&amp;`, in JSX text. */
 const jsxAmpersand: Repair = {
-  pattern: /(?<!&)&(?![&=]|#?\w+;)/g,
-  // `|` can stand wherever `&` is an operator, so the probe breaks no code.
+  pattern: /&(?!#?\w+;)/g,
+  // `|` can stand wherever `&` is an operator, as in `&&` and `&=`, so the probe breaks no code.
   probe: '|',
   replacement: 'x',
   fits: (node) => node.type === 'jsx_text',
@@ -41,14 +41,15 @@ const scriptRepairs: Repair[] = [
 
 /** `&` and `<` followed by a space are text in HTML. */
 const htmlText: Repair = {
-  pattern: /[&<](?=\s)/g,
+  pattern: /&(?=[\s&])|<(?=\s)/g,
   probe: 'x',
   replacement: 'x',
   fits: (node) => node.type === 'text',
 };
 
 const repairsOf: Record<Grammar, Repair[]> = {
-  javascript: [jsxAmpersand, ...scriptRepairs],
+  // The keywords are TypeScript, so in JavaScript they stay the errors they are.
+  javascript: [jsxAmpersand],
   typescript: scriptRepairs,
   tsx: [jsxAmpersand, ...scriptRepairs],
   html: [htmlText],

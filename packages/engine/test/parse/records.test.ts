@@ -166,7 +166,7 @@ describe('export records (AC13)', () => {
     ],
     ['module.exports.x = y;', [['y', 'x', 1]]],
     ['exports.x = () => 1;', [['x', 'x', 1]]],
-    ['exports.n = 5;', [['n', 'n', 1]]],
+    ['exports.n = 5;', [[undefined, 'n', 1]]],
   ])('records %s', async (source, expected) => {
     expect(await records('a.ts', source)).toEqual(expected);
   });

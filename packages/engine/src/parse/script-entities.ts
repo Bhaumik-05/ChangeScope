@@ -60,6 +60,15 @@ export function scriptEntities(
 
   const source = { commitSha, file, text, rangeAt };
 
+  // The names of one destructuring share their tokens, which are hashed once.
+  const hashes = new Map<string, string>();
+  const hashOf = (parts: readonly Node[]) => {
+    const key = parts.map((part) => part.id).join(' ');
+    const hash = hashes.get(key) ?? contentHash(parts, text, declared);
+    hashes.set(key, hash);
+    return hash;
+  };
+
   const entities = found.map((d) => {
     const { name, qualifiedName, exported, parts, start, end } = d;
     const kind = refinedKind(d, reactBases);
@@ -74,7 +83,7 @@ export function scriptEntities(
       package: file.package,
       path: file.path,
       range: rangeAt(start, end),
-      contentHash: contentHash(parts, text, declared),
+      contentHash: hashOf(parts),
     });
   });
   const numbered = numberKeys(commitSha, entities);

@@ -139,7 +139,19 @@ export async function parseSources(input: ParseInput): Promise<ParsedSources> {
   for (const file of [...input.files].sort((a, b) => compare(a.path, b.path))) {
     const grammar = grammarOfType.get(file.fileType);
     if (grammar === undefined) continue;
-    const parsed = parseFile(input.commitSha, file, grammar, parsers);
+    let parsed: ReturnType<typeof parseFile>;
+    try {
+      parsed = parseFile(input.commitSha, file, grammar, parsers);
+    } catch (error) {
+      // What a deeply nested file overflows. The other files are still analyzed (SRS §3.7).
+      if (!(error instanceof RangeError)) throw error;
+      result.limitations.push({
+        code: 'PARSE_ERROR',
+        message: 'The file is nested too deeply to be analyzed.',
+        path: file.path,
+      });
+      continue;
+    }
     const { imports, exports, names, references } = parsed;
     result.files.push({ path: file.path, grammar, imports, exports, names, references });
     result.entities.push(...parsed.entities);

@@ -3,9 +3,13 @@ import type { Node } from 'web-tree-sitter';
 import {
   boundNodes,
   commonJsAssignment,
+  exportedInline,
+  isClass,
   isComment,
+  isFunction,
   propertyName,
   unwrap,
+  wrappedFunction,
   wrappedName,
 } from './names.ts';
 import { endOf } from './script.ts';
@@ -144,9 +148,13 @@ export function importsOf(root: Node, rangeAt: RangeAt): ImportRecord[] {
   return records;
 }
 
-type Exported = [local: string, exported: string];
+type Exported = [local: string | undefined, exported: string];
 
-const ownName = (value: Node) => value.childForFieldName('name')?.text ?? 'default';
+const ownName = (value: Node) =>
+  (exportedInline(value) ?? value).childForFieldName('name')?.text ?? 'default';
+
+/** Whether a value is a function or class, which is an entity under the name it is exported as. */
+const declares = (value: Node) => isFunction(value) || isClass(value);
 
 function exportedByDeclaration(declaration: Node, isDefault: boolean): Exported[] {
   if (declaration.type === 'ambient_declaration') {
@@ -192,9 +200,12 @@ function exportedByCommonJs(expression: Node | null, declaredAs?: string): Expor
   const given = value.type === 'identifier' ? value.text : wrappedName(value);
   const known = declaredAs ?? given;
   const first = targets.find((t) => t.name !== '')?.name;
+  // A value such as `compute(items)` has no name here, so none is given.
+  const inline = declares(value) || wrappedFunction(value) !== undefined;
+  const local = known ?? (inline ? first : undefined);
 
   return targets.flatMap(({ name }): Exported[] => {
-    if (name !== '') return [[known ?? first ?? name, name]];
+    if (name !== '') return [[local, name]];
     if (value.type !== 'object') return [[known ?? ownName(value), '=']];
     return value.namedChildren.flatMap((member): Exported[] => {
       if (member.type === 'shorthand_property_identifier') return [[member.text, member.text]];
@@ -202,7 +213,10 @@ function exportedByCommonJs(expression: Node | null, declaredAs?: string): Expor
       const exported = key ? propertyName(key) : undefined;
       if (exported === undefined) return [];
       const written = member.childForFieldName('value');
-      return [[written?.type === 'identifier' ? written.text : exported, exported]];
+      const inner = written && unwrap(written);
+      if (inner?.type === 'identifier') return [[inner.text, exported]];
+      const made = !inner || declares(inner) || wrappedFunction(inner) !== undefined;
+      return [[made ? exported : undefined, exported]];
     });
   });
 }
@@ -229,7 +243,8 @@ export function exportsOf(root: Node, rangeAt: RangeAt): ExportRecord[] {
   for (const statement of root.namedChildren) {
     for (const [local, exported] of exportedBy(statement)) {
       const range = statementRange(statement, rangeAt);
-      records.set(`${local} ${exported}`, { local, exported, range });
+      const record = { ...(local !== undefined && { local }), exported, range };
+      records.set(`${local} ${exported}`, record);
     }
   }
   return [...records.values()];

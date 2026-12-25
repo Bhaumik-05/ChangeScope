@@ -42,7 +42,8 @@ export interface ImportRecord {
 
 /** One exported name. `=` is the module itself, as with `module.exports =`. */
 export interface ExportRecord {
-  local: string;
+  /** Missing when what is exported has no name in the file, as in `exports.total = compute()`. */
+  local?: string;
   exported: string;
   range: Range;
 }

@@ -5,6 +5,7 @@ Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, Raj Mevawala, 2026-12-25
 Amended: AC18, Raj Mevawala, 2026-12-25
 Amended: exported objects, default exports, templated references and known limitations, Raj Mevawala, 2026-12-25
+Amended: memo and forwardRef, names exported through a wrapper, export records without a local name and known limitations, Raj Mevawala, 2026-12-25
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -40,8 +41,8 @@ The output is a list of `Entity` sorted by `id`, a list of `Limitation`, and eng
 
 - for each file, the grammar used (FR-09)
 - imports: ES `import`, `export … from`, `import()` with a literal, and `require` with a literal, each with specifier, bound names and range. An `import()` or `require` with any other argument gives a record with its range and no specifier, so that F04 can report it as unresolved (FR-11, NFR-06)
-- exports: local name, exported name and range, including `module.exports` and `exports.x`
-- from HTML: script `src`, stylesheet `href`, and literal `id` and `class` values, with ranges. A `src` or `href` that a template fills in gives a record with no value, so that it can be reported as unresolved (NFR-06)
+- exports: local name, exported name and range, including `module.exports` and `exports.x`. There is no local name when the value has none in the file, as in `exports.total = compute()` or `exports.n = 5`
+- from HTML: script `src`, stylesheet `href`, and literal `id` and `class` values, with ranges. A template is what is written between `{{ }}`, `{% %}`, `{# #}`, `<% %>`, `<? ?>` or `${ }`. A `src` or `href` that a template fills in gives a record with no value, so that it can be reported as unresolved (NFR-06)
 - from CSS: `@import` specifiers, with ranges
 - the name position of each entity, which the resolvers use to join it to the TypeScript checker (M03)
 - for a position in a file, the enclosing entity: the innermost named function, component, hook or method, or the file (FR-10, M03)
@@ -73,9 +74,10 @@ Nothing is executed. A file with a syntax error gets a `PARSE_ERROR` limitation 
 | `interface`, `type` | An interface; a type alias or a TypeScript `enum` |
 | `variable` | Any other module-level binding, one for each name in a destructuring |
 
-- **Wrapped function:** a module-level binding to a call of a plain name, such as `asyncHandler(async (req, res) => {})`, that has exactly one function argument, written inline. The binding takes that function's parameters and body. A call on a value, such as `items.map(…)`, does not count and leaves a `variable`. `React.memo` and `React.forwardRef` count like `memo` and `forwardRef`.
+- **Wrapped function:** a module-level binding to a call of a plain name, such as `asyncHandler(async (req, res) => {})`, that has exactly one function argument, written inline. For `memo` and `forwardRef` it is the first argument, and others may follow, such as the comparison of `memo`. The binding takes that function's parameters and body. A call on a value, such as `items.map(…)`, does not count and leaves a `variable`. `React.memo` and `React.forwardRef` count like `memo` and `forwardRef`.
 - **Exported objects:** each function property of `module.exports = { … }` or `export default { … }` is an entity, and so is a function assigned to `module.exports.x` or `exports.x`. A wrapped function counts as a property of these objects and in `exports.x = …`, as it does in a binding.
-- **Exporting through a wrapper:** `export default memo(App)` and `module.exports = memo(App)` export `App`, when the call is a plain name, `React.memo` or `React.forwardRef` with one argument, a name that starts with a capital letter.
+- **Exporting through a wrapper:** `export default memo(App)` and `module.exports = memo(App)` export `App`, when the call is a plain name, `React.memo` or `React.forwardRef` with one argument, a name that starts with a capital letter and has a lower-case letter, so that `start(PORT)` exports nothing by name. For `memo` and `forwardRef` it is the first argument, and others may follow.
+- **Wrapped default export:** the function written inside `export default memo(…)` or `module.exports = memo(…)`, or `forwardRef`, is an entity, exported, with its own name or `default`.
 - **Component** (FR-10): the name starts with a capital letter, and the function returns JSX or a `createElement` call, also when wrapped. "Returns" covers any of its own `return` expressions: JSX or `createElement` directly, in a branch of a conditional, on the right of `&&`, `||` or `??`, in the callback of a `map`, or through a local variable that is assigned one of these. JSX that is only passed to another call or returned by a nested named function does not count. A class is a component when it extends React `Component` or `PureComponent`. Its methods stay `method` entities.
 - A local variable that is not a function is not an entity. Anonymous callbacks, including test callbacks, are not entities: what they contain belongs to the enclosing named callable, or to the file.
 - A binding made by `require` or `import` is an import record, not a `variable`.
@@ -142,7 +144,12 @@ F03 exposes the function that builds an entity (range, signature, complexity and
 
 A plain `&` in JSX text, `&` or `<` followed by a space in HTML text, `export type *` and `export default abstract class` are parsed correctly by giving the parser a copy with that character or word replaced. Ranges, hashes and records are those of the file.
 
-Known limitations, each reported as `PARSE_ERROR`: an HTML element left open at the end of the file, such as a last `<p>`, and variance annotations (`class B<in out T>`).
+Known limitations, each reported as `PARSE_ERROR`:
+
+- HTML: an element left open at the end of the file, such as a last `<p>`; `<=` in text; an unquoted attribute value with `&` in it, such as `href=?a=1&b=2`.
+- TypeScript: variance annotations (`class B<in out T>`), and a property with all of `abstract override readonly`.
+- CSS: `@import … layer(…)`, a decimal keyframe step such as `33.3%`, an empty custom property (`--x:;`) and range media queries (`width >= 400px`).
+- A file nested too deeply to analyze, such as CSS rules more than 256 deep. It gives no entities, and the other files are still analyzed.
 
 ## Edge cases
 

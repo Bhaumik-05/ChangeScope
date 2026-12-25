@@ -1,4 +1,5 @@
 import type { Node } from 'web-tree-sitter';
+import { pushReversed } from './stack.ts';
 
 /** The name a property or method is written with, or nothing when it is computed. */
 export function propertyName(key: Node): string | undefined {
@@ -9,23 +10,28 @@ export function propertyName(key: Node): string | undefined {
 
 /** The names that a binding target gives: one, or one for each name in a destructuring. */
 export function boundNodes(target: Node): Node[] {
-  switch (target.type) {
-    case 'identifier':
-    case 'shorthand_property_identifier_pattern':
-      return [target];
-    case 'object_pattern':
-    case 'array_pattern':
-    case 'rest_pattern':
-      return target.namedChildren.flatMap(boundNodes);
-    case 'pair_pattern':
-    case 'assignment_pattern':
-    case 'object_assignment_pattern': {
-      const bound = target.childForFieldName(target.type === 'pair_pattern' ? 'value' : 'left');
-      return bound ? boundNodes(bound) : [];
+  const found: Node[] = [];
+  const pending = [target];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    switch (node.type) {
+      case 'identifier':
+      case 'shorthand_property_identifier_pattern':
+        found.push(node);
+        break;
+      case 'object_pattern':
+      case 'array_pattern':
+      case 'rest_pattern':
+        pushReversed(pending, node.namedChildren);
+        break;
+      case 'pair_pattern':
+      case 'assignment_pattern':
+      case 'object_assignment_pattern': {
+        const bound = node.childForFieldName(node.type === 'pair_pattern' ? 'value' : 'left');
+        if (bound) pending.push(bound);
+      }
     }
-    default:
-      return [];
   }
+  return found;
 }
 
 export const isComment = (node: Node) => node.type === 'comment' || node.type === 'html_comment';
@@ -57,19 +63,40 @@ export const isFunction = (value: Node) => functions.has(value.type);
 export const isClass = (value: Node) => value.type === 'class';
 
 const namespacedWrappers = new Set(['React.memo', 'React.forwardRef']);
+/** React's own wrappers, whose first argument is the component; others may follow it. */
+const reactWrappers = new Set(['memo', 'forwardRef', ...namespacedWrappers]);
 
-/**
- * The function inside a call such as `asyncHandler(async () => {})`: a call of a plain name, or of
- * `React.memo` or `React.forwardRef`, with exactly one function written as an argument.
- */
-export function wrappedFunction(value: Node): Node | undefined {
+/** The callee and the arguments of a call of a plain name or of a React wrapper. */
+function wrapperCall(value: Node): { react: boolean; written: Node[] } | undefined {
   if (value.type !== 'call_expression') return undefined;
   const callee = value.childForFieldName('function');
   if (!callee) return undefined;
   if (callee.type !== 'identifier' && !namespacedWrappers.has(callee.text)) return undefined;
   const written = value.childForFieldName('arguments')?.namedChildren ?? [];
-  const found = written.map(unwrap).filter(isFunction);
+  return {
+    react: reactWrappers.has(callee.text),
+    written: written.filter((c) => !isComment(c)).map(unwrap),
+  };
+}
+
+/**
+ * The function inside a call such as `asyncHandler(async () => {})`, which has exactly one function
+ * written as an argument, or inside `memo(…)` and `forwardRef(…)`, where it is the first one.
+ */
+export function wrappedFunction(value: Node): Node | undefined {
+  const call = wrapperCall(value);
+  if (!call) return undefined;
+  if (call.react) {
+    const [first] = call.written;
+    return first && isFunction(first) ? first : undefined;
+  }
+  const found = call.written.filter(isFunction);
   return found.length === 1 ? found[0] : undefined;
+}
+
+/** The function inside an exported `memo(…)` or `forwardRef(…)`, which is then an entity. */
+export function exportedInline(value: Node): Node | undefined {
+  return wrapperCall(value)?.react ? wrappedFunction(value) : undefined;
 }
 
 const memberReads = new Set(['member_expression', 'subscript_expression']);
@@ -117,16 +144,13 @@ export function commonJsAssignment(expression: Node | null): CommonJsAssignment 
 }
 
 /**
- * The name in a call such as `memo(App)`, which is exported when the call is. Only a name with a
- * capital letter counts: `start(config)` exports what the call returns, not `config`.
+ * The name in a call such as `memo(App)`, which is exported when the call is. Only a name written
+ * like a component's counts: `start(config)` and `start(PORT)` export what the call returns.
  */
 export function wrappedName(value: Node): string | undefined {
-  if (value.type !== 'call_expression') return undefined;
-  const callee = value.childForFieldName('function');
-  if (!callee) return undefined;
-  if (callee.type !== 'identifier' && !namespacedWrappers.has(callee.text)) return undefined;
-  const written = value.childForFieldName('arguments')?.namedChildren ?? [];
-  const [only, ...others] = written.filter((c) => !isComment(c));
-  if (only?.type !== 'identifier' || others.length > 0) return undefined;
-  return /^\p{Lu}/u.test(only.text) ? only.text : undefined;
+  const call = wrapperCall(value);
+  if (!call || (!call.react && call.written.length !== 1)) return undefined;
+  const [first] = call.written;
+  if (first?.type !== 'identifier') return undefined;
+  return /^\p{Lu}.*\p{Ll}/u.test(first.text) ? first.text : undefined;
 }

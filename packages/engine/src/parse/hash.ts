@@ -87,8 +87,10 @@ export function contentHash(
 ): string {
   const hash = createHash('sha256');
   const hasChain = optionalChains(roots);
+  // No root needs its parent: a declaration or a rule is written the same way wherever it is, and
+  // asking for one is slow in a deep tree.
   const pending: (Token | { node: Node; parent: Node | null })[] = roots
-    .map((node) => ({ node, parent: node.parent }))
+    .map((node) => ({ node, parent: null }))
     .reverse();
 
   for (let item = pending.pop(); item !== undefined; item = pending.pop()) {

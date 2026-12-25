@@ -3,6 +3,7 @@ import type { Node } from 'web-tree-sitter';
 import {
   boundNodes,
   commonJsAssignment,
+  exportedInline,
   isClass,
   isComment,
   isFunction,
@@ -83,11 +84,17 @@ export function endOf(node: Node): number {
   }
 }
 
-/** The statement that a declaration starts with, through `export` and `declare`. */
-function statementOf(node: Node): { outer: Node; exported: boolean } {
+/**
+ * The statement that a declaration starts with, through `export` and `declare`. The parents are
+ * those that the walk has passed: asking a node for its parent is slow in a deep tree.
+ */
+function statementOf(
+  node: Node,
+  parents: ReadonlyMap<number, Node>,
+): { outer: Node; exported: boolean } {
   let outer = node;
   let exported = false;
-  for (let p = node.parent; p; p = p.parent) {
+  for (let p = parents.get(node.id); p; p = parents.get(p.id)) {
     if (p.type !== 'export_statement' && p.type !== 'ambient_declaration') break;
     exported ||= p.type === 'export_statement';
     outer = p;
@@ -113,6 +120,8 @@ export function declarationsOf(root: Node): Declaration[] {
   const exportedNames = new Set<string>();
   /** The qualified name that each node gives to what is declared inside it. */
   const scopes = new Map<number, string>();
+  /** The parent of each node that the walk has come to. */
+  const parents = new Map<number, Node>();
   /** The `declare module` that the walk is in. */
   let within = 0;
 
@@ -128,6 +137,7 @@ export function declarationsOf(root: Node): Declaration[] {
       value = node,
       nameNode = undefined as Node | undefined,
       prefix = [] as Node[],
+      hashed = node,
     } = {},
   ): string {
     const qualifiedName = join(scope, name);
@@ -136,7 +146,7 @@ export function declarationsOf(root: Node): Declaration[] {
       name,
       qualifiedName,
       node,
-      parts: [...prefix, ...decorators, node],
+      parts: [...prefix, ...decorators, hashed],
       value,
       nameAt: nameNode ?? firstToken(node),
       start: (decorators[0] ?? node).startIndex,
@@ -179,7 +189,13 @@ export function declarationsOf(root: Node): Declaration[] {
     scope: string,
     name: string,
     node: Node,
-    options: { exported?: boolean; top?: boolean; nameNode?: Node | undefined; prefix?: Node[] },
+    options: {
+      exported?: boolean;
+      top?: boolean;
+      nameNode?: Node | undefined;
+      prefix?: Node[];
+      hashed?: Node;
+    },
   ): boolean {
     if (!isFunction(value) && !isClass(value)) return false;
     const kind = isClass(value) ? 'class' : 'function';
@@ -187,13 +203,14 @@ export function declarationsOf(root: Node): Declaration[] {
     return true;
   }
 
-  /**
-   * The keywords of a statement with several declarators. Each declarator is hashed on its own, so
-   * without these a change from `const` to `let`, or adding `export`, would be seen nowhere.
-   */
+  /** The keywords of a statement of variables, such as `export const`. */
   function keywordsOf(statement: Node, outer: Node): Node[] {
     const keywords: Node[] = [];
-    for (let n: Node | null = statement; n; n = n.id === outer.id ? null : n.parent) {
+    for (
+      let n: Node | undefined = statement;
+      n;
+      n = n.id === outer.id ? undefined : parents.get(n.id)
+    ) {
       keywords.unshift(...n.children.filter((c) => !c.isNamed && c.type !== ';' && c.type !== ','));
     }
     return keywords;
@@ -201,14 +218,14 @@ export function declarationsOf(root: Node): Declaration[] {
 
   function addBindings(statement: Node, scope: string, top: boolean) {
     const declarators = statement.namedChildren.filter((c) => c.type === 'variable_declarator');
-    const { outer, exported: byKeyword } = statementOf(statement);
-    const single = declarators.length === 1;
-    const prefix = single ? [] : keywordsOf(statement, outer);
+    const { outer, exported: byKeyword } = statementOf(statement, parents);
+    // A declarator is hashed the same way whether or not others stand beside it.
+    const prefix = keywordsOf(statement, outer);
 
     for (const declarator of declarators) {
       const target = declarator.childForFieldName('name');
       if (!target) continue;
-      const node = single ? outer : declarator;
+      const node = declarators.length === 1 ? outer : declarator;
       const written = declarator.childForFieldName('value');
       // `const x = module.exports = …` also exports what `x` is given.
       const assignment = top ? commonJsAssignment(written && unwrap(written)) : undefined;
@@ -217,12 +234,13 @@ export function declarationsOf(root: Node): Declaration[] {
       if (value && isImportBinding(value)) continue;
       if (value && target.type === 'identifier') {
         const callable = (top && wrappedFunction(value)) || value;
-        const options = { exported, top, nameNode: target, prefix };
+        const options = { exported, top, nameNode: target, prefix, hashed: declarator };
         if (addValue(callable, scope, target.text, node, options)) continue;
       }
       if (!top) continue;
       for (const bound of boundNodes(target)) {
-        add('variable', scope, bound.text, node, { exported, top, nameNode: bound, prefix });
+        const options = { exported, top, nameNode: bound, prefix, hashed: declarator };
+        add('variable', scope, bound.text, node, options);
       }
       if (value?.type === 'object' && target.type === 'identifier') {
         if (assignment?.targets.some((t) => t.name === '')) {
@@ -276,8 +294,11 @@ export function declarationsOf(root: Node): Declaration[] {
         addFunctionProperties(value, 'default', 'method', false, true);
         addReferenced(value);
       } else {
-        const nameNode = value.childForFieldName('name') ?? undefined;
-        addValue(value, '', name, statement, { exported: true, nameNode });
+        const inline = exportedInline(value);
+        const declaredValue = inline ?? value;
+        const nameNode = declaredValue.childForFieldName('name') ?? undefined;
+        const ownName = nameNode?.text ?? name;
+        addValue(declaredValue, '', ownName, statement, { exported: true, nameNode });
       }
       return;
     }
@@ -308,11 +329,11 @@ export function declarationsOf(root: Node): Declaration[] {
       addFunctionProperties(value, '', 'function', true, true);
       addReferenced(value);
     } else {
-      const ownName = value.childForFieldName('name');
+      // `exports.x = wrap(…)` names a function as a binding does; `module.exports` needs React's.
+      const callable = (target ? wrappedFunction(value) : exportedInline(value)) ?? value;
+      const ownName = callable.childForFieldName('name');
       const name = target || (ownName?.text ?? 'default');
       const named = (target ? nameNode : ownName) ?? undefined;
-      // `exports.x = wrap(…)` names a function as a binding does.
-      const callable = (target && wrappedFunction(value)) || value;
       addValue(callable, '', name, statement, { exported: true, nameNode: named });
     }
   }
@@ -325,7 +346,7 @@ export function declarationsOf(root: Node): Declaration[] {
     const name = node.childForFieldName('name');
 
     if (kind && name) {
-      const { outer, exported } = statementOf(node);
+      const { outer, exported } = statementOf(node, parents);
       const qualifiedName = add(kind, scope, name.text, outer, {
         exported,
         top,
@@ -359,9 +380,11 @@ export function declarationsOf(root: Node): Declaration[] {
       (node.type === 'statement_block' && moduleBlockParents.has(parentType));
     const childTop = top && holdsModuleStatements;
     const inModule = node.type === 'module' ? node.id : module;
+    const children = node.namedChildren;
+    for (const child of children) parents.set(child.id, node);
     pushReversed(
       pending,
-      node.namedChildren.map((child) => ({
+      children.map((child) => ({
         node: child,
         scope: inner,
         top: childTop,

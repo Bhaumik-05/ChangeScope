@@ -23,11 +23,14 @@ export type HasChain = (node: Node) => boolean;
  * take the square of the time for nested ones.
  */
 export function optionalChains(roots: readonly Node[]): HasChain {
-  const starts = roots
-    .flatMap((root) => root.descendantsOfType('optional_chain'))
-    .map((chain) => chain?.startIndex ?? 0)
-    .sort((a, b) => a - b);
+  // Searched only when asked: most trees have no parentheses, and the roots can be large.
+  let found: number[] | undefined;
   return (node) => {
+    found ??= roots
+      .flatMap((root) => root.descendantsOfType('optional_chain'))
+      .map((chain) => chain?.startIndex ?? 0)
+      .sort((a, b) => a - b);
+    const starts = found;
     let low = 0;
     let high = starts.length;
     while (low < high) {
@@ -152,9 +155,13 @@ export function renderedText(text: string): string {
   const lastFilled = lines.findLastIndex((line) => /[^ \t]/.test(line));
   let rendered = '';
   lines.forEach((line, i) => {
-    let kept = line.replaceAll('\t', ' ');
-    if (i > 0) kept = kept.replace(/^ +/, '');
-    if (i < lines.length - 1) kept = kept.replace(/ +$/, '');
+    const spaced = line.replaceAll('\t', ' ');
+    let from = 0;
+    let to = spaced.length;
+    // Not a pattern: `/ +$/` takes the square of the time for a long run of spaces.
+    if (i > 0) while (spaced[from] === ' ') from += 1;
+    if (i < lines.length - 1) while (to > from && spaced[to - 1] === ' ') to -= 1;
+    const kept = spaced.slice(from, to);
     if (kept !== '') rendered += i === lastFilled ? kept : `${kept} `;
   });
   return rendered;
