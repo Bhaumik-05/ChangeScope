@@ -112,7 +112,7 @@ The index holds no source text beyond the two fragments the schema allows (NFR-0
 
 `GraphStore` is an interface: `put(graph)`, `get(commitSha)`, `has(commitSha)`, `remove(commitSha)`.
 
-- One store holds the graphs of one repository. The association with a repository identifier (FR-15) is made by the hosted layer, which keeps one store per repository (F17). The store is keyed by commit SHA and engine version, which are on the graph.
+- One store holds the graphs of one repository. The association with a repository identifier (FR-15) is made by the hosted layer, which keeps one store per repository (F17). The store holds one graph per commit SHA. The graph records its engine version, but the store does not key on it: the hosted layer (F17) handles engine versions, for example by keeping a graph of another version in another store or removing it before `put`. `put` of a SHA already held replaces its graph whatever the engine version.
 - The in-memory store holds finished graphs only. `put` takes a `DependencyGraph`, which exists only when the build succeeded, so a half-built graph is never visible.
 - `put` of a SHA that is held replaces it in one step.
 - `get` of an unknown SHA fails with `GRAPH_NOT_FOUND`.
