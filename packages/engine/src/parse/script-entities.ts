@@ -1,5 +1,6 @@
 import type { Entity, Range } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
+import { reactBaseNames, refinedKind } from './component.ts';
 import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
 import { type Declaration, declarationsOf } from './script.ts';
@@ -30,9 +31,10 @@ export function scriptEntities(
   text: string,
   rangeAt: (start: number, end: number) => Range,
 ): Entity[] {
+  const reactBases = reactBaseNames(root);
   const entities = kept(declarationsOf(root)).map((d) =>
     createEntity(commitSha, {
-      kind: d.kind,
+      kind: refinedKind(d, reactBases),
       name: d.name,
       qualifiedName: d.qualifiedName,
       layer: file.layer,

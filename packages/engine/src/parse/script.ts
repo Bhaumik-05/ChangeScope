@@ -1,6 +1,14 @@
 import type { EntityKind } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
-import { boundNames, isClass, isFunction, isImportBinding, propertyName, unwrap } from './names.ts';
+import {
+  boundNames,
+  isClass,
+  isFunction,
+  isImportBinding,
+  propertyName,
+  unwrap,
+  wrappedFunction,
+} from './names.ts';
 
 export interface Declaration {
   kind: EntityKind;
@@ -8,6 +16,8 @@ export interface Declaration {
   qualifiedName: string;
   /** The syntax that makes up the declaration: its hash and its errors. */
   node: Node;
+  /** The function or class that is declared; for other kinds, `node`. */
+  value: Node;
   start: number;
   end: number;
   exported: boolean;
@@ -102,7 +112,7 @@ export function declarationsOf(root: Node): Declaration[] {
     scope: string,
     name: string,
     node: Node,
-    { exported = false, from = node, top = false } = {},
+    { exported = false, from = node, top = false, value = node } = {},
   ): string {
     const qualifiedName = join(scope, name);
     const declaration = {
@@ -110,6 +120,7 @@ export function declarationsOf(root: Node): Declaration[] {
       name,
       qualifiedName,
       node,
+      value,
       start: from.startIndex,
       end: endOf(node),
       exported,
@@ -136,7 +147,7 @@ export function declarationsOf(root: Node): Declaration[] {
       if (!key || !value || (!isMethod && !isFunction(value))) continue;
       const name = propertyName(key);
       if (name !== undefined) {
-        scopes.set(value.id, add(kind, scope, name, member, { exported }));
+        scopes.set(value.id, add(kind, scope, name, member, { exported, value }));
       }
     }
   }
@@ -150,7 +161,8 @@ export function declarationsOf(root: Node): Declaration[] {
     options: { exported?: boolean; top?: boolean },
   ): boolean {
     if (!isFunction(value) && !isClass(value)) return false;
-    scopes.set(value.id, add(isClass(value) ? 'class' : 'function', scope, name, node, options));
+    const kind = isClass(value) ? 'class' : 'function';
+    scopes.set(value.id, add(kind, scope, name, node, { ...options, value }));
     return true;
   }
 
@@ -166,7 +178,8 @@ export function declarationsOf(root: Node): Declaration[] {
       const value = written && unwrap(written);
       if (value && isImportBinding(value)) continue;
       if (value && target.type === 'identifier') {
-        if (addValue(value, scope, target.text, node, { exported, top })) continue;
+        const callable = (top && wrappedFunction(value)) || value;
+        if (addValue(callable, scope, target.text, node, { exported, top })) continue;
       }
       if (!top) continue;
       for (const name of boundNames(target)) {
@@ -190,7 +203,8 @@ export function declarationsOf(root: Node): Declaration[] {
       if (!key || !value || (!isMethod && !isFunction(value))) continue;
       const name = propertyName(key);
       if (name === undefined) continue;
-      scopes.set(value.id, add('method', scope, name, member, { from: firstDecorator(member) }));
+      const from = firstDecorator(member);
+      scopes.set(value.id, add('method', scope, name, member, { from, value }));
     }
   }
 
@@ -242,7 +256,9 @@ export function declarationsOf(root: Node): Declaration[] {
       }
     } else {
       const name = target || (value.childForFieldName('name')?.text ?? 'default');
-      addValue(value, '', name, statement, { exported: true });
+      // `exports.x = wrap(…)` names a function as a binding does.
+      const callable = (target && wrappedFunction(value)) || value;
+      addValue(callable, '', name, statement, { exported: true });
     }
   }
 

@@ -39,6 +39,9 @@ Run on 2026-12-25 outside the repository, with `web-tree-sitter` 0.27.3 and the 
 | Text in the hash | Any non-blank text between child nodes is a token. JSX text follows React's whitespace rule. CSS descendant selectors keep their node type |
 | HTML whitespace | Verbatim in `<pre>` and `<textarea>`. Elsewhere a run becomes one space, and is dropped next to the tag of a block element (a fixed list) |
 | Line and column | A line index built once per file. `rangeOf` rescans from the start on each call, which is too slow for a 1 MB file. A test compares the two |
+| Wrapped `exports.x = wrap(…)` | Counts, like a module-level binding |
+| `memo(forwardRef(…))` | A `variable`: the outer call has no function written as its argument |
+| Base class of a component | `React.Component`, or a name that the file takes from `react` |
 | Input `fileType` | The extension without the dot: `js`, `jsx`, `ts`, `tsx`, `html`, `css`. F02 must supply the same values |
 
 No decision record: hashes are only compared between indexes made by the same engine version, so these choices are cheap to change.
@@ -69,10 +72,10 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 
 - [x] **T1** End to end: input and output types, grammar loading, line index, `file`, `document` and `package` entities with a first version of the hash, `PARSE_ERROR`, sorted output. Runs on `mern-orders`. Test: `parse-sources.test.ts`. Covers: AC1
 - [x] **T2** JavaScript and TypeScript declarations: functions, classes, methods, variables, interfaces, types; names, keys, duplicates, overloads, ranges, `exported`, broken declarations left out, and the functions of exported objects, which AC6 and AC7 need. Test: `declarations.test.ts`. Covers: AC2, AC6, AC7, AC17
-- [ ] **T3** Components, hooks and wrapped functions. Test: `kinds.test.ts`. Covers: AC4, AC5
+- [x] **T3** Components, hooks and wrapped functions. Test: `kinds.test.ts`. Covers: AC4, AC5
 - [ ] **T4** Signatures and complexity. Test: `metrics.test.ts`. Covers: AC8, AC16
 - [ ] **T5** Script hashing: normalization and own tokens only. Test: `hash.test.ts`. Covers: AC9 (script files), AC10
-- [ ] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC6 (style rule name), AC9 (`.a .b`), AC11
+- [ ] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC4 (selector and style-rule rows), AC6 (style rule name), AC9 (`.a .b`), AC11
 - [ ] **T7** HTML: document hash, references, inline code limitation. Test: `html.test.ts`. Covers: AC9 (`<pre>`), AC12
 - [ ] **T8** Import and export records, name positions, enclosing entity. Test: `records.test.ts`. Covers: AC13, AC14
 - [ ] **T9** Acceptance: keys of `mern-orders` base and head, byte-identical output, schema check, no bodies or defaults, the builder exposed for F11. Test: `acceptance.test.ts`. Covers: AC3, AC15, AC18

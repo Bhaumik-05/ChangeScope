@@ -54,6 +54,22 @@ const functions = new Set(['arrow_function', 'function_expression', 'generator_f
 export const isFunction = (value: Node) => functions.has(value.type);
 export const isClass = (value: Node) => value.type === 'class';
 
+const namespacedWrappers = new Set(['React.memo', 'React.forwardRef']);
+
+/**
+ * The function inside a call such as `asyncHandler(async () => {})`: a call of a plain name, or of
+ * `React.memo` or `React.forwardRef`, with exactly one function written as an argument.
+ */
+export function wrappedFunction(value: Node): Node | undefined {
+  if (value.type !== 'call_expression') return undefined;
+  const callee = value.childForFieldName('function');
+  if (!callee) return undefined;
+  if (callee.type !== 'identifier' && !namespacedWrappers.has(callee.text)) return undefined;
+  const written = value.childForFieldName('arguments')?.namedChildren ?? [];
+  const found = written.map(unwrap).filter(isFunction);
+  return found.length === 1 ? found[0] : undefined;
+}
+
 /** `require(…)` or `import(…)`, also awaited or with members read from it. */
 export function isImportBinding(value: Node): boolean {
   let node: Node | null = value;
