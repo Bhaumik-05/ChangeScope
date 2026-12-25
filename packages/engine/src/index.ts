@@ -14,4 +14,14 @@ export { neighbours } from './graph/neighbours.ts';
 export type { GraphStore } from './graph/store.ts';
 export { assembleIndex } from './pipelines/assemble-index.ts';
 export { indexRepository } from './pipelines/index-repository.ts';
+export { runIndexing } from './pipelines/run-indexing.ts';
+export type {
+  IndexRequest,
+  ParseResult,
+  Resolver,
+  ResolverInput,
+  ResolverOutput,
+  SnapshotResult,
+  Stages,
+} from './pipelines/stages.ts';
 export { ENGINE_VERSION } from './version.ts';

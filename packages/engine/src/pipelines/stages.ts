@@ -57,3 +57,28 @@ export interface StageResults {
   parse: ParseResult;
   resolvers: readonly ResolverOutput[];
 }
+
+/** What a run is asked for: a repository and a ref (or commit SHA). Nothing else (FR-16). */
+export interface IndexRequest {
+  repositoryPath: string;
+  ref: string;
+}
+
+/** What a resolver is given: the snapshot, the parse result and the outputs of earlier resolvers. */
+export interface ResolverInput {
+  snapshot: SnapshotResult;
+  parse: ParseResult;
+  earlier: readonly ResolverOutput[];
+}
+
+export type Resolver = (input: ResolverInput) => ResolverOutput;
+
+/**
+ * The stages of indexing, passed in so a run is tested without Git or a parser. The resolvers are
+ * in the fixed order of `pipeline.md`: JS/TS, styles, Express, HTTP clients, MongoDB.
+ */
+export interface Stages {
+  snapshot: (request: IndexRequest) => SnapshotResult;
+  parse: (snapshot: SnapshotResult) => ParseResult;
+  resolvers: Resolver[];
+}
