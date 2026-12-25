@@ -11,6 +11,7 @@ Amended: simpler wrapper rule, spread exports and known limitations, Raj Mevawal
 Amended: memo around forwardRef and known limitations, Raj Mevawala, 2026-12-25
 Amended: AC9 and AC13 leave out the known limitations, Raj Mevawala, 2026-12-25
 Amended: what a require or import() reads, style rule names, AC9, AC13 and known limitations, Raj Mevawala, 2026-12-25
+Amended: number and colour spelling in the content hash and AC9, Raj Mevawala, 2026-12-26
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -139,7 +140,7 @@ Keys, IDs, duplicate numbering, percent-encoding and ranges follow F01 and use t
 
 The hash is SHA-256, in hex, over the entity's syntax tokens.
 
-- Excluded: comments, whitespace, optional semicolons, trailing commas, the choice of quote, quotes on an object key that does not need them, a leading `|` or `&` in a type, and parentheses that do not change meaning, such as around a single arrow parameter or multi-line JSX.
+- Excluded: comments, whitespace, optional semicolons, trailing commas, the choice of quote, quotes on an object key that does not need them, a leading `|` or `&` in a type, and parentheses that do not change meaning, such as around a single arrow parameter or multi-line JSX. Also excluded: another spelling of the same number (`.5` and `0.5`, `1.50` and `1.5`, `0XFF` and `0xff`), and in CSS the letter case of units and of hex colour values. An ID in a selector, in `url()` or in `element()`, and the text of a string, keep their case.
 - Whitespace that carries meaning stays: the CSS descendant combinator (`.a .b` differs from `.a.b`), and text in JSX and HTML, which is compared as the page would render it, so whitespace inside `<pre>` counts.
 - **Own tokens only:** the whole declaration of a contained entity is left out of its parent's tokens, with no placeholder. So editing, adding, removing or reordering a method changes that method only, not its class or file.
 - Variables from one destructuring each cover the whole declarator, so a change to its value changes all of them.
@@ -216,7 +217,7 @@ Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a CSS
 - **AC6** (FR-10) Given each row of the names table, overload signatures and two same-named functions in one file, then the keys are as described.
 - **AC7** (FR-10) Given each export form, including the `module.exports` object forms, then `exported` is true for the exported binding and false for a method, a nested function and an unexported binding.
 - **AC8** (FR-10) Given hand-counted functions with every counted construct, optional chaining, an anonymous callback and a named nested function, then each `complexity` equals the hand count, and classes, interfaces and variables have none.
-- **AC9** (FR-10) Except for the cases under "Known limitations": given two versions of a file that differ only in comments, whitespace, semicolons, trailing commas, quotes, removable parentheses, object-key quotes, a leading `|` and line endings, then every entity has the same key and hash in both. Given `.a .b` and `.a.b`, or a changed space inside `<pre>`, then the hashes differ.
+- **AC9** (FR-10) Except for the cases under "Known limitations": given two versions of a file that differ only in comments, whitespace, semicolons, trailing commas, quotes, removable parentheses, number spelling, the letter case of CSS units and hex colours, object-key quotes, a leading `|` and line endings, then every entity has the same key and hash in both. Given `.a .b` and `.a.b`, or a changed space inside `<pre>`, then the hashes differ.
 - **AC10** (FR-10) Given an edit inside one method, then only that method's hash changes. Given a function added, removed or moved, then no other entity's hash changes. Given an edit outside every named declaration, then only the file's hash changes. Given an edit to the value of a destructuring, then every variable from it changes.
 - **AC11** (FR-10) Given a stylesheet with `.banner`, `.a .b`, `#total`, a `body` rule, a class used in two rules and a rule inside `@media`, then the `selector` and `style-rule` entities are as described, and editing one declaration or the media condition changes exactly the hashes of the entities whose rules it touches and not the file's. Editing an `@font-face` rule changes only the file's.
 - **AC12** (FR-09, FR-10) Given an HTML file with a script, a stylesheet link, ids, classes and an inline script, then it has one `document` entity, the reference records with ranges, and one `INLINE_CODE_NOT_ANALYZED` limitation.

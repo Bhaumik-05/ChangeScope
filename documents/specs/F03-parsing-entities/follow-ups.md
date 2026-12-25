@@ -13,6 +13,9 @@ Findings of verification that do not block F03: only unusual code hits them (the
 | `a[type="text" i] { }` | `PARSE_ERROR`, and the rule is lost | A style rule: the flag is valid CSS |
 | `<button type=button>Save</button>` against the same with `Save` on its own line | The document hash differs | The same hash: a browser shows both alike |
 | `let Sentry; Sentry = require('@sentry/node')` | No bound name | `*>Sentry` |
+| `<p>a    {n}</p>` against `<p>a {n}</p>` | The component hash differs | The same hash: the page renders both alike |
+| `style="color:red;margin:0"` against `style="color: red; margin: 0"` in HTML | The document hash differs | The same hash |
+| A `gql` template that is re-indented | The variable's hash differs | No change needed unless GraphQL is compared as GraphQL: the string itself differs |
 
 ## To settle before F10
 
