@@ -135,7 +135,7 @@ The index holds no source text beyond the two fragments the schema allows (NFR-0
 - `id` is `<SHA>:<key>` with two fixed 40-character test SHAs, one for base and one for head. They are not real commits.
 - `package`, `path`, `kind` and the `qualifiedName` come from splitting the key (parts are percent-decoded). `name` is the last part of the `qualifiedName` after the final `.` or space-free segment; for files and documents it is the file name; for an endpoint it is the `qualifiedName`.
 - `details` as the schema requires: `endpoint` gets the method and path template taken from `POST /api/orders`; `model` gets its name; `selector` gets its selector text.
-- One `SourceFile` for every file entity: `fileType` from the extension, `role` `unclassified`, `roleEvidence` empty, `contentHash` made from the path.
+- One `SourceFile` for every entity of kind `file` or `document` (a `document` is an HTML file such as `index.html`): `fileType` from the extension, `role` `unclassified`, `roleEvidence` empty, `contentHash` made from the path.
 - Placeholder range `1:1–1:1`, a placeholder hash made from the key, `exported: false`, and `complexity` and `signature` left out.
 - `layer` is derived in the helper: a path with a `test` folder is `test`, otherwise the package `client` is `client`, and `server` and `warehouse` are `server`. This is a test assumption, not engine behaviour.
 - `rule` is `fixture` and `evidence` is empty.
