@@ -1,6 +1,7 @@
 import {
   ChangeScopeError,
   type Dependency,
+  type Entity,
   type Limitation,
   type Range,
   type RepositoryIndex,
@@ -8,7 +9,7 @@ import {
   type UnresolvedReference,
 } from '@cs/contracts';
 import { ENGINE_VERSION } from '../version.ts';
-import { INVALID_STAGE_OUTPUT, type StageResults } from './stages.ts';
+import { DANGLING_DEPENDENCY, INVALID_STAGE_OUTPUT, type StageResults } from './stages.ts';
 
 /** Strings compare by UTF-16 code unit, never by locale (NFR-04). */
 function compare(a: string, b: string): number {
@@ -88,32 +89,103 @@ function compareUnresolved(a: UnresolvedReference, b: UnresolvedReference): numb
   );
 }
 
+/** A bad entity makes every edge ambiguous, so it is fatal. Messages name the cause, not the data. */
+function checkEntities(entities: readonly Entity[], commitSha: string): Map<string, Entity> {
+  const byId = new Map<string, Entity>();
+  for (const entity of entities) {
+    if (entity.id !== `${commitSha}:${entity.key}`) {
+      throw new ChangeScopeError(
+        INVALID_STAGE_OUTPUT,
+        'An entity id is not <commit SHA>:<key> for this revision.',
+      );
+    }
+    if (byId.has(entity.id)) {
+      throw new ChangeScopeError(INVALID_STAGE_OUTPUT, 'Two entities share the same id.');
+    }
+    byId.set(entity.id, entity);
+  }
+  return byId;
+}
+
+function rangeKey(r: Range): string {
+  return `${r.startLine}:${r.startColumn}:${r.endLine}:${r.endColumn}`;
+}
+
+/** One dependency for each source, target and type: the weaker status, all evidence, the first rule. */
+function mergeDependencies(list: readonly Dependency[]): Dependency[] {
+  const groups = new Map<string, Dependency>();
+  for (const d of list) {
+    const key = JSON.stringify([d.sourceId, d.type, d.targetId]);
+    const held = groups.get(key);
+    if (held === undefined) {
+      groups.set(key, d);
+      continue;
+    }
+    const evidence = new Map<string, Range>();
+    for (const r of [...held.evidence, ...d.evidence]) evidence.set(rangeKey(r), r);
+    groups.set(key, {
+      ...held,
+      status: held.status === 'inferred' || d.status === 'inferred' ? 'inferred' : 'resolved',
+      rule: compare(held.rule, d.rule) <= 0 ? held.rule : d.rule,
+      evidence: [...evidence.values()],
+    });
+  }
+  return [...groups.values()];
+}
+
 /**
  * Builds one `RepositoryIndex` from the stage results of a revision. Lists are sorted so the same
  * input in any order gives the same bytes (FR-14, FR-16, NFR-04). The result is checked with
  * `RepositoryIndexSchema`; a failure is `INVALID_STAGE_OUTPUT`.
  */
 export function assembleIndex({ snapshot, parse, resolvers }: StageResults): RepositoryIndex {
+  const entities = [...parse.entities, ...resolvers.flatMap((r) => r.entities ?? [])];
+  const known = checkEntities(entities, snapshot.commitSha);
+
+  // A bad edge cannot be traversed, so it is dropped and reported; the rest is unaffected.
+  const dropped: Limitation[] = [];
+  const dependencies = resolvers
+    .flatMap((r) => r.dependencies)
+    .filter((d) => {
+      const source = known.get(d.sourceId);
+      const target = known.get(d.targetId);
+      if (source !== undefined && target !== undefined) return true;
+      const side =
+        source === undefined ? (target === undefined ? 'source and target' : 'source') : 'target';
+      const limitation: Limitation = {
+        code: DANGLING_DEPENDENCY,
+        message: `A ${d.type} dependency was dropped because its ${side} is not an entity of this revision.`,
+      };
+      if (source !== undefined) limitation.path = source.path;
+      if (d.evidence[0] !== undefined) limitation.range = d.evidence[0];
+      dropped.push(limitation);
+      return false;
+    });
+  const unresolvedReferences = resolvers
+    .flatMap((r) => r.unresolvedReferences)
+    .filter((u) => {
+      if (known.has(u.sourceId)) return true;
+      dropped.push({
+        code: DANGLING_DEPENDENCY,
+        message:
+          'An unresolved reference was dropped because its source is not an entity of this revision.',
+      });
+      return false;
+    });
+
   const candidate = {
     commitSha: snapshot.commitSha,
     engineVersion: ENGINE_VERSION,
     files: [...snapshot.files].sort((a, b) => compare(a.path, b.path)),
-    entities: [...parse.entities, ...resolvers.flatMap((r) => r.entities ?? [])].sort((a, b) =>
-      compare(a.id, b.id),
-    ),
-    dependencies: resolvers
-      .flatMap((r) => r.dependencies)
-      .map(sortDependency)
-      .sort(compareDependencies),
-    unresolvedReferences: resolvers
-      .flatMap((r) => r.unresolvedReferences)
-      .map(sortUnresolved)
-      .sort(compareUnresolved),
+    entities: entities.sort((a, b) => compare(a.id, b.id)),
+    dependencies: mergeDependencies(dependencies).map(sortDependency).sort(compareDependencies),
+    unresolvedReferences: unresolvedReferences.map(sortUnresolved).sort(compareUnresolved),
     externalCallCount: resolvers.reduce((sum, r) => sum + r.externalCallCount, 0),
     diagnostics: sortedUnion([
       snapshot.limitations,
       parse.limitations,
       ...resolvers.map((r) => r.limitations),
+      dropped,
     ]),
   };
 

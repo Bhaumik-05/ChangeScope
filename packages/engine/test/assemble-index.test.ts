@@ -1,4 +1,9 @@
-import { type Dependency, type Limitation, RepositoryIndexSchema } from '@cs/contracts';
+import {
+  ChangeScopeError,
+  type Dependency,
+  type Limitation,
+  RepositoryIndexSchema,
+} from '@cs/contracts';
 import { describe, expect, it } from 'vitest';
 import { assembleIndex } from '../src/pipelines/assemble-index.ts';
 import type { StageResults } from '../src/pipelines/stages.ts';
@@ -239,5 +244,249 @@ describe('assembleIndex with valid stage results', () => {
         expect(JSON.stringify(assembleIndex(shuffleAll(stages, seed)))).toBe(want);
       }
     }
+  });
+});
+
+// F05 T2, AC7, AC8 and the dropped edge of AC3: stage output that does not fit together.
+
+const CHECKOUT = 'client|client/src/Checkout.tsx|component|Checkout';
+const PLACE_ORDER = 'client|client/src/api.ts|function|placeOrder';
+const FORMAT_TOTAL = 'client|client/src/format.js|function|formatTotal';
+
+const dependency = (
+  sha: string,
+  source: string,
+  target: string,
+  type: Dependency['type'],
+  status: Dependency['status'] = 'resolved',
+  rule = 'r',
+  evidence: Dependency['evidence'] = [],
+): Dependency => ({
+  sourceId: `${sha}:${source}`,
+  targetId: `${sha}:${target}`,
+  type,
+  status,
+  rule,
+  evidence,
+});
+
+/** The hand-written base data with more dependencies added to its one resolver. */
+function withDependencies(added: Dependency[]): StageResults {
+  const stages = stagesFromExpected('base');
+  const [first] = stages.resolvers;
+  if (first === undefined) throw new Error('The helper makes one resolver.');
+  return {
+    ...stages,
+    resolvers: [{ ...first, dependencies: [...first.dependencies, ...added] }],
+  };
+}
+
+function failureOf(stages: StageResults): ChangeScopeError {
+  try {
+    assembleIndex(stages);
+  } catch (error) {
+    if (error instanceof ChangeScopeError) return error;
+    throw error;
+  }
+  throw new Error('assembleIndex did not fail.');
+}
+
+const secretPath = 'C:\\Users\\someone\\secret-project\\a.ts';
+const looksAbsolute = /[A-Za-z]:\\|\/(Users|home)\/|secret-project/;
+
+describe('assembleIndex with stage output that does not fit', () => {
+  const clean = assembleIndex(stagesFromExpected('base'));
+
+  function withEntity(change: (e: StageResults['parse']['entities'][number]) => unknown) {
+    const stages = stagesFromExpected('base');
+    const [first, ...rest] = stages.parse.entities;
+    if (first === undefined) throw new Error('No entity.');
+    return {
+      ...stages,
+      parse: {
+        ...stages.parse,
+        entities: [change(first), ...rest] as typeof stages.parse.entities,
+      },
+    };
+  }
+
+  it('fails with INVALID_STAGE_OUTPUT for a duplicate id and returns no index', () => {
+    const stages = stagesFromExpected('base');
+    const [first] = stages.parse.entities;
+    if (first === undefined) throw new Error('No entity.');
+    const duplicated = {
+      ...stages,
+      parse: {
+        ...stages.parse,
+        entities: [...stages.parse.entities, { ...first, path: secretPath, name: 'other' }],
+      },
+    };
+    const error = failureOf(duplicated);
+    expect(error.code).toBe('INVALID_STAGE_OUTPUT');
+    expect(error.message).not.toMatch(looksAbsolute);
+  });
+
+  it('fails when an id does not belong to this revision or is not <SHA>:<key>', () => {
+    for (const id of [
+      (key: string) => `${HEAD_SHA}:${key}`,
+      (key: string) => `${BASE_SHA}:${key}x`,
+      (_key: string) => 'no-sha-and-no-key',
+      (key: string) => key,
+    ]) {
+      const error = failureOf(withEntity((e) => ({ ...e, id: id(e.key), path: secretPath })));
+      expect(error.code).toBe('INVALID_STAGE_OUTPUT');
+      expect(error.message).not.toMatch(looksAbsolute);
+    }
+  });
+
+  it('fails when the assembled index does not pass RepositoryIndexSchema', () => {
+    const endpointWithoutDetails = stagesFromExpected('base');
+    const endpoint = endpointWithoutDetails.parse.entities.find((e) => e.kind === 'endpoint');
+    if (endpoint === undefined) throw new Error('No endpoint.');
+    const { details: _details, ...bare } = endpoint;
+    const stages = {
+      ...endpointWithoutDetails,
+      parse: {
+        ...endpointWithoutDetails.parse,
+        entities: endpointWithoutDetails.parse.entities.map((e) =>
+          e.id === endpoint.id ? { ...bare, path: secretPath } : e,
+        ),
+      },
+    };
+    const error = failureOf(stages);
+    expect(error.code).toBe('INVALID_STAGE_OUTPUT');
+    expect(error.message).not.toMatch(looksAbsolute);
+  });
+
+  it('drops a dependency with an unknown source or target and reports it', () => {
+    const stages = withDependencies([
+      dependency(BASE_SHA, CHECKOUT, 'client|client/src/missing.ts|function|gone', 'CALLS'),
+      dependency(BASE_SHA, 'client|client/src/missing.ts|function|gone', CHECKOUT, 'CALLS'),
+    ]);
+    const index = assembleIndex(stages);
+    expect(index.dependencies).toEqual(clean.dependencies);
+    expect(index.entities).toEqual(clean.entities);
+    expect(index.files).toEqual(clean.files);
+    expect(index.diagnostics).toHaveLength(2);
+    for (const limitation of index.diagnostics) {
+      expect(limitation.code).toBe('DANGLING_DEPENDENCY');
+      expect(JSON.stringify(limitation)).not.toMatch(/gone|missing/);
+    }
+  });
+
+  it('drops a dependency whose target carries the other revision SHA', () => {
+    const index = assembleIndex(
+      withDependencies([
+        {
+          ...dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'CALLS'),
+          targetId: `${HEAD_SHA}:${PLACE_ORDER}`,
+        },
+        {
+          ...dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'REFERENCES'),
+          sourceId: `${HEAD_SHA}:${FORMAT_TOTAL}`,
+        },
+      ]),
+    );
+    expect(index.dependencies).toEqual(clean.dependencies);
+    expect(index.diagnostics.map((l) => l.code)).toEqual([
+      'DANGLING_DEPENDENCY',
+      'DANGLING_DEPENDENCY',
+    ]);
+  });
+
+  it('drops an unresolved reference with an unknown source and keeps the others', () => {
+    const stages = stagesFromExpected('base');
+    const [first] = stages.resolvers;
+    if (first === undefined) throw new Error('No resolver.');
+    const reference = (sourceId: string) => ({
+      sourceId,
+      expression: text('f()'),
+      reason: 'ambiguous',
+      range: range(4),
+      candidateTargetIds: [`${BASE_SHA}:${PLACE_ORDER}`, `${BASE_SHA}:${FORMAT_TOTAL}`],
+    });
+    const index = assembleIndex({
+      ...stages,
+      resolvers: [
+        {
+          ...first,
+          unresolvedReferences: [
+            reference(`${BASE_SHA}:${CHECKOUT}`),
+            reference(`${BASE_SHA}:nobody`),
+          ],
+        },
+      ],
+    });
+    expect(index.unresolvedReferences).toHaveLength(1);
+    expect(index.unresolvedReferences[0]?.candidateTargetIds).toHaveLength(2);
+    expect(index.dependencies).toEqual(clean.dependencies);
+    expect(index.diagnostics.map((l) => l.code)).toEqual(['DANGLING_DEPENDENCY']);
+  });
+
+  it('merges a dependency reported twice into one edge with the weaker status', () => {
+    const a = dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'CALLS', 'resolved', 'b-rule', [
+      range(9),
+      range(2),
+    ]);
+    const b = dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'CALLS', 'inferred', 'a-rule', [
+      range(5),
+      range(2),
+    ]);
+    for (const order of [
+      [a, b],
+      [b, a],
+    ]) {
+      const index = assembleIndex(withDependencies(order));
+      const merged = index.dependencies.filter(
+        (d) => d.sourceId.endsWith(FORMAT_TOTAL) && d.targetId.endsWith(PLACE_ORDER),
+      );
+      expect(index.dependencies).toHaveLength(clean.dependencies.length + 1);
+      expect(merged).toHaveLength(1);
+      expect(merged[0]?.status).toBe('inferred');
+      expect(merged[0]?.rule).toBe('a-rule');
+      expect(merged[0]?.evidence).toEqual([range(2), range(5), range(9)]);
+    }
+  });
+
+  it('merges across resolvers and keeps resolved only when both are resolved', () => {
+    const stages = stagesFromExpected('base');
+    const [first] = stages.resolvers;
+    if (first === undefined) throw new Error('No resolver.');
+    const one = (status: Dependency['status']) => ({
+      ...first,
+      dependencies: [dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'CALLS', status)],
+    });
+    const statusOf = (a: Dependency['status'], b: Dependency['status']) =>
+      assembleIndex({
+        ...stages,
+        resolvers: [{ ...first, dependencies: [] }, one(a), one(b)],
+      }).dependencies.filter(
+        (d) => d.sourceId.endsWith(FORMAT_TOTAL) && d.targetId.endsWith(PLACE_ORDER),
+      );
+    expect(statusOf('resolved', 'resolved').map((d) => d.status)).toEqual(['resolved']);
+    expect(statusOf('inferred', 'resolved').map((d) => d.status)).toEqual(['inferred']);
+    expect(statusOf('inferred', 'inferred').map((d) => d.status)).toEqual(['inferred']);
+  });
+
+  it('keeps two dependencies of different types between the same entities', () => {
+    const index = assembleIndex(
+      withDependencies([
+        dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'CALLS'),
+        dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'REFERENCES'),
+      ]),
+    );
+    expect(index.dependencies).toHaveLength(clean.dependencies.length + 2);
+  });
+
+  it('keeps a self dependency and a cycle of two entities', () => {
+    const index = assembleIndex(
+      withDependencies([
+        dependency(BASE_SHA, PLACE_ORDER, PLACE_ORDER, 'REFERENCES'),
+        dependency(BASE_SHA, FORMAT_TOTAL, PLACE_ORDER, 'CALLS'),
+        dependency(BASE_SHA, PLACE_ORDER, FORMAT_TOTAL, 'CALLS'),
+      ]),
+    );
+    expect(index.dependencies).toHaveLength(clean.dependencies.length + 3);
+    expect(index.diagnostics).toEqual([]);
   });
 });
