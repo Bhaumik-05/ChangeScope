@@ -55,7 +55,7 @@ No decision record: hashes are only compared between indexes made by the same en
 | `packages/engine/src/parse/positions.ts` | New: line index |
 | `packages/engine/src/parse/errors.ts` | New: error nodes to `PARSE_ERROR` |
 | `packages/engine/src/parse/entity.ts` | New: entity builder, key numbering |
-| `packages/engine/src/parse/hash.ts` | New: normalized tree and SHA-256 |
+| `packages/engine/src/parse/{hash,normalize}.ts` | New: normalized tree and SHA-256 |
 | `packages/engine/src/parse/{script,script-entities,css,html}.ts` | New: extractors |
 | `packages/engine/src/parse/{names,component,signature,complexity,records}.ts` | New: the JavaScript and TypeScript rules |
 | `packages/engine/src/parse/parse-sources.ts` | New: `parseSources`, `enclosingEntity` |
@@ -74,7 +74,7 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 - [x] **T2** JavaScript and TypeScript declarations: functions, classes, methods, variables, interfaces, types; names, keys, duplicates, overloads, ranges, `exported`, broken declarations left out, and the functions of exported objects, which AC6 and AC7 need. Test: `declarations.test.ts`. Covers: AC2, AC6, AC7, AC17
 - [x] **T3** Components, hooks and wrapped functions. Test: `kinds.test.ts`. Covers: AC4, AC5
 - [x] **T4** Signatures and complexity. Test: `metrics.test.ts`. Covers: AC8, AC16
-- [ ] **T5** Script hashing: normalization and own tokens only. Test: `hash.test.ts`. Covers: AC9 (script files), AC10
+- [x] **T5** Script hashing: normalization and own tokens only. Test: `hash.test.ts`. Covers: AC9 (script files), AC10
 - [ ] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC4 (selector and style-rule rows), AC6 (style rule name), AC9 (`.a .b`), AC11
 - [ ] **T7** HTML: document hash, references, inline code limitation. Test: `html.test.ts`. Covers: AC9 (`<pre>`), AC12
 - [ ] **T8** Import and export records, name positions, enclosing entity. Test: `records.test.ts`. Covers: AC13, AC14

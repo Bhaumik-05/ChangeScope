@@ -1,44 +1,97 @@
 import { createHash } from 'node:crypto';
 import type { Node } from 'web-tree-sitter';
+import {
+  isJsxText,
+  isNoise,
+  renderedText,
+  simplified,
+  stringToken,
+  type Token,
+  token,
+} from './normalize.ts';
 
-const lineEndings = (text: string) => text.replaceAll('\r\n', '\n');
+const declarationStatements = new Set(['lexical_declaration', 'variable_declaration']);
 
 /**
- * SHA-256 over the syntax tree: node types and token texts, without comments and without the space
- * between tokens. Some grammars leave text in no node, such as the digits of a CSS `10px`, so the
- * text between two children is a token too. With no node, the hash is that of no tokens.
+ * Whether a node is left out: it is an entity of its own, or a statement whose every declarator
+ * is one, of which only `const` or `export const` would remain.
  */
-export function contentHash(root?: Node, source = ''): string {
+function isExcluded(node: Node, excluded: ReadonlySet<number>): boolean {
+  if (excluded.has(node.id)) return true;
+  if (node.type === 'export_statement' || node.type === 'ambient_declaration') {
+    return node.namedChildren.some(
+      (c) => declarationStatements.has(c.type) && isExcluded(c, excluded),
+    );
+  }
+  if (!declarationStatements.has(node.type)) return false;
+  const declarators = node.namedChildren.filter((c) => c.type === 'variable_declarator');
+  return declarators.every((c) => excluded.has(c.id));
+}
+
+/**
+ * The children of a node in the normalized tree. Some grammars leave text in no node, such as the
+ * digits of a CSS `10px`, so the text between two children is a token too.
+ */
+function partsOf(node: Node, source: string, excluded: ReadonlySet<number>): (Node | Token)[] {
+  const parts: (Node | Token)[] = [];
+  const children = node.children;
+  let end = node.startIndex;
+  const gap = (upTo: number) => {
+    const text = source.slice(end, upTo).trim();
+    if (text !== '') parts.push(token('text', text));
+  };
+  /** Where a run of JSX text started, while inside one. */
+  let textStart: number | undefined;
+
+  for (const [i, child] of children.entries()) {
+    if (isJsxText(child)) {
+      if (textStart === undefined) {
+        gap(child.startIndex);
+        textStart = child.startIndex;
+      }
+      end = child.endIndex;
+      const next = children[i + 1];
+      if (next && isJsxText(next)) continue;
+      const text = renderedText(source.slice(textStart, end));
+      if (text !== '') parts.push(token('jsx_text', text));
+      textStart = undefined;
+      continue;
+    }
+    gap(child.startIndex);
+    end = child.endIndex;
+    if (!isExcluded(child, excluded) && !isNoise(node, children, i)) parts.push(child);
+  }
+  gap(node.endIndex);
+  return parts;
+}
+
+/**
+ * SHA-256 over the normalized syntax tree of the given nodes. The `excluded` nodes inside them are
+ * left out, which is how an entity covers its own tokens only. With no node, the hash is that of no
+ * tokens.
+ */
+export function contentHash(
+  roots: readonly Node[] = [],
+  source = '',
+  excluded: ReadonlySet<number> = new Set(),
+): string {
   const hash = createHash('sha256');
-  const pending: (Node | string)[] = root === undefined ? [] : [root];
-  const token = (text: string) => JSON.stringify(lineEndings(text));
+  const pending: (Node | Token)[] = roots.toReversed();
 
   for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
     if (typeof item === 'string') {
       hash.update(item);
       continue;
     }
-    if (item.type === 'comment') continue;
-    if (item.childCount === 0) {
-      hash.update(`${item.type} ${token(item.text)};`);
-      continue;
+    const node = simplified(item);
+    if (node.type === 'string') {
+      hash.update(stringToken(node, node.parent));
+    } else if (node.childCount === 0) {
+      hash.update(token(node.type, node.text));
+    } else {
+      hash.update(`${node.type}(`);
+      pending.push(')', ...partsOf(node, source, excluded).reverse());
     }
-
-    const parts: (Node | string)[] = [];
-    let end = item.startIndex;
-    const gap = (upTo: number) => {
-      const text = source.slice(end, upTo).trim();
-      if (text !== '') parts.push(`${token(text)};`);
-    };
-    for (const child of item.children) {
-      gap(child.startIndex);
-      parts.push(child);
-      end = child.endIndex;
-    }
-    gap(item.endIndex);
-
-    hash.update(`${item.type}(`);
-    pending.push(')', ...parts.reverse());
   }
   return hash.digest('hex');
 }

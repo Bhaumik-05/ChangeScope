@@ -16,31 +16,49 @@ function kept(declarations: Declaration[]): Declaration[] {
   const intact = declarations.filter((d) => !d.node.hasError).sort((a, b) => a.start - b.start);
   const key = (d: Declaration) => `${d.kind} ${d.qualifiedName}`;
   const implemented = new Set(intact.filter((d) => !d.signatureOnly).map(key));
-  const signed = new Set<string>();
-  return intact.filter((d) => {
-    if (!d.signatureOnly) return true;
-    if (implemented.has(key(d)) || signed.has(key(d))) return false;
-    signed.add(key(d));
-    return true;
-  });
+  const overloads = new Map<string, Declaration>();
+  const result: Declaration[] = [];
+
+  for (const d of intact) {
+    const earlier = overloads.get(key(d));
+    if (d.signatureOnly) {
+      if (earlier) earlier.parts.push(...d.parts);
+      else {
+        overloads.set(key(d), d);
+        if (!implemented.has(key(d))) result.push(d);
+      }
+      continue;
+    }
+    if (earlier) d.parts.unshift(...earlier.parts);
+    overloads.delete(key(d));
+    result.push(d);
+  }
+  return result;
 }
 
-/** The entities declared in a JavaScript or TypeScript file. */
+const isCallable = (d: Declaration) => d.kind === 'function' || d.kind === 'method';
+
+/**
+ * The entities declared in a JavaScript or TypeScript file, and the nodes that make them up, which
+ * are not part of the file's own tokens.
+ */
 export function scriptEntities(
   commitSha: string,
   file: ParseFile,
   root: Node,
   text: string,
   rangeAt: (start: number, end: number) => Range,
-): Entity[] {
-  const reactBases = reactBaseNames(root);
+): { entities: Entity[]; declared: Set<number> } {
   const declarations = declarationsOf(root);
-  const isCallable = (d: Declaration) => d.kind === 'function' || d.kind === 'method';
   // What counts its own branches, so that they are not counted again around it.
   const separate = new Set(
     declarations.filter((d) => isCallable(d) || d.kind === 'class').map((d) => d.value.id),
   );
-  const entities = kept(declarations).map((d) =>
+  const found = kept(declarations);
+  const declared = new Set(found.flatMap((d) => d.parts.map((part) => part.id)));
+  const reactBases = reactBaseNames(root);
+
+  const entities = found.map((d) =>
     createEntity(commitSha, {
       kind: refinedKind(d, reactBases),
       name: d.name,
@@ -50,12 +68,12 @@ export function scriptEntities(
       path: file.path,
       range: rangeAt(d.start, d.end),
       exported: d.exported,
-      contentHash: contentHash(d.node, text),
+      contentHash: contentHash(d.parts, text, declared),
       ...(isCallable(d) && {
         signature: signatureOf(d.value),
         complexity: complexityOf(d.value, separate),
       }),
     }),
   );
-  return numberKeys(commitSha, entities);
+  return { entities: numberKeys(commitSha, entities), declared };
 }

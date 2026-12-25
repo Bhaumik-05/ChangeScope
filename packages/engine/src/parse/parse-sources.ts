@@ -49,6 +49,10 @@ function parseFile(
   try {
     const rangeAt = lineIndex(text);
     const name = lastPart(file.path);
+    const script =
+      grammar === 'html' || grammar === 'css'
+        ? { entities: [], declared: new Set<number>() }
+        : scriptEntities(commitSha, file, tree.rootNode, text, rangeAt);
     const entity = createEntity(commitSha, {
       kind: grammar === 'html' ? 'document' : 'file',
       name,
@@ -58,7 +62,7 @@ function parseFile(
       path: file.path,
       range: rangeAt(0, text.length),
       exported: false,
-      contentHash: contentHash(tree.rootNode, text),
+      contentHash: contentHash([tree.rootNode], text, script.declared),
     });
     const limitations = errorNodes(tree.rootNode).map((node) => ({
       code: 'PARSE_ERROR',
@@ -66,11 +70,7 @@ function parseFile(
       path: file.path,
       range: rangeAt(node.startIndex, node.endIndex),
     }));
-    const declared =
-      grammar === 'html' || grammar === 'css'
-        ? []
-        : scriptEntities(commitSha, file, tree.rootNode, text, rangeAt);
-    return { entities: [entity, ...declared], limitations };
+    return { entities: [entity, ...script.entities], limitations };
   } finally {
     tree.delete();
   }

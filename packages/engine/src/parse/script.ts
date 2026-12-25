@@ -16,6 +16,8 @@ export interface Declaration {
   qualifiedName: string;
   /** The syntax that makes up the declaration: its hash and its errors. */
   node: Node;
+  /** Everything whose tokens are the declaration's own: `node`, with decorators and overloads. */
+  parts: Node[];
   /** The function or class that is declared; for other kinds, `node`. */
   value: Node;
   start: number;
@@ -79,14 +81,14 @@ function statementOf(node: Node): { outer: Node; exported: boolean } {
   return { outer, exported };
 }
 
-/** The first decorator written before a class member; they are its siblings. */
-function firstDecorator(member: Node): Node {
-  let first = member;
+/** The decorators written before a class member; they are its siblings. */
+function decoratorsOf(member: Node): Node[] {
+  const decorators: Node[] = [];
   for (let s = member.previousNamedSibling; s; s = s.previousNamedSibling) {
-    if (s.type === 'decorator') first = s;
+    if (s.type === 'decorator') decorators.unshift(s);
     else if (s.type !== 'comment') break;
   }
-  return first;
+  return decorators;
 }
 
 /** `module.exports` gives an empty name; `module.exports.x` and `exports.x` give `x`. */
@@ -112,7 +114,7 @@ export function declarationsOf(root: Node): Declaration[] {
     scope: string,
     name: string,
     node: Node,
-    { exported = false, from = node, top = false, value = node } = {},
+    { exported = false, decorators = [] as Node[], top = false, value = node } = {},
   ): string {
     const qualifiedName = join(scope, name);
     const declaration = {
@@ -120,8 +122,9 @@ export function declarationsOf(root: Node): Declaration[] {
       name,
       qualifiedName,
       node,
+      parts: [...decorators, node],
       value,
-      start: from.startIndex,
+      start: (decorators[0] ?? node).startIndex,
       end: endOf(node),
       exported,
       signatureOnly: false,
@@ -203,8 +206,8 @@ export function declarationsOf(root: Node): Declaration[] {
       if (!key || !value || (!isMethod && !isFunction(value))) continue;
       const name = propertyName(key);
       if (name === undefined) continue;
-      const from = firstDecorator(member);
-      scopes.set(value.id, add('method', scope, name, member, { from, value }));
+      const decorators = decoratorsOf(member);
+      scopes.set(value.id, add('method', scope, name, member, { decorators, value }));
     }
   }
 
