@@ -9,6 +9,7 @@ import {
   stringToken,
   type Token,
   token,
+  writtenSpaces,
 } from './normalize.ts';
 import { pushReversed } from './stack.ts';
 
@@ -73,6 +74,11 @@ function partsOf(node: Node, source: string, excluded: ReadonlySet<number>): (No
     }
     gap(child.startIndex);
     end = child.endIndex;
+    const spaces = writtenSpaces(child, node);
+    if (spaces !== undefined) {
+      rendered += spaces;
+      continue;
+    }
     if (isExcluded(child, excluded) || isNoise(node, children, i)) continue;
     addText();
     parts.push(child);

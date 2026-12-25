@@ -156,10 +156,27 @@ export function stringToken(node: Node, parent: Node | null): Token {
 export const isJsxText = (node: Node) =>
   node.type === 'jsx_text' || node.type === 'html_character_reference';
 
+/**
+ * The spaces that a `{" "}` stands for among the children of an element; formatters write it where
+ * they break a line at a space. Nothing for any other node.
+ */
+export function writtenSpaces(node: Node, parent: Node): string | undefined {
+  // In an attribute, `title={" "}` is a value, not text.
+  if (node.type !== 'jsx_expression' || parent.type !== 'jsx_element') return undefined;
+  const [only, ...others] = notComments(node);
+  if (only?.type !== 'string' || others.length > 0) return undefined;
+  const content = only.text.slice(1, -1);
+  return /^ +$/.test(content) ? content : undefined;
+}
+
 /** JSX text as React renders it: the indentation and line breaks around its lines are dropped. */
 export function renderedText(text: string): string {
   const lines = text.split(/\r\n|\n|\r/);
-  const lastFilled = lines.findLastIndex((line) => /[^ \t]/.test(line));
+  // As in React, a run of nothing but space counts its first line, so that no space is added to it.
+  const lastFilled = Math.max(
+    lines.findLastIndex((line) => /[^ \t]/.test(line)),
+    0,
+  );
   let rendered = '';
   lines.forEach((line, i) => {
     const spaced = line.replaceAll('\t', ' ');

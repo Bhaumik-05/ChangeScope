@@ -118,6 +118,32 @@ class K { m() { return call(1, 2) } }
   });
 });
 
+describe('a space written as {" "} (AC9)', () => {
+  const view = (inner: string) => `const A = ({ n }) => ${inner};\n`;
+
+  it.each([
+    ['before an element', '<p>Hello <b>x</b></p>', '<p>\n    Hello{" "}\n    <b>x</b>\n  </p>'],
+    ['after an element', '<p><b>x</b> more</p>', '<p>\n    <b>x</b>{" "}\n    more\n  </p>'],
+    ['before an expression', '<p>Total: {n}</p>', "<p>\n    Total:{' '}\n    {n}\n  </p>"],
+    ['between two elements', '<p><b /> <i /></p>', '<p>\n    <b />{" "}\n    <i />\n  </p>'],
+    ['in a fragment', '<>a <b /></>', '<>\n    a{" "}\n    <b />\n  </>'],
+  ])('hashes like the space itself %s', async (_name, plain, formatted) => {
+    expect(await changed(view(plain), view(formatted), 'a.jsx')).toEqual([]);
+  });
+
+  it.each([
+    [
+      'before an element',
+      '<p>\n    Hello{" "}\n    <b>x</b>\n  </p>',
+      '<p>\n    Hello\n    <b>x</b>\n  </p>',
+    ],
+    ['between two elements', '<p><b />{" "}<i /></p>', '<p><b /><i /></p>'],
+    ['in an attribute', '<p title={" "} />', '<p title={""} />'],
+  ])('is still seen when it is removed %s', async (_name, before, after) => {
+    expect(await changed(view(before), view(after), 'a.jsx')).toContain('component A');
+  });
+});
+
 describe('own tokens only (AC10)', () => {
   const source = `import { x } from './x.ts';
 
