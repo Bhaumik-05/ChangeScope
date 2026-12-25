@@ -1,7 +1,8 @@
 # F03 — Parsing and entities
 
-**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
+Approved: plan, Raj Mevawala, 2026-12-25
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
