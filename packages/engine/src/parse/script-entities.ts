@@ -6,7 +6,7 @@ import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
 import { isCallable, nestedIn } from './nested.ts';
 import { exportsOf, importsOf } from './records.ts';
-import { type Declaration, declarationsOf } from './script.ts';
+import { declarationsOf } from './script.ts';
 import type { ParseFile, Records } from './types.ts';
 
 /**

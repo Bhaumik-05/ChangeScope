@@ -52,6 +52,7 @@ describe('large and deeply nested files', () => {
       `function A(x) { return ${'x ? null : '.repeat(20_000)}<b />; }\n`,
       ['file', 'component'],
     ],
+    ['spaces in an unclosed url(', 'a.css', `@import url(${' '.repeat(200_000)}x y);\n`, ['file']],
   ])(
     'parses %s',
     async (_name, path, text, expected) => {

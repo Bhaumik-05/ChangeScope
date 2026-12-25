@@ -4,6 +4,7 @@ import {
   boundNodes,
   commonJsAssignment,
   exportedInline,
+  firstCode,
   isClass,
   isComment,
   isFunction,
@@ -49,14 +50,14 @@ function boundByStatement(statement: Node): BoundName[] {
     if (part.type === 'export_clause') {
       for (const s of specifiers(part)) names.push(bound(s.name, s.alias));
     } else if (part.type === 'namespace_export') {
-      names.push(bound('*', part.namedChild(0)?.text));
+      names.push(bound('*', firstCode(part)?.text));
     } else if (part.type === 'import_require_clause') {
-      names.push(bound('*', part.namedChild(0)?.text));
+      names.push(bound('*', firstCode(part)?.text));
     } else if (part.type === 'import_clause') {
       for (const clause of part.namedChildren) {
         if (clause.type === 'identifier') names.push(bound('default', clause.text));
         if (clause.type === 'namespace_import') {
-          names.push(bound('*', clause.namedChild(0)?.text));
+          names.push(bound('*', firstCode(clause)?.text));
         }
         if (clause.type === 'named_imports') {
           for (const s of specifiers(clause)) names.push(bound(s.name, s.alias));
@@ -173,7 +174,7 @@ function givenName(value: Node, wrappable: ReadonlySet<string>): string | undefi
 
 function exportedByDeclaration(declaration: Node, isDefault: boolean): Exported[] {
   if (declaration.type === 'ambient_declaration') {
-    const inner = declaration.namedChild(0);
+    const inner = firstCode(declaration);
     return inner ? exportedByDeclaration(inner, isDefault) : [];
   }
   const declarators = declaration.namedChildren.filter((c) => c.type === 'variable_declarator');
@@ -200,7 +201,7 @@ function exportedByStatement(statement: Node, wrappable: ReadonlySet<string>): E
     return [[givenName(value, wrappable) ?? inline, 'default']];
   }
   if (statement.children.some((c) => c.type === '=')) {
-    const value = statement.namedChild(0);
+    const value = firstCode(statement);
     return [[value?.type === 'identifier' ? value.text : undefined, '=']];
   }
   const clause = statement.namedChildren.find((c) => c.type === 'export_clause');
@@ -246,7 +247,7 @@ function exportedByCommonJs(
 function exportedBy(statement: Node, wrappable: ReadonlySet<string>): Exported[] {
   if (statement.type === 'export_statement') return exportedByStatement(statement, wrappable);
   if (statement.type === 'expression_statement') {
-    return exportedByCommonJs(statement.namedChild(0), wrappable);
+    return exportedByCommonJs(firstCode(statement) ?? null, wrappable);
   }
   // `const x = exports.y = …`
   return statement.namedChildren.flatMap((declarator) => {

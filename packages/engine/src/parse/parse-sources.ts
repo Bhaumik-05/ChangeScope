@@ -6,7 +6,7 @@ import { loadParsers, type Parsers } from './grammars.ts';
 import { contentHash } from './hash.ts';
 import { htmlDocument } from './html.ts';
 import { lineIndex } from './positions.ts';
-import { parseRepaired } from './repair.ts';
+import { blankComments, parseRepaired } from './repair.ts';
 import { scriptEntities } from './script-entities.ts';
 import type {
   ExportRecord,
@@ -65,7 +65,8 @@ function parseFile(
   parsers: Parsers,
 ): { entities: Entity[]; limitations: Limitation[] } & Omit<ParsedFile, 'path' | 'grammar'> {
   // The mark is not part of the text: columns and hashes are the same without it.
-  const text = file.text.replace(/^\uFEFF/, '');
+  const written = file.text.replace(/^\uFEFF/, '');
+  const text = grammar === 'css' ? blankComments(written) : written;
   const parser = parsers.get(grammar);
   const tree = parser && parseRepaired(parser, text, grammar);
   if (!tree) throw new ChangeScopeError('PARSE_FAILED', `${file.path} could not be parsed.`);

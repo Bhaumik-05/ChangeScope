@@ -1,6 +1,6 @@
 import type { EntityKind } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
-import { boundNodes, isFunction, unwrap } from './names.ts';
+import { boundNodes, dottedName, firstCode, isFunction, unwrap } from './names.ts';
 import type { Declaration } from './script.ts';
 import { pushReversed } from './stack.ts';
 
@@ -155,9 +155,10 @@ function returnsItself(fn: Node, callbacks: Node[]): boolean {
       } else if (node.type === 'call_expression') {
         const callee = node.childForFieldName('function');
         if (!callee) continue;
-        if (elementCalls.has(callee.text)) return true;
+        if (elementCalls.has(dottedName(callee) ?? '')) return true;
         if (callee.childForFieldName('property')?.text !== 'map') continue;
-        const callback = node.childForFieldName('arguments')?.namedChild(0);
+        const written = node.childForFieldName('arguments');
+        const callback = written && firstCode(written);
         if (callback && isFunction(callback)) callbacks.push(callback);
       }
     }
@@ -167,7 +168,7 @@ function returnsItself(fn: Node, callbacks: Node[]): boolean {
   if (body.type !== 'statement_block') return gives([{ node: body, scope: whole }]);
   return gives(
     own.flatMap(({ node, scope }) => {
-      const value = node.type === 'return_statement' ? node.namedChild(0) : null;
+      const value = node.type === 'return_statement' ? firstCode(node) : undefined;
       return value ? [{ node: value, scope }] : [];
     }),
   );
@@ -187,7 +188,7 @@ export function reactBaseNames(root: Node): Set<string> {
           whole.type === 'identifier'
             ? whole.text
             : whole.type === 'namespace_import'
-              ? whole.namedChild(0)?.text
+              ? firstCode(whole)?.text
               : undefined;
         if (local === undefined) continue;
         for (const base of baseClasses) names.add(`${local}.${base}`);
@@ -200,8 +201,10 @@ export function reactBaseNames(root: Node): Set<string> {
       continue;
     }
     for (const declarator of statement.namedChildren) {
-      const value = declarator.childForFieldName('value')?.text;
-      if (value !== "require('react')" && value !== 'require("react")') continue;
+      const value = declarator.childForFieldName('value');
+      const loaded = value?.childForFieldName('arguments');
+      if (value?.childForFieldName('function')?.text !== 'require') continue;
+      if ((loaded && firstCode(loaded))?.text.slice(1, -1) !== 'react') continue;
       for (const bound of declarator.childForFieldName('name')?.namedChildren ?? []) {
         if (baseClasses.has(bound.text)) names.add(bound.text);
       }
@@ -214,8 +217,8 @@ function extendsOneOf(value: Node, names: ReadonlySet<string>): boolean {
   const heritage = value.namedChildren.find((c) => c.type === 'class_heritage');
   // TypeScript puts the base class in an `extends` clause; JavaScript has it directly.
   const clause = heritage?.namedChildren.find((c) => c.type === 'extends_clause');
-  const base = clause ? clause.childForFieldName('value') : heritage?.namedChild(0);
-  return !!base && names.has(base.text);
+  const base = clause ? clause.childForFieldName('value') : heritage && firstCode(heritage);
+  return !!base && names.has(dottedName(base) ?? '');
 }
 
 /** A `function` can be a hook or a component, and a `class` a component (FR-10). */

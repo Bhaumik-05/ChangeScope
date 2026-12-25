@@ -36,6 +36,31 @@ export function boundNodes(target: Node): Node[] {
 
 export const isComment = (node: Node) => node.type === 'comment' || node.type === 'html_comment';
 
+/*
+ * A comment can be written anywhere, so neither "the first child" nor the text of a node that has
+ * several tokens can be relied on.
+ */
+
+/** The first named child that is not a comment. */
+export const firstCode = (node: Node): Node | undefined =>
+  node.namedChildren.find((c) => !isComment(c));
+
+/** A name or a chain of names, such as `React.memo`; nothing for any other expression. */
+export function dottedName(node: Node): string | undefined {
+  const names: string[] = [];
+  let current = node;
+  while (current.type === 'member_expression') {
+    const object = current.childForFieldName('object');
+    const property = current.childForFieldName('property');
+    if (!object || !property) return undefined;
+    names.push(property.text);
+    current = object;
+  }
+  if (current.type !== 'identifier') return undefined;
+  names.push(current.text);
+  return names.reverse().join('.');
+}
+
 const wrappers = new Set([
   'parenthesized_expression',
   'as_expression',
@@ -73,11 +98,12 @@ function wrapperCall(value: Node): { react: boolean; written: Node[] } | undefin
     if (call.type !== 'call_expression') return undefined;
     const callee = call.childForFieldName('function');
     if (!callee) return undefined;
-    if (callee.type !== 'identifier' && !namespacedWrappers.has(callee.text)) return undefined;
+    if (callee.type !== 'identifier' && !namespacedWrappers.has(dottedName(callee) ?? ''))
+      return undefined;
     const written = (call.childForFieldName('arguments')?.namedChildren ?? [])
       .filter((c) => !isComment(c))
       .map(unwrap);
-    const react = reactWrappers.has(callee.text);
+    const react = reactWrappers.has(dottedName(callee) ?? '');
     const [first] = written;
     // `memo(forwardRef(x))` wraps `x`.
     if (!react || !first || !isReactCall(first)) return { react, written };
@@ -87,7 +113,7 @@ function wrapperCall(value: Node): { react: boolean; written: Node[] } | undefin
 
 function isReactCall(value: Node): boolean {
   const callee = value.type === 'call_expression' ? value.childForFieldName('function') : null;
-  return !!callee && reactWrappers.has(callee.text);
+  return !!callee && reactWrappers.has(dottedName(callee) ?? '');
 }
 
 /**
@@ -116,7 +142,10 @@ const memberReads = new Set(['member_expression', 'subscript_expression']);
 export function isImportBinding(value: Node): boolean {
   let node: Node | null = value;
   while (node && (node.type === 'await_expression' || memberReads.has(node.type))) {
-    node = node.type === 'await_expression' ? node.namedChild(0) : node.childForFieldName('object');
+    node =
+      node.type === 'await_expression'
+        ? (firstCode(node) ?? null)
+        : node.childForFieldName('object');
     if (node) node = unwrap(node);
   }
   const callee = node?.type === 'call_expression' ? node.childForFieldName('function') : null;
@@ -126,7 +155,8 @@ export function isImportBinding(value: Node): boolean {
 /** `module.exports` gives an empty name; `module.exports.x` and `exports.x` give `x`. */
 function commonJsName(left: Node): string | undefined {
   if (left.type !== 'member_expression') return undefined;
-  const object = left.childForFieldName('object')?.text;
+  const written = left.childForFieldName('object');
+  const object = written ? dottedName(written) : undefined;
   const property = left.childForFieldName('property')?.text;
   if (object === 'module' && property === 'exports') return '';
   return object === 'module.exports' || object === 'exports' ? property : undefined;

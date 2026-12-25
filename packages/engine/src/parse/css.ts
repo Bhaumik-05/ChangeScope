@@ -69,7 +69,7 @@ function namesIn(selectors: Node): string[] {
 
 const oneLine = (selectors: Node) =>
   selectors.text
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -86,7 +86,7 @@ function ruleNodes({ rules, statements }: Stylesheet): Set<number> {
 }
 
 /** `@import url(…)`, with or without quotes. Sticky, so that it looks at one statement only. */
-const importUrl = /@import\s*url\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^)"'\s]*))\s*\)/iy;
+const importUrl = /@import\s*url\(\s*(?:(?:"([^"\n]*)"|'([^'\n]*)'|([^)"'\s]+))\s*)?\)/iy;
 
 function importOf(
   statement: Node,

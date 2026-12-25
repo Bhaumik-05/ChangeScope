@@ -114,3 +114,41 @@ export function parseRepaired(parser: Parser, text: string, grammar: Grammar): T
   repaired?.delete();
   return tree;
 }
+
+/** Next to one of these, or to a space, a space in place of a comment changes nothing. */
+const separates = /[\s{};,]/;
+
+/**
+ * A stylesheet with its comments written as spaces, so that every offset stays. The CSS grammar
+ * misreads a comment that stands against the next token: it takes `.a /* c *\/.b` for `.a.b`.
+ */
+export function blankComments(text: string): string {
+  let result = '';
+  let copied = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (c === '"' || c === "'") {
+      for (i += 1; i < text.length && text[i] !== c && text[i] !== '\n'; i += 1) {
+        if (text[i] === '\\') i += 1;
+      }
+    } else if (c === '(' && /url$/i.test(text.slice(Math.max(i - 3, 0), i))) {
+      // In an address that is not quoted, `/*` is part of the address.
+      let start = i + 1;
+      while (/\s/.test(text[start] ?? '')) start += 1;
+      if (text[start] === '"' || text[start] === "'") continue;
+      const close = text.indexOf(')', start);
+      if (close < 0) break;
+      i = close;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close < 0) break;
+      const end = close + 2;
+      if (separates.test(text[i - 1] ?? ' ') || separates.test(text[end] ?? ' ')) {
+        result += text.slice(copied, i) + text.slice(i, end).replace(/[^\r\n]/g, ' ');
+        copied = end;
+      }
+      i = end - 1;
+    }
+  }
+  return result + text.slice(copied);
+}

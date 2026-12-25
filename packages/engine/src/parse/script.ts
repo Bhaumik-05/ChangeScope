@@ -4,6 +4,7 @@ import {
   boundNodes,
   commonJsAssignment,
   exportedInline,
+  firstCode,
   isClass,
   isComment,
   isFunction,
@@ -325,7 +326,7 @@ export function declarationsOf(root: Node): Declaration[] {
 
   /** `module.exports = …`, `module.exports.x = …` and `exports.x = …`. */
   function readCommonJs(statement: Node) {
-    const assignment = commonJsAssignment(statement.namedChild(0));
+    const assignment = commonJsAssignment(firstCode(statement) ?? null);
     if (!assignment) return;
     const { value } = assignment;
     const [first] = assignment.targets;
