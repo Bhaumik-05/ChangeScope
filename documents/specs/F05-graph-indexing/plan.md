@@ -10,7 +10,7 @@ Everything in Part A is pure functions over plain objects, so it runs on the han
 - **Store and suite.** The store interface is async ([ADR 0003](../../decisions/0003-graph-store-interface.md)). The conformance suite is a framework-free function exported from `@cs/engine/testing`.
 - **Test helper** `packages/engine/test/helpers/from-expected.ts` turns one revision of `expected.json` into stage results exactly as the spec says. It reads only `expected.json`, never engine output.
 
-Rejected: putting `assembleIndex` in `graph/`. AC15 says `graph/` imports only the contracts and itself, and assembly needs stage types from `pipelines/`. Also rejected: a single `Map<string, Edge[]>` for both directions, because it would make "separate lists" a convention instead of a structure.
+Rejected: putting `assembleIndex` in `graph/`. AC15 says `graph/` may not import a `node:` module, a network or database package, `apps`, or any engine folder other than itself (the contracts are allowed), and assembly needs stage types from `pipelines/`. Also rejected: a single `Map<string, Edge[]>` for both directions, because it would make "separate lists" a convention instead of a structure.
 
 ## Tools
 
