@@ -110,6 +110,20 @@ export function cssEntities(
 ): { entities: Entity[]; declared: Set<number>; imports: ImportRecord[] } {
   const stylesheet = read(root);
 
+  const hashes = new Map<string, string>();
+  const hashOf = (rules: readonly Rule[]) => {
+    const key = rules.map((rule) => rule.node.id).join(' ');
+    const hash =
+      hashes.get(key) ??
+      contentHash(
+        rules.flatMap((rule) => [...rule.context, rule.node]),
+        text,
+        new Set(rules.flatMap((rule) => rule.blocks)),
+      );
+    hashes.set(key, hash);
+    return hash;
+  };
+
   function entity(kind: EntityKind, name: string, rules: [Rule, ...Rule[]]): Entity {
     const [first] = rules;
     return createEntity(commitSha, {
@@ -121,11 +135,7 @@ export function cssEntities(
       path: file.path,
       range: rangeAt(first.node.startIndex, endOf(first.node)),
       exported: false,
-      contentHash: contentHash(
-        rules.flatMap((rule) => [...rule.context, rule.node]),
-        text,
-        new Set(rules.flatMap((rule) => rule.blocks)),
-      ),
+      contentHash: hashOf(rules),
       details: { type: 'style', selector: name },
     });
   }

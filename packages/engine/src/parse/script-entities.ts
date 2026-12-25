@@ -16,12 +16,15 @@ function kept(declarations: Declaration[]): Declaration[] {
   const intact = declarations.filter((d) => !d.node.hasError).sort((a, b) => a.start - b.start);
   const key = (d: Declaration) => `${d.kind} ${d.qualifiedName} ${d.group}`;
   const implemented = new Set(intact.filter((d) => !d.signatureOnly).map(key));
+  const broken = new Set(declarations.filter((d) => d.node.hasError && !d.signatureOnly).map(key));
   const overloads = new Map<string, Declaration>();
   const result: Declaration[] = [];
 
   for (const d of intact) {
     const earlier = overloads.get(key(d));
     if (d.signatureOnly) {
+      // What the overloads stand for has an error, so there is no entity.
+      if (broken.has(key(d)) && !implemented.has(key(d))) continue;
       if (earlier) earlier.parts.push(...d.parts);
       else {
         overloads.set(key(d), d);
@@ -55,7 +58,10 @@ export function scriptEntities(
     declarations.filter((d) => isCallable(d) || d.kind === 'class').map((d) => d.value.id),
   );
   const found = kept(declarations);
-  const declared = new Set(found.flatMap((d) => d.parts.map((part) => part.id)));
+  // A keyword such as `const` is hashed with each declarator, and stays in what is around them.
+  const declared = new Set(
+    found.flatMap((d) => d.parts.filter((part) => part.isNamed).map((part) => part.id)),
+  );
   const reactBases = reactBaseNames(root);
 
   const source = { commitSha, file, text, rangeAt };
@@ -68,6 +74,13 @@ export function scriptEntities(
     hashes.set(key, hash);
     return hash;
   };
+
+  const imports = importsOf(root, rangeAt);
+  // What a wrapper such as `memo(App)` can export: a function or class, here or imported.
+  const wrappable = new Set([
+    ...found.filter((d) => isCallable(d) || d.kind === 'class').map((d) => d.qualifiedName),
+    ...imports.flatMap((record) => record.names.map((name) => name.local)),
+  ]);
 
   const entities = found.map((d) => {
     const { name, qualifiedName, exported, parts, start, end } = d;
@@ -90,8 +103,8 @@ export function scriptEntities(
   return {
     entities: numbered,
     declared,
-    imports: importsOf(root, rangeAt),
-    exports: exportsOf(root, rangeAt),
+    imports,
+    exports: exportsOf(root, rangeAt, wrappable),
     names: found.map((d, i) => ({
       entityId: numbered[i]?.id ?? '',
       range: rangeAt(d.nameAt.startIndex, d.nameAt.endIndex),

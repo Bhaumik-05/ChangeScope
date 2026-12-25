@@ -21,8 +21,11 @@ const declarationStatements = new Set(['lexical_declaration', 'variable_declarat
 function isExcluded(node: Node, excluded: ReadonlySet<number>): boolean {
   if (excluded.has(node.id)) return true;
   if (node.type === 'export_statement' || node.type === 'ambient_declaration') {
+    // `export declare const` has two statements around its declarators.
     return node.namedChildren.some(
-      (c) => declarationStatements.has(c.type) && isExcluded(c, excluded),
+      (c) =>
+        (declarationStatements.has(c.type) || c.type === 'ambient_declaration') &&
+        isExcluded(c, excluded),
     );
   }
   if (!declarationStatements.has(node.type)) return false;

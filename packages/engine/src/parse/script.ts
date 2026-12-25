@@ -118,6 +118,8 @@ export function declarationsOf(root: Node): Declaration[] {
   /** The module-level declarations, which an export list or `module.exports` can name. */
   const topLevel: Declaration[] = [];
   const exportedNames = new Set<string>();
+  /** Names that a wrapper exports, if they are those of functions or classes. */
+  const wrappedNames = new Set<string>();
   /** The qualified name that each node gives to what is declared inside it. */
   const scopes = new Map<number, string>();
   /** The parent of each node that the walk has come to. */
@@ -278,6 +280,8 @@ export function declarationsOf(root: Node): Declaration[] {
       if (member.type === 'shorthand_property_identifier') exportedNames.add(member.text);
       const named = member.childForFieldName('value');
       if (named?.type === 'identifier') exportedNames.add(named.text);
+      const wrapped = named && wrappedName(unwrap(named));
+      if (wrapped) wrappedNames.add(wrapped);
     }
   }
 
@@ -288,8 +292,9 @@ export function declarationsOf(root: Node): Declaration[] {
     if (written) {
       const value = unwrap(written);
       const name = value.childForFieldName('name')?.text ?? 'default';
-      const given = value.type === 'identifier' ? value.text : wrappedName(value);
-      if (given !== undefined) exportedNames.add(given);
+      const wrapped = wrappedName(value);
+      if (value.type === 'identifier') exportedNames.add(value.text);
+      else if (wrapped !== undefined) wrappedNames.add(wrapped);
       else if (value.type === 'object') {
         addFunctionProperties(value, 'default', 'method', false, true);
         addReferenced(value);
@@ -322,9 +327,11 @@ export function declarationsOf(root: Node): Declaration[] {
     if (!first) return;
     const { name: target, nameNode } = first;
 
-    const given = value.type === 'identifier' ? value.text : wrappedName(value);
-    if (given !== undefined) {
-      exportedNames.add(given);
+    const wrapped = wrappedName(value);
+    if (value.type === 'identifier') {
+      exportedNames.add(value.text);
+    } else if (wrapped !== undefined) {
+      wrappedNames.add(wrapped);
     } else if (target === '' && value.type === 'object') {
       addFunctionProperties(value, '', 'function', true, true);
       addReferenced(value);
@@ -395,7 +402,9 @@ export function declarationsOf(root: Node): Declaration[] {
   }
 
   for (const declaration of topLevel) {
-    declaration.exported ||= exportedNames.has(declaration.name);
+    const wrappable = declaration.kind === 'function' || declaration.kind === 'class';
+    declaration.exported ||=
+      exportedNames.has(declaration.name) || (wrappable && wrappedNames.has(declaration.name));
   }
   return found;
 }

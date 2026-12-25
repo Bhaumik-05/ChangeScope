@@ -151,7 +151,7 @@ describe('export records (AC13)', () => {
   it.each([
     ['export default x;', [['x', 'default', 1]]],
     ['export default () => 1;', [['default', 'default', 1]]],
-    ['export default { a() {} };', [['default', 'default', 1]]],
+    ['export default { a() {} };', [[undefined, 'default', 1]]],
     ['export = x;', [['x', '=', 1]]],
     ['module.exports = x;', [['x', '=', 1]]],
     ['module.exports = function () {};', [['default', '=', 1]]],

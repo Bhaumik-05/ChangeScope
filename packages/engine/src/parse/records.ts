@@ -44,7 +44,7 @@ function boundByStatement(statement: Node): BoundName[] {
   const names: BoundName[] = [];
   for (const part of statement.namedChildren) {
     if (part.type === 'export_clause') {
-      names.push(...specifiers(part).map((s) => bound(s.name, s.alias)));
+      for (const s of specifiers(part)) names.push(bound(s.name, s.alias));
     } else if (part.type === 'namespace_export') {
       names.push(bound('*', part.namedChild(0)?.text));
     } else if (part.type === 'import_require_clause') {
@@ -56,7 +56,7 @@ function boundByStatement(statement: Node): BoundName[] {
           names.push(bound('*', clause.namedChild(0)?.text));
         }
         if (clause.type === 'named_imports') {
-          names.push(...specifiers(clause).map((s) => bound(s.name, s.alias)));
+          for (const s of specifiers(clause)) names.push(bound(s.name, s.alias));
         }
       }
     }
@@ -150,11 +150,21 @@ export function importsOf(root: Node, rangeAt: RangeAt): ImportRecord[] {
 
 type Exported = [local: string | undefined, exported: string];
 
-const ownName = (value: Node) =>
-  (exportedInline(value) ?? value).childForFieldName('name')?.text ?? 'default';
-
 /** Whether a value is a function or class, which is an entity under the name it is exported as. */
 const declares = (value: Node) => isFunction(value) || isClass(value);
+
+/** The name of what a value declares: its own, or `fallback`. None, when it declares nothing. */
+function declaredName(value: Node | undefined, fallback: string): string | undefined {
+  if (!value || !declares(value)) return undefined;
+  return value.childForFieldName('name')?.text ?? fallback;
+}
+
+/** The name that a value gives as its own: a binding, also through a wrapper. */
+function givenName(value: Node, wrappable: ReadonlySet<string>): string | undefined {
+  if (value.type === 'identifier') return value.text;
+  const wrapped = wrappedName(value);
+  return wrapped !== undefined && wrappable.has(wrapped) ? wrapped : undefined;
+}
 
 function exportedByDeclaration(declaration: Node, isDefault: boolean): Exported[] {
   if (declaration.type === 'ambient_declaration') {
@@ -172,7 +182,7 @@ function exportedByDeclaration(declaration: Node, isDefault: boolean): Exported[
   return name === undefined ? [] : [[name, isDefault ? 'default' : name]];
 }
 
-function exportedByStatement(statement: Node): Exported[] {
+function exportedByStatement(statement: Node, wrappable: ReadonlySet<string>): Exported[] {
   if (statement.childForFieldName('source')) return [];
   const isDefault = statement.children.some((c) => c.type === 'default');
   const declaration = statement.childForFieldName('declaration');
@@ -181,32 +191,35 @@ function exportedByStatement(statement: Node): Exported[] {
   const written = statement.childForFieldName('value');
   if (written) {
     const value = unwrap(written);
-    const given = value.type === 'identifier' ? value.text : wrappedName(value);
-    return [[given ?? ownName(value), 'default']];
+    const inline = declaredName(exportedInline(value) ?? value, 'default');
+    return [[givenName(value, wrappable) ?? inline, 'default']];
   }
   if (statement.children.some((c) => c.type === '=')) {
     const value = statement.namedChild(0);
-    return [[value?.type === 'identifier' ? value.text : 'default', '=']];
+    return [[value?.type === 'identifier' ? value.text : undefined, '=']];
   }
   const clause = statement.namedChildren.find((c) => c.type === 'export_clause');
   return clause ? specifiers(clause).map((s): Exported => [s.name, s.alias]) : [];
 }
 
 /** What `module.exports = …`, `module.exports.x = …` and `exports.x = …` export. */
-function exportedByCommonJs(expression: Node | null, declaredAs?: string): Exported[] {
+function exportedByCommonJs(
+  expression: Node | null,
+  wrappable: ReadonlySet<string>,
+  declaredAs?: string,
+): Exported[] {
   const assignment = commonJsAssignment(expression);
   if (!assignment) return [];
   const { targets, value } = assignment;
-  const given = value.type === 'identifier' ? value.text : wrappedName(value);
-  const known = declaredAs ?? given;
-  const first = targets.find((t) => t.name !== '')?.name;
-  // A value such as `compute(items)` has no name here, so none is given.
-  const inline = declares(value) || wrappedFunction(value) !== undefined;
-  const local = known ?? (inline ? first : undefined);
+  const known = declaredAs ?? givenName(value, wrappable);
+  const [outer] = targets;
+  // The outermost target decides which entity an inline value makes, as in the declarations.
+  const inline = outer?.name ? wrappedFunction(value) : exportedInline(value);
+  const local = known ?? declaredName(inline ?? value, outer?.name || 'default');
 
   return targets.flatMap(({ name }): Exported[] => {
     if (name !== '') return [[local, name]];
-    if (value.type !== 'object') return [[known ?? ownName(value), '=']];
+    if (value.type !== 'object') return [[local, '=']];
     return value.namedChildren.flatMap((member): Exported[] => {
       if (member.type === 'shorthand_property_identifier') return [[member.text, member.text]];
       const key = member.childForFieldName(member.type === 'pair' ? 'key' : 'name');
@@ -214,7 +227,8 @@ function exportedByCommonJs(expression: Node | null, declaredAs?: string): Expor
       if (exported === undefined) return [];
       const written = member.childForFieldName('value');
       const inner = written && unwrap(written);
-      if (inner?.type === 'identifier') return [[inner.text, exported]];
+      const given = inner ? givenName(inner, wrappable) : undefined;
+      if (given !== undefined) return [[given, exported]];
       const made = !inner || declares(inner) || wrappedFunction(inner) !== undefined;
       return [[made ? exported : undefined, exported]];
     });
@@ -222,26 +236,30 @@ function exportedByCommonJs(expression: Node | null, declaredAs?: string): Expor
 }
 
 /** What one statement of the file exports. */
-function exportedBy(statement: Node): Exported[] {
-  if (statement.type === 'export_statement') return exportedByStatement(statement);
+function exportedBy(statement: Node, wrappable: ReadonlySet<string>): Exported[] {
+  if (statement.type === 'export_statement') return exportedByStatement(statement, wrappable);
   if (statement.type === 'expression_statement') {
-    return exportedByCommonJs(statement.namedChild(0));
+    return exportedByCommonJs(statement.namedChild(0), wrappable);
   }
   // `const x = exports.y = …`
   return statement.namedChildren.flatMap((declarator) => {
     if (declarator.type !== 'variable_declarator') return [];
     const name = declarator.childForFieldName('name')?.text;
     const value = declarator.childForFieldName('value');
-    return exportedByCommonJs(value && unwrap(value), name);
+    return exportedByCommonJs(value && unwrap(value), wrappable, name);
   });
 }
 
 /** What the module exports by name, in source order (not what it re-exports). */
-export function exportsOf(root: Node, rangeAt: RangeAt): ExportRecord[] {
+export function exportsOf(
+  root: Node,
+  rangeAt: RangeAt,
+  wrappable: ReadonlySet<string>,
+): ExportRecord[] {
   // Overloads export one name several times; the last statement is the implementation.
   const records = new Map<string, ExportRecord>();
   for (const statement of root.namedChildren) {
-    for (const [local, exported] of exportedBy(statement)) {
+    for (const [local, exported] of exportedBy(statement, wrappable)) {
       const range = statementRange(statement, rangeAt);
       const record = { ...(local !== undefined && { local }), exported, range };
       records.set(`${local} ${exported}`, record);

@@ -154,8 +154,8 @@ export async function parseSources(input: ParseInput): Promise<ParsedSources> {
     }
     const { imports, exports, names, references } = parsed;
     result.files.push({ path: file.path, grammar, imports, exports, names, references });
-    result.entities.push(...parsed.entities);
-    result.limitations.push(...parsed.limitations);
+    for (const entity of parsed.entities) result.entities.push(entity);
+    for (const limitation of parsed.limitations) result.limitations.push(limitation);
   }
 
   result.entities.sort((a, b) => compare(a.id, b.id));
