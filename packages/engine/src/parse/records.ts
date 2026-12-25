@@ -163,7 +163,7 @@ function declaredName(value: Node | undefined, fallback: string): string | undef
 function givenName(value: Node, wrappable: ReadonlySet<string>): string | undefined {
   if (value.type === 'identifier') return value.text;
   const wrapped = wrappedName(value);
-  return wrapped !== undefined && wrappable.has(wrapped) ? wrapped : undefined;
+  return wrapped && (wrapped.react || wrappable.has(wrapped.name)) ? wrapped.name : undefined;
 }
 
 function exportedByDeclaration(declaration: Node, isDefault: boolean): Exported[] {
@@ -215,12 +215,14 @@ function exportedByCommonJs(
   const [outer] = targets;
   // The outermost target decides which entity an inline value makes, as in the declarations.
   const inline = outer?.name ? wrappedFunction(value) : exportedInline(value);
-  const local = known ?? declaredName(inline ?? value, outer?.name || 'default');
+  const made = declaredName(inline ?? value, 'default');
+  const local = known ?? (made === undefined ? undefined : outer?.name || made);
 
   return targets.flatMap(({ name }): Exported[] => {
     if (name !== '') return [[local, name]];
     if (value.type !== 'object') return [[local, '=']];
     return value.namedChildren.flatMap((member): Exported[] => {
+      if (member.type === 'spread_element') return [[undefined, '=']];
       if (member.type === 'shorthand_property_identifier') return [[member.text, member.text]];
       const key = member.childForFieldName(member.type === 'pair' ? 'key' : 'name');
       const exported = key ? propertyName(key) : undefined;

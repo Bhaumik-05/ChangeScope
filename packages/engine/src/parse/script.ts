@@ -281,8 +281,13 @@ export function declarationsOf(root: Node): Declaration[] {
       const named = member.childForFieldName('value');
       if (named?.type === 'identifier') exportedNames.add(named.text);
       const wrapped = named && wrappedName(unwrap(named));
-      if (wrapped) wrappedNames.add(wrapped);
+      if (wrapped) addWrapped(wrapped);
     }
+  }
+
+  /** Notes the name that a wrapper such as `memo(App)` is given. */
+  function addWrapped(wrapped: { name: string; react: boolean }) {
+    (wrapped.react ? exportedNames : wrappedNames).add(wrapped.name);
   }
 
   /** `export default …`, `export = x` and export lists. */
@@ -294,7 +299,7 @@ export function declarationsOf(root: Node): Declaration[] {
       const name = value.childForFieldName('name')?.text ?? 'default';
       const wrapped = wrappedName(value);
       if (value.type === 'identifier') exportedNames.add(value.text);
-      else if (wrapped !== undefined) wrappedNames.add(wrapped);
+      else if (wrapped !== undefined) addWrapped(wrapped);
       else if (value.type === 'object') {
         addFunctionProperties(value, 'default', 'method', false, true);
         addReferenced(value);
@@ -331,7 +336,7 @@ export function declarationsOf(root: Node): Declaration[] {
     if (value.type === 'identifier') {
       exportedNames.add(value.text);
     } else if (wrapped !== undefined) {
-      wrappedNames.add(wrapped);
+      addWrapped(wrapped);
     } else if (target === '' && value.type === 'object') {
       addFunctionProperties(value, '', 'function', true, true);
       addReferenced(value);

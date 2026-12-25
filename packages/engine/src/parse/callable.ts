@@ -3,7 +3,8 @@ import type { Node } from 'web-tree-sitter';
 import { complexityOf } from './complexity.ts';
 import { createEntity } from './entity.ts';
 import { contentHash } from './hash.ts';
-import { endOf } from './script.ts';
+import { nestedIn } from './nested.ts';
+import { declarationsOf, endOf } from './script.ts';
 import { signatureOf } from './signature.ts';
 import type { ParseFile } from './types.ts';
 
@@ -29,16 +30,17 @@ export interface Callable {
 }
 
 /**
- * The entity of a function or method. F11 uses it for an inline route handler. `declared` holds the
- * nodes inside it that are entities of their own and so are not part of its hash, and `separate`
- * those that count their own complexity.
+ * The entity of a function or method. F11 uses it for an inline route handler. `nested` holds the
+ * nodes inside it that are entities of their own, so are not part of its hash, and those that count
+ * their own complexity; without it they are found here.
  */
 export function buildCallableEntity(
   { commitSha, file, text, rangeAt }: FileSource,
   { kind, name, qualifiedName, exported, fn, parts = [fn], start, end }: Callable,
-  declared: ReadonlySet<number> = new Set(),
-  separate: ReadonlySet<number> = new Set(),
+  nested?: { declared: ReadonlySet<number>; separate: ReadonlySet<number> },
 ): Entity {
+  const { declared, separate } =
+    nested ?? nestedIn(declarationsOf(fn).filter((d) => d.value.id !== fn.id));
   return createEntity(commitSha, {
     kind,
     name,

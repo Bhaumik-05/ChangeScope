@@ -12,6 +12,9 @@ import {
 } from './normalize.ts';
 import { pushReversed } from './stack.ts';
 
+/** What holds a whole file: an empty one is hashed like one whose every declaration is left out. */
+const wholeFiles = new Set(['program', 'stylesheet']);
+
 const declarationStatements = new Set(['lexical_declaration', 'variable_declaration']);
 
 /**
@@ -105,7 +108,7 @@ export function contentHash(
     if (node.type === 'string' || node.type === 'string_value') {
       // A string is never simplified from another node, so the parent is still its own.
       hash.update(stringToken(node, item.parent));
-    } else if (node.childCount === 0) {
+    } else if (node.childCount === 0 && !wholeFiles.has(node.type)) {
       hash.update(token(node.type, node.text));
     } else {
       hash.update(`${node.type}(`);

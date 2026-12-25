@@ -144,13 +144,15 @@ export function commonJsAssignment(expression: Node | null): CommonJsAssignment 
 }
 
 /**
- * The name in a call such as `memo(App)`, which is exported with the call when it is that of a
- * function or class. Only a capital letter counts: `start(config)` exports what the call returns.
+ * The name in a call such as `memo(App)`, which is exported with the call. `memo` and `forwardRef`
+ * are given what they wrap, so any name counts. Another wrapper, such as `start(Config)`, exports
+ * what the call returns, so its name counts only when it is that of a function or class of the file.
  */
-export function wrappedName(value: Node): string | undefined {
+export function wrappedName(value: Node): { name: string; react: boolean } | undefined {
   const call = wrapperCall(value);
   if (!call || (!call.react && call.written.length !== 1)) return undefined;
   const [first] = call.written;
   if (first?.type !== 'identifier') return undefined;
-  return /^\p{Lu}/u.test(first.text) ? first.text : undefined;
+  if (!call.react && !/^\p{Lu}/u.test(first.text)) return undefined;
+  return { name: first.text, react: call.react };
 }
