@@ -12,10 +12,8 @@ import type {
  * These are engine-internal types, not contracts. F02, F03 and F04 must match them.
  */
 
-/** Codes F05 introduces. The first three are errors, the last is a limitation. */
+/** Codes of the stages. `ENTITY_NOT_FOUND` and `GRAPH_NOT_FOUND` are in `graph/graph.ts`. */
 export const INVALID_STAGE_OUTPUT = 'INVALID_STAGE_OUTPUT';
-export const ENTITY_NOT_FOUND = 'ENTITY_NOT_FOUND';
-export const GRAPH_NOT_FOUND = 'GRAPH_NOT_FOUND';
 export const DANGLING_DEPENDENCY = 'DANGLING_DEPENDENCY';
 
 /** A file the parser will read. Its text is given to the parser and never reaches the index. */
