@@ -40,7 +40,7 @@ Run on 2026-12-25 outside the repository, with `web-tree-sitter` 0.27.3 and the 
 | HTML whitespace | Verbatim in `<pre>` and `<textarea>`. Elsewhere a run becomes one space, and is dropped next to the tag of a block element (a fixed list) |
 | Line and column | A line index built once per file. `rangeOf` rescans from the start on each call, which is too slow for a 1 MB file. A test compares the two |
 | Wrapped `exports.x = wrap(…)` | Counts, like a module-level binding |
-| `memo(forwardRef(…))` | A `variable`: the outer call has no function written as its argument |
+| `memo(forwardRef(…))` | `memo` and `forwardRef` look through each other (changed after verification; see the spec) |
 | Base class of a component | `React.Component`, or a name that the file takes from `react` |
 | Nested CSS rules | Part of the rule around them: no style rule of their own. A class in a nested rule gets a selector, hashed with the selectors around it |
 | Input `fileType` | The extension without the dot: `js`, `jsx`, `ts`, `tsx`, `html`, `css`. F02 must supply the same values |

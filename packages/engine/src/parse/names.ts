@@ -68,15 +68,26 @@ const reactWrappers = new Set(['memo', 'forwardRef', ...namespacedWrappers]);
 
 /** The callee and the arguments of a call of a plain name or of a React wrapper. */
 function wrapperCall(value: Node): { react: boolean; written: Node[] } | undefined {
-  if (value.type !== 'call_expression') return undefined;
-  const callee = value.childForFieldName('function');
-  if (!callee) return undefined;
-  if (callee.type !== 'identifier' && !namespacedWrappers.has(callee.text)) return undefined;
-  const written = value.childForFieldName('arguments')?.namedChildren ?? [];
-  return {
-    react: reactWrappers.has(callee.text),
-    written: written.filter((c) => !isComment(c)).map(unwrap),
-  };
+  let call = value;
+  for (;;) {
+    if (call.type !== 'call_expression') return undefined;
+    const callee = call.childForFieldName('function');
+    if (!callee) return undefined;
+    if (callee.type !== 'identifier' && !namespacedWrappers.has(callee.text)) return undefined;
+    const written = (call.childForFieldName('arguments')?.namedChildren ?? [])
+      .filter((c) => !isComment(c))
+      .map(unwrap);
+    const react = reactWrappers.has(callee.text);
+    const [first] = written;
+    // `memo(forwardRef(x))` wraps `x`.
+    if (!react || !first || !isReactCall(first)) return { react, written };
+    call = first;
+  }
+}
+
+function isReactCall(value: Node): boolean {
+  const callee = value.type === 'call_expression' ? value.childForFieldName('function') : null;
+  return !!callee && reactWrappers.has(callee.text);
 }
 
 /**

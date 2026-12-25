@@ -33,9 +33,12 @@ const bound = (imported: string, local = imported): BoundName => ({ imported, lo
 /** `name` or `name as alias`, in an import or export list. */
 function specifiers(list: Node): { name: string; alias: string }[] {
   return list.namedChildren.flatMap((specifier) => {
-    const name = specifier.childForFieldName('name')?.text;
+    // Either may be written as a string: `export { a as 'b c' }`.
+    const written = specifier.childForFieldName('name');
+    const name = written ? propertyName(written) : undefined;
     if (name === undefined) return [];
-    return [{ name, alias: specifier.childForFieldName('alias')?.text ?? name }];
+    const alias = specifier.childForFieldName('alias');
+    return [{ name, alias: (alias && propertyName(alias)) ?? name }];
   });
 }
 
@@ -102,10 +105,12 @@ function boundByCall(call: Node): BoundName[] {
     if (property.type !== 'pair_pattern') {
       return boundNodes(property).map((n) => bound(n.text));
     }
-    const key = property.childForFieldName('key');
+    const written = property.childForFieldName('key');
+    // A computed key names what is not known here.
+    const key = written ? propertyName(written) : undefined;
     const value = property.childForFieldName('value');
     const local = value?.type === 'assignment_pattern' ? value.childForFieldName('left') : value;
-    return key && local?.type === 'identifier' ? [bound(key.text, local.text)] : [];
+    return key !== undefined && local?.type === 'identifier' ? [bound(key, local.text)] : [];
   });
 }
 

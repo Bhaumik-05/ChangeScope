@@ -129,7 +129,10 @@ const keyOwners = new Set([
 ]);
 const identifier = /^[$_\p{ID_Start}](?:\p{ID_Continue}|\$|\u200C|\u200D)*$/u;
 
-/** A string without its quotes; a key that does not need them is written as a plain name. */
+/** A number that is the key its own digits spell; `1.0` or `0x1` spell another. */
+const plainNumber = /^(0|[1-9]\d{0,14})$/;
+
+/** A string without its quotes; a key that does not need them is written without them. */
 export function stringToken(node: Node, parent: Node | null): Token {
   const written = node.text.slice(1, -1);
   // A JSX attribute has no escapes: its backslashes are part of the value.
@@ -141,6 +144,7 @@ export function stringToken(node: Node, parent: Node | null): Token {
     parent !== null &&
     keyOwners.has(parent.type) &&
     ['key', 'name', 'property'].some((field) => parent.childForFieldName(field)?.id === node.id);
+  if (isKey && plainNumber.test(content)) return token('number', content);
   return isKey && identifier.test(content)
     ? token('property_identifier', content)
     : token('string', content);

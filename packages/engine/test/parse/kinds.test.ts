@@ -49,6 +49,7 @@ describe('components (AC4)', () => {
     ['a wrapper', 'const App = memo(() => <b />);'],
     ['React.memo', 'const App = React.memo(function () { return <b />; });'],
     ['forwardRef', 'const App = React.forwardRef((props, ref) => <input ref={ref} />);'],
+    ['memo around forwardRef', 'const App = memo(forwardRef((props, ref) => <b />));'],
   ])('sees %s', async (_name, source) => {
     expect(await kindOfApp(source)).toEqual(['component App']);
   });
@@ -177,17 +178,9 @@ describe('near misses (AC5)', () => {
         'const two = pair(() => 1, () => 2);',
         'const none = call(handler);',
         'const made = new Lazy(() => 1);',
-        'const Card = memo(forwardRef((props, ref) => <b />));',
         'function f() { const local = wrap(() => 1); }',
       ),
-    ).toEqual([
-      'variable ids',
-      'variable two',
-      'variable none',
-      'variable made',
-      'variable Card',
-      'function f',
-    ]);
+    ).toEqual(['variable ids', 'variable two', 'variable none', 'variable made', 'function f']);
   });
 
   it('gives no entity for what is not a declaration', async () => {

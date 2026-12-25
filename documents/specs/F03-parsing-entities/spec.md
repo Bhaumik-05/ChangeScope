@@ -8,6 +8,7 @@ Amended: exported objects, default exports, templated references and known limit
 Amended: memo and forwardRef, names exported through a wrapper, export records without a local name and known limitations, Raj Mevawala, 2026-12-25
 Amended: which names a wrapper exports and known limitations, Raj Mevawala, 2026-12-25
 Amended: simpler wrapper rule, spread exports and known limitations, Raj Mevawala, 2026-12-25
+Amended: memo around forwardRef and known limitations, Raj Mevawala, 2026-12-25
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -76,7 +77,7 @@ Nothing is executed. A file with a syntax error gets a `PARSE_ERROR` limitation 
 | `interface`, `type` | An interface; a type alias or a TypeScript `enum` |
 | `variable` | Any other module-level binding, one for each name in a destructuring |
 
-- **Wrapped function:** a module-level binding to a call of a plain name, such as `asyncHandler(async (req, res) => {})`, that has exactly one function argument, written inline. For `memo` and `forwardRef` it is the first argument, and others may follow, such as the comparison of `memo`. The binding takes that function's parameters and body. A call on a value, such as `items.map(…)`, does not count and leaves a `variable`. `React.memo` and `React.forwardRef` count like `memo` and `forwardRef`.
+- **Wrapped function:** a module-level binding to a call of a plain name, such as `asyncHandler(async (req, res) => {})`, that has exactly one function argument, written inline. For `memo` and `forwardRef` it is the first argument, and others may follow, such as the comparison of `memo`. The binding takes that function's parameters and body. A call on a value, such as `items.map(…)`, does not count and leaves a `variable`. `React.memo` and `React.forwardRef` count like `memo` and `forwardRef`. `memo` and `forwardRef` look through each other, so `memo(forwardRef(x))` wraps `x`.
 - **Exported objects:** each function property of `module.exports = { … }` or `export default { … }` is an entity, and so is a function assigned to `module.exports.x` or `exports.x`. A wrapped function counts as a property of these objects and in `exports.x = …`, as it does in a binding.
 - **Exporting through a wrapper:** `export default memo(App)` and `module.exports = memo(App)` export `App`. `memo`, `forwardRef`, `React.memo` and `React.forwardRef` export the name they are given as their first argument, whatever it is. Another wrapper, a call of a plain name with one argument, exports it only when it starts with a capital letter and is a function or class declared in the same file, so `start(PORT)` and `io(SOCKET_URL)` export nothing by name. The same holds for a property of an exported object, such as `{ Card: memo(Card) }`.
 - **Wrapped default export:** the function written inside `export default memo(…)` or `module.exports = memo(…)`, or `forwardRef`, is an entity, exported, with its own name or `default`.
@@ -159,11 +160,14 @@ Known limitations that give no `PARSE_ERROR`:
 - A method whose decorator has a syntax error is kept.
 - Only the statements of the file itself export. An assignment to `module.exports` inside a block, such as `if (…) module.exports = app`, gives no record.
 - A function exported inside a `namespace` is marked `exported`, though the file may not export the namespace.
+- Comma-joined assignments, such as `exports.a = 1, exports.b = fn;`, give no record and no entity.
+- Nested destructuring of a `require`, such as `const { models: { User } } = require(…)`, binds no name.
+- A few records can name a local that does not match: a class written in an exported object (`{ Model: class Order {} }`), a function declared inside a block, and a name shared by two functions of the file.
 - The callback of a `map` does not see the variables of the function around it, so a component that returns one only from there is a `function`.
 - A template that contains its own closing mark, such as `${ {a:1}.a }`, leaves some of its text as class names.
 - Thousands of nested `require` calls or blocks take several seconds or more.
 
-`export import A = require(…)` is also rejected, with a `PARSE_ERROR`.
+Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a CSS selector that ends in `&`, such as `.b & { }` inside another rule.
 
 ## Edge cases
 
