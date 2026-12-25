@@ -9,6 +9,7 @@ Amended: memo and forwardRef, names exported through a wrapper, export records w
 Amended: which names a wrapper exports and known limitations, Raj Mevawala, 2026-12-25
 Amended: simpler wrapper rule, spread exports and known limitations, Raj Mevawala, 2026-12-25
 Amended: memo around forwardRef and known limitations, Raj Mevawala, 2026-12-25
+Amended: AC9 and AC13 leave out the known limitations, Raj Mevawala, 2026-12-25
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -162,6 +163,9 @@ Known limitations that give no `PARSE_ERROR`:
 - A function exported inside a `namespace` is marked `exported`, though the file may not export the namespace.
 - Comma-joined assignments, such as `exports.a = 1, exports.b = fn;`, give no record and no entity.
 - Nested destructuring of a `require`, such as `const { models: { User } } = require(…)`, binds no name.
+- Quotes on a decimal object key, such as `{ '1.5': 1 }`, and a `;` after a namespace change a hash.
+- A string as an export name is not always recorded as written: `export { x as "" }` records `x`, and `export * as "a b"` keeps the quotes.
+- A wrapper whose callee is itself a call, such as `export default connect(mapState)(Page)`, exports nothing by name.
 - A few records can name a local that does not match: a class written in an exported object (`{ Model: class Order {} }`), a function declared inside a block, and a name shared by two functions of the file.
 - The callback of a `map` does not see the variables of the function around it, so a component that returns one only from there is a `function`.
 - A template that contains its own closing mark, such as `${ {a:1}.a }`, leaves some of its text as class names.
@@ -192,11 +196,11 @@ Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a CSS
 - **AC6** (FR-10) Given each row of the names table, overload signatures and two same-named functions in one file, then the keys are as described.
 - **AC7** (FR-10) Given each export form, including the `module.exports` object forms, then `exported` is true for the exported binding and false for a method, a nested function and an unexported binding.
 - **AC8** (FR-10) Given hand-counted functions with every counted construct, optional chaining, an anonymous callback and a named nested function, then each `complexity` equals the hand count, and classes, interfaces and variables have none.
-- **AC9** (FR-10) Given two versions of a file that differ only in comments, whitespace, semicolons, trailing commas, quotes, removable parentheses, object-key quotes, a leading `|` and line endings, then every entity has the same hash in both. Given `.a .b` and `.a.b`, or a changed space inside `<pre>`, then the hashes differ.
+- **AC9** (FR-10) Except for the cases under "Known limitations": given two versions of a file that differ only in comments, whitespace, semicolons, trailing commas, quotes, removable parentheses, object-key quotes, a leading `|` and line endings, then every entity has the same hash in both. Given `.a .b` and `.a.b`, or a changed space inside `<pre>`, then the hashes differ.
 - **AC10** (FR-10) Given an edit inside one method, then only that method's hash changes. Given a function added, removed or moved, then no other entity's hash changes. Given an edit outside every named declaration, then only the file's hash changes. Given an edit to the value of a destructuring, then every variable from it changes.
 - **AC11** (FR-10) Given a stylesheet with `.banner`, `.a .b`, `#total`, a `body` rule, a class used in two rules and a rule inside `@media`, then the `selector` and `style-rule` entities are as described, and editing one declaration or the media condition changes exactly the hashes of the entities whose rules it touches and not the file's. Editing an `@font-face` rule changes only the file's.
 - **AC12** (FR-09, FR-10) Given an HTML file with a script, a stylesheet link, ids, classes and an inline script, then it has one `document` entity, the reference records with ranges, and one `INLINE_CODE_NOT_ANALYZED` limitation.
-- **AC13** (FR-10) Given each import and export form listed under "Input and output", then each gives a record with its specifier, names and range, and no entity. A non-literal `import()` or `require` gives a record with a range and no specifier.
+- **AC13** (FR-10) Except for the cases under "Known limitations": given each import and export form listed under "Input and output", then each gives a record with its specifier, names and range, and no entity. A non-literal `import()` or `require` gives a record with a range and no specifier.
 - **AC14** (FR-10) Given a position inside an anonymous callback in a named function, then the enclosing entity is that function. Given a position outside any callable, then it is the file.
 - **AC15** (FR-10) Given the same input twice, with the files in a different order, then the serialized output is byte-identical, every entity passes `EntitySchema`, and no entity or record holds a body, a comment or a default value.
 

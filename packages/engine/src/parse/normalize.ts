@@ -11,7 +11,7 @@ import { isComment } from './names.ts';
 export type Token = string;
 
 export const token = (type: string, text: string): Token =>
-  `${type} ${JSON.stringify(text.replaceAll('\r\n', '\n'))};`;
+  `${type} ${JSON.stringify(text.replaceAll('\r\n', '\n').replace(/\r$/, ''))};`;
 
 const notComments = (node: Node) => node.namedChildren.filter((c) => !isComment(c));
 

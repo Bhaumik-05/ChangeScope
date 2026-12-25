@@ -47,13 +47,22 @@ const htmlText: Repair = {
   fits: (node) => node.type === 'text',
 };
 
+/** A `;` in a CSS rule with nothing before it, as in `{ m: 0;; }`. */
+const emptyDeclaration: Repair = {
+  pattern: /(?<=[;{]\s*);/g,
+  probe: ' ',
+  replacement: ' ',
+  // In a string or a comment it is part of that; in a block it is a declaration of nothing.
+  fits: (node) => node.type === 'block',
+};
+
 const repairsOf: Record<Grammar, Repair[]> = {
   // The keywords are TypeScript, so in JavaScript they stay the errors they are.
   javascript: [jsxAmpersand],
   typescript: scriptRepairs,
   tsx: [jsxAmpersand, ...scriptRepairs],
   html: [htmlText],
-  css: [],
+  css: [emptyDeclaration],
 };
 
 interface Found {

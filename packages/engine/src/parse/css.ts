@@ -85,11 +85,23 @@ function ruleNodes({ rules, statements }: Stylesheet): Set<number> {
   return declared;
 }
 
-function importOf(statement: Node, rangeAt: (s: number, e: number) => Range): ImportRecord {
+/** `@import url(…)`, with or without quotes. Sticky, so that it looks at one statement only. */
+const importUrl = /@import\s*url\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^)"'\s]*))\s*\)/iy;
+
+function importOf(
+  statement: Node,
+  text: string,
+  rangeAt: (s: number, e: number) => Range,
+): ImportRecord {
   // Either a string, or `url(…)` around a string or a bare path.
   const written = statement.descendantsOfType(['string_value', 'plain_value'])[0];
+  importUrl.lastIndex = statement.startIndex;
+  const url = importUrl.exec(text);
   const specifier =
-    written?.type === 'string_value' ? written.text.slice(1, -1) : (written?.text ?? undefined);
+    url?.[1] ??
+    url?.[2] ??
+    url?.[3] ??
+    (written?.type === 'string_value' ? written.text.slice(1, -1) : (written?.text ?? undefined));
   return {
     ...(specifier !== undefined && { specifier }),
     names: [],
@@ -161,6 +173,6 @@ export function cssEntities(
   return {
     entities: [...selectors, ...numberKeys(commitSha, styleRules)],
     declared: ruleNodes(stylesheet),
-    imports: stylesheet.imports.map((statement) => importOf(statement, rangeAt)),
+    imports: stylesheet.imports.map((statement) => importOf(statement, text, rangeAt)),
   };
 }

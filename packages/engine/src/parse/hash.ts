@@ -46,7 +46,8 @@ function partsOf(node: Node, source: string, excluded: ReadonlySet<number>): (No
   let end = node.startIndex;
   const gap = (upTo: number) => {
     const text = source.slice(end, upTo).trim();
-    if (text !== '') parts.push(token('text', text));
+    // A semicolon that was blanked so that the file could be parsed says nothing.
+    if (!/^[;\s]*$/.test(text)) parts.push(token('text', text));
   };
   /** Where a run of JSX text started, while inside one. */
   let textStart: number | undefined;
