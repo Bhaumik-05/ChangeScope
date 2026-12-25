@@ -1,6 +1,6 @@
 # F05 — Graph, in-memory store and indexing
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, dhruvrajsinh9765, 2026-12-25
 **Requirements:** FR-14, FR-15 (in-memory part), FR-16; groundwork for FR-17 and NFR-03
