@@ -28,7 +28,7 @@ describe('one file of each type (AC1)', () => {
   it('records the grammar of each and reports no limitation', async () => {
     const result = await parse(samples);
 
-    expect(result.files).toEqual([
+    expect(result.files.map(({ path, grammar }) => ({ path, grammar }))).toEqual([
       { path: 'a.js', grammar: 'javascript' },
       { path: 'b.jsx', grammar: 'javascript' },
       { path: 'c.ts', grammar: 'typescript' },

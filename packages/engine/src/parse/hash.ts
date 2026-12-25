@@ -84,7 +84,7 @@ export function contentHash(
       continue;
     }
     const node = simplified(item);
-    if (node.type === 'string') {
+    if (node.type === 'string' || node.type === 'string_value') {
       hash.update(stringToken(node, node.parent));
     } else if (node.childCount === 0) {
       hash.update(token(node.type, node.text));

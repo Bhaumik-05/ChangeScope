@@ -1,11 +1,27 @@
 import { ChangeScopeError, type Entity, type Limitation } from '@cs/contracts';
+import { cssEntities } from './css.ts';
 import { createEntity } from './entity.ts';
 import { errorNodes } from './errors.ts';
 import { loadParsers, type Parsers } from './grammars.ts';
 import { contentHash } from './hash.ts';
 import { lineIndex } from './positions.ts';
 import { scriptEntities } from './script-entities.ts';
-import type { Grammar, PackageFolder, ParsedSources, ParseFile, ParseInput } from './types.ts';
+import type {
+  Grammar,
+  ImportRecord,
+  PackageFolder,
+  ParsedSources,
+  ParseFile,
+  ParseInput,
+} from './types.ts';
+
+/** What a file holds besides the file or document itself. */
+interface Extracted {
+  entities: Entity[];
+  /** The nodes that are not part of the file's own tokens. */
+  declared: Set<number>;
+  imports?: ImportRecord[];
+}
 
 const grammarOfType = new Map<string, Grammar>([
   ['js', 'javascript'],
@@ -40,7 +56,7 @@ function parseFile(
   file: ParseFile,
   grammar: Grammar,
   parsers: Parsers,
-): { entities: Entity[]; limitations: Limitation[] } {
+): { entities: Entity[]; limitations: Limitation[]; imports: ImportRecord[] } {
   // The mark is not part of the text: columns and hashes are the same without it.
   const text = file.text.replace(/^\uFEFF/, '');
   const tree = parsers.get(grammar)?.parse(text);
@@ -49,10 +65,16 @@ function parseFile(
   try {
     const rangeAt = lineIndex(text);
     const name = lastPart(file.path);
-    const script =
-      grammar === 'html' || grammar === 'css'
-        ? { entities: [], declared: new Set<number>() }
-        : scriptEntities(commitSha, file, tree.rootNode, text, rangeAt);
+    const extract =
+      grammar === 'css' ? cssEntities : grammar === 'html' ? undefined : scriptEntities;
+    const {
+      entities,
+      declared,
+      imports = [],
+    }: Extracted = extract?.(commitSha, file, tree.rootNode, text, rangeAt) ?? {
+      entities: [],
+      declared: new Set(),
+    };
     const entity = createEntity(commitSha, {
       kind: grammar === 'html' ? 'document' : 'file',
       name,
@@ -62,7 +84,7 @@ function parseFile(
       path: file.path,
       range: rangeAt(0, text.length),
       exported: false,
-      contentHash: contentHash([tree.rootNode], text, script.declared),
+      contentHash: contentHash([tree.rootNode], text, declared),
     });
     const limitations = errorNodes(tree.rootNode).map((node) => ({
       code: 'PARSE_ERROR',
@@ -70,7 +92,7 @@ function parseFile(
       path: file.path,
       range: rangeAt(node.startIndex, node.endIndex),
     }));
-    return { entities: [entity, ...script.entities], limitations };
+    return { entities: [entity, ...entities], limitations, imports };
   } finally {
     tree.delete();
   }
@@ -92,7 +114,7 @@ export async function parseSources(input: ParseInput): Promise<ParsedSources> {
     const grammar = grammarOfType.get(file.fileType);
     if (grammar === undefined) continue;
     const parsed = parseFile(input.commitSha, file, grammar, parsers);
-    result.files.push({ path: file.path, grammar });
+    result.files.push({ path: file.path, grammar, imports: parsed.imports });
     result.entities.push(...parsed.entities);
     result.limitations.push(...parsed.limitations);
   }

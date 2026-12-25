@@ -60,7 +60,7 @@ const moduleBlockParents = new Set(['internal_module', 'module', 'ambient_declar
 const join = (scope: string, name: string) => (scope === '' ? name : `${scope}.${name}`);
 
 /** Where the last token ends, leaving out a closing semicolon. */
-function endOf(node: Node): number {
+export function endOf(node: Node): number {
   let last = node;
   for (;;) {
     const child = last.children.findLast((c) => c.type !== ';' && c.type !== 'comment');

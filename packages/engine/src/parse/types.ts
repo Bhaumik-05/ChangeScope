@@ -1,4 +1,4 @@
-import type { Entity, Layer, Limitation } from '@cs/contracts';
+import type { Entity, Layer, Limitation, Range } from '@cs/contracts';
 
 export type Grammar = 'javascript' | 'typescript' | 'tsx' | 'html' | 'css';
 
@@ -24,9 +24,17 @@ export interface ParseInput {
   files: readonly ParseFile[];
 }
 
+/** One `import`, `require` or `@import`. */
+export interface ImportRecord {
+  /** Missing when it is not written as a string. */
+  specifier?: string;
+  range: Range;
+}
+
 export interface ParsedFile {
   path: string;
   grammar: Grammar;
+  imports: ImportRecord[];
 }
 
 export interface ParsedSources {

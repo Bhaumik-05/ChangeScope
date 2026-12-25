@@ -42,6 +42,7 @@ Run on 2026-12-25 outside the repository, with `web-tree-sitter` 0.27.3 and the 
 | Wrapped `exports.x = wrap(…)` | Counts, like a module-level binding |
 | `memo(forwardRef(…))` | A `variable`: the outer call has no function written as its argument |
 | Base class of a component | `React.Component`, or a name that the file takes from `react` |
+| Nested CSS rules | Part of the rule around them: no style rule of their own. A class in a nested rule gets a selector, hashed with the selectors around it |
 | Input `fileType` | The extension without the dot: `js`, `jsx`, `ts`, `tsx`, `html`, `css`. F02 must supply the same values |
 
 No decision record: hashes are only compared between indexes made by the same engine version, so these choices are cheap to change.
@@ -75,7 +76,7 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 - [x] **T3** Components, hooks and wrapped functions. Test: `kinds.test.ts`. Covers: AC4, AC5
 - [x] **T4** Signatures and complexity. Test: `metrics.test.ts`. Covers: AC8, AC16
 - [x] **T5** Script hashing: normalization and own tokens only. Test: `hash.test.ts`. Covers: AC9 (script files), AC10
-- [ ] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC4 (selector and style-rule rows), AC6 (style rule name), AC9 (`.a .b`), AC11
+- [x] **T6** CSS: selectors, style rules, file hash, imports, hash rules. Test: `css.test.ts`. Covers: AC4 (selector and style-rule rows), AC6 (style rule name), AC9 (`.a .b`), AC11
 - [ ] **T7** HTML: document hash, references, inline code limitation. Test: `html.test.ts`. Covers: AC9 (`<pre>`), AC12
 - [ ] **T8** Import and export records, name positions, enclosing entity. Test: `records.test.ts`. Covers: AC13, AC14
 - [ ] **T9** Acceptance: keys of `mern-orders` base and head, byte-identical output, schema check, no bodies or defaults, the builder exposed for F11. Test: `acceptance.test.ts`. Covers: AC3, AC15, AC18
