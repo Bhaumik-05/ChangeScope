@@ -2,7 +2,7 @@
 // `extends` and `references` is F04's, and no compiler is used here.
 import type { Limitation } from '@cs/contracts';
 import { readJson } from './manifests.ts';
-import { compare, folderOf } from './paths.ts';
+import { compare, fileName, folderOf } from './paths.ts';
 import type { SkipReason, TreeEntry } from './skip.ts';
 
 /** How far a chain of `extends` and `references` is followed from a file with a config name. */
@@ -72,7 +72,7 @@ export async function readConfigFiles(
       files.push(file);
       const json = readJson(file.text);
       // A manifest that is not JSON is already reported with the manifests.
-      if (json === undefined && !file.path.endsWith('package.json')) {
+      if (json === undefined && fileName(file.path) !== 'package.json') {
         notRead(file.path, 'The file is not valid JSON and nothing was followed from it.');
       }
       for (const { target, extended } of targetsOf(json)) {

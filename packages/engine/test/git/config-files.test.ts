@@ -218,6 +218,23 @@ describe('the files that are carried (AC12)', { timeout: 60_000 }, () => {
     ]);
   });
 
+  // Only the manifests are reported elsewhere, so a name that merely ends the same is not one.
+  it('reports each file that is not JSON, whatever its name ends with', async () => {
+    const snapshot = await snapshotOf({
+      'tsconfig.package.json': '{ "extends": "./unseen" ',
+      'tsconfig.json': extending('./my-package.json'),
+      'my-package.json': '{',
+      'app/package.json': '{',
+      'a.js': '',
+    });
+
+    expect(limitations(snapshot)).toEqual([
+      ['CONFIG_NOT_READ', 'app/package.json'],
+      ['CONFIG_NOT_READ', 'my-package.json'],
+      ['CONFIG_NOT_READ', 'tsconfig.package.json'],
+    ]);
+  });
+
   it('reports a configuration file that is not UTF-8 once (AC10)', async () => {
     const invalid = (text: string) => Buffer.concat([Buffer.from(text), Buffer.from([0xff])]);
     const snapshot = await snapshotOf({
