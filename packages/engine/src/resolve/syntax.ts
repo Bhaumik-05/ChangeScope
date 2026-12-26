@@ -15,10 +15,15 @@ export function unwrap(node: ts.Expression): ts.Expression {
   return inner;
 }
 
-/** The `m` of `require('m')` or `import('m')`. */
+/** The `m` of `require('m')` or `await import('m')`: without `await`, `import` gives a promise. */
 export function loadedModule(node: ts.Expression): string | undefined {
   if (!ts.isCallExpression(node)) return undefined;
   const callee = node.expression;
+  if (callee.kind === ts.SyntaxKind.ImportKeyword) {
+    let outer = node.parent;
+    while (ts.isParenthesizedExpression(outer)) outer = outer.parent;
+    if (!ts.isAwaitExpression(outer)) return undefined;
+  }
   const loads =
     callee.kind === ts.SyntaxKind.ImportKeyword ||
     (ts.isIdentifier(callee) && callee.text === 'require');

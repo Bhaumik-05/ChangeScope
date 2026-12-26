@@ -197,3 +197,33 @@ describe('`this` that is not the instance of the class around it', () => {
     expect(unresolved).toEqual([]);
   });
 });
+
+describe('`import()` without `await`', () => {
+  const x = f('x.js', 'export function foo() {}');
+
+  it.each([
+    ['a binding', "const p = import('./x'); p.foo(); p.foo;"],
+    ['the call itself', "import('./x').foo();"],
+    ['a destructuring', "const { foo } = import('./x'); foo();"],
+  ])('is a promise, not the module, for %s', async (_, body) => {
+    const { links } = await found(x, f('u.js', `export function g() { ${body} }`));
+
+    expect(links).toEqual([]);
+  });
+
+  it('is the module with `await`, in parentheses too', async () => {
+    const { links } = await found(
+      x,
+      f(
+        'u.js',
+        "export async function g() { const m = await (import('./x')); m.foo(); }",
+        "export async function h() { const { foo } = await import('./x'); foo(); }",
+      ),
+    );
+
+    expect(links.sort()).toEqual([
+      'CALLS u.js|function|g -> x.js|function|foo',
+      'CALLS u.js|function|h -> x.js|function|foo',
+    ]);
+  });
+});
