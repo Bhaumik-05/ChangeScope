@@ -305,6 +305,94 @@ describe('a value of more than one project type', () => {
   });
 });
 
+describe('a global that another file declares', () => {
+  const classA = file('c.ts', 'export class A { run() {} }\n');
+  /** The links and reports of the files that use the global. */
+  const ofUsers = (found: string[]) => found.filter((row) => /(^| )with(out)?\.ts\|/.test(row));
+
+  it.each([
+    ['declare var', 'a.d.ts', "declare var svc: import('./c').A;"],
+    ['declare const', 'a.d.ts', "declare const svc: import('./c').A;"],
+    [
+      'declare function',
+      'a.d.ts',
+      'declare function svc(): void;\ndeclare namespace svc { function run(): void; }',
+    ],
+    ['declare class', 'a.d.ts', 'declare class svc { static run(): void; }'],
+    ['declare global', 'g.ts', "declare global { var svc: import('./c').A }\nexport {};"],
+  ])('is external when it is a `%s`, with no link or report', async (_, path, declaration) => {
+    // The declaring file is imported where it is a module, which still binds no name.
+    const loads = path === 'g.ts' ? "import './g';\n" : '';
+    const { links, unresolved, external } = await calls(
+      classA,
+      file(path, `${declaration}\n`),
+      file('with.ts', `import { A } from './c';\n${loads}svc.run();\n`),
+      file('without.ts', 'svc.run();\n'),
+    );
+
+    expect(ofUsers(links)).toEqual([]);
+    expect(unresolved).toEqual([]);
+    expect(external).toBe(2);
+  });
+
+  it('is external however it is reached, and is not referenced', async () => {
+    const { links, unresolved, external } = await calls(
+      classA,
+      file(
+        'a.d.ts',
+        lines(
+          "declare var svc: import('./c').A;",
+          'declare function start(): void;',
+          'declare class Box { open(): void }',
+          "interface Window { svc: import('./c').A }",
+        ),
+      ),
+      file(
+        'with.ts',
+        lines(
+          "import { A } from './c';",
+          'start(); new Box(); start`x`;', // 3
+          "globalThis.svc.run(); window.svc.run(); svc['run']();", // 3
+          'export const read = [svc, svc.run];',
+        ),
+      ),
+    );
+
+    expect(ofUsers(links)).toEqual([]);
+    expect(unresolved).toEqual([]);
+    expect(external).toBe(6);
+  });
+
+  it('leaves the links of imported and local names, and of its own file', async () => {
+    const { links, unresolved, external } = await calls(
+      classA,
+      file('a.d.ts', "declare var svc: import('./c').A;\ndeclare var other: typeof svc;\n"),
+      file(
+        'with.ts',
+        lines(
+          "import { A } from './c';",
+          'export function go(x: A) { x.run(); new A().run(); }',
+          'export function own() { const svc = new A(); svc.run(); }',
+        ),
+      ),
+    );
+
+    expect(ofUsers(links).sort()).toEqual(
+      [
+        'REFERENCES with.ts|function|go -> c.ts|class|A',
+        'CALLS with.ts|function|go -> c.ts|method|A.run',
+        'CALLS with.ts|function|go -> c.ts|method|A.run',
+        'CALLS with.ts|function|go -> c.ts|class|A',
+        'CALLS with.ts|function|own -> c.ts|class|A',
+        'CALLS with.ts|function|own -> c.ts|method|A.run',
+      ].sort(),
+    );
+    expect(links).toContain('REFERENCES a.d.ts|variable|other -> a.d.ts|variable|svc');
+    expect(unresolved).toEqual([]);
+    expect(external).toBe(0);
+  });
+});
+
 describe('a computed member and a value called directly', () => {
   it('references a project entity and reports computed-member', async () => {
     const found = await calls(

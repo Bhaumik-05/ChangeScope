@@ -30,6 +30,33 @@ export function means(declaration: ts.Declaration, asType: boolean | undefined):
   return true;
 }
 
+/** Written in `declare global`, or in a declaration file that is not a module. */
+function inGlobalScope(declaration: ts.Declaration): boolean {
+  const augments = ts.findAncestor(
+    declaration,
+    (node) => ts.isModuleDeclaration(node) && !!(node.flags & ts.NodeFlags.GlobalAugmentation),
+  );
+  if (augments) return true;
+  const file = declaration.getSourceFile();
+  return file.isDeclarationFile && !ts.isExternalModule(file);
+}
+
+/**
+ * Whether a name of a file has no binding there: only the compiler's libraries declare it, or
+ * another file declares it for every file. Such a name is external (F04 spec, "Joining a binding").
+ */
+export function isGlobalName(
+  symbol: ts.Symbol,
+  use: ts.SourceFile,
+  pathOf: Following['pathOf'],
+): boolean {
+  // `globalThis` has no declaration at all.
+  return (symbol.declarations ?? []).every((declaration) => {
+    const file = declaration.getSourceFile();
+    return pathOf(file) === undefined || (file !== use && inGlobalScope(declaration));
+  });
+}
+
 const absent: Found = { values: [] };
 
 /**
@@ -206,9 +233,10 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
 
   /** The declarations or values that a name of a file stands for. */
   function named(name: ts.Identifier, asType?: boolean): Value[] {
-    const declarations = symbolOf(name)?.declarations ?? [];
+    const symbol = symbolOf(name);
+    const declarations = symbol?.declarations ?? [];
     const [first] = declarations;
-    if (!first) return [];
+    if (!symbol || !first || isGlobalName(symbol, name.getSourceFile(), pathOf)) return [];
     return guarded(first, [], () => {
       const imported = importedBy(first, asType);
       if (imported) return imported;

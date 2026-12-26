@@ -71,6 +71,7 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | Found | Fix |
 | --- | --- |
 | After T7: a name in a plain export list, `export { f };`, gave no link and no unresolved entry, whether `f` was declared or imported (T4, AC5). The compiler gives the export itself for such a name, not what it refers to | `follow.ts` asks for the local target. `export { f as h }` and `export default f` were not affected |
+| After T8: a call on a global that another file declares, `declare var svc: A` or `declare global`, was linked to `A.run` or reported `unknown-receiver` (T1, T6). The spec makes a name with no binding in its file external | Such a name, and what is read from it, is external: no link and no report. A global used in the file that declares it is still linked |
 
 ## Contract changes
 

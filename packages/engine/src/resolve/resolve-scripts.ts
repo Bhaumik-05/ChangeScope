@@ -11,10 +11,11 @@ import { enclosingEntity } from '../parse/enclosing.ts';
 import type { ResolverOutput } from '../pipelines/stages.ts';
 import { callClassifier } from './calls.ts';
 import { readConfigs } from './config.ts';
-import { type Found, follower, means, type Value } from './follow.ts';
+import { type Found, follower, isGlobalName, means, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
+import { unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 import { type UseKind, usesIn } from './uses.ts';
 
@@ -299,6 +300,20 @@ export function resolveScripts({
     };
   }
 
+  /** Whether `a` of `a.b.c` is a name with no binding in its file. */
+  function startsAtGlobal(owner: ts.Node): boolean {
+    let root = owner;
+    for (;;) {
+      if (ts.isQualifiedName(root)) root = root.left;
+      else if (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root)) {
+        root = unwrap(root.expression);
+      } else break;
+    }
+    if (!ts.isIdentifier(root)) return false;
+    const symbol = sources.checker.getSymbolAtLocation(root);
+    return !!symbol && isGlobalName(symbol, root.getSourceFile(), sources.pathOf);
+  }
+
   /** The entity that a name stands for. */
   function findFrom(from: string) {
     /** What the compiler knows from types, for a name that our own following does not reach. */
@@ -330,6 +345,8 @@ export function resolveScripts({
       if (owner === undefined) {
         return ts.isIdentifier(name) ? onlyTarget(follow.named(name, asType), from) : undefined;
       }
+      // Nothing that is read from a global is linked, whatever type the compiler gives it.
+      if (startsAtGlobal(owner)) return undefined;
       const base = ts.isIdentifier(owner)
         ? follow.named(owner, asType ? undefined : false)[0]
         : ts.isQualifiedName(owner)

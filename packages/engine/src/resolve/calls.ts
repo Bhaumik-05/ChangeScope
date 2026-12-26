@@ -1,6 +1,6 @@
 import type { Entity } from '@cs/contracts';
 import ts from 'typescript';
-import type { Following, Value } from './follow.ts';
+import { type Following, isGlobalName, type Value } from './follow.ts';
 import type { Module } from './modules.ts';
 import { importedSpecifier, loadedModule, unwrap } from './syntax.ts';
 import type { Find, Unlinked } from './uses.ts';
@@ -45,12 +45,8 @@ export function callClassifier(calling: Calling) {
 
   function originOfName(name: ts.Identifier, from: string): Origin {
     const symbol = checker.getSymbolAtLocation(name);
-    const declarations = symbol?.declarations ?? [];
-    const [first] = declarations;
-    // A name with no binding, or one that only the compiler's libraries declare.
-    if (!first || declarations.every((d) => pathOf(d.getSourceFile()) === undefined)) {
-      return 'external';
-    }
+    const first = symbol?.declarations?.[0];
+    if (!symbol || !first || isGlobalName(symbol, name.getSourceFile(), pathOf)) return 'external';
     const specifier = importedSpecifier(first);
     if (specifier === undefined) return 'project';
     const module = moduleOf(from, specifier);
