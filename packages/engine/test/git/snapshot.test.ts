@@ -157,4 +157,17 @@ describe('the text of a file (AC11)', { timeout: 60_000 }, () => {
 
     expect(snapshot.parsable.map((file) => file.text)).toEqual([stored, lf]);
   });
+
+  it('is the text of its own object, whatever a replace ref says', async () => {
+    const sha = repo.commit('replaced', { 'own.js': 'own\n' });
+    const other = repo.commit('other', { 'other.js': 'other\n' });
+    const id = (commit: string, path: string) => repo.git('rev-parse', `${commit}:${path}`);
+    repo.git('replace', id(sha, 'own.js'), id(other, 'other.js'));
+    // Without this, the test could pass with a replace ref that does nothing.
+    expect(repo.git('cat-file', 'blob', id(sha, 'own.js'))).toBe('other');
+
+    const snapshot = await readSnapshot(repo.path, sha);
+
+    expect(snapshot.parsable.find((file) => file.path === 'own.js')?.text).toBe('own\n');
+  });
 });

@@ -150,6 +150,19 @@ describe('the limits (AC9)', { timeout: 60_000 }, () => {
     expect(await snapshotOf([...tree].reverse(), { maxFiles: 3 })).toEqual(snapshot);
   });
 
+  it('reads 10,000 source files when no limit is given', async () => {
+    const names = Array.from({ length: 10_001 }, (_, i) => `f${String(i).padStart(5, '0')}.js`);
+    const snapshot = await snapshotOf(
+      names.map((name): [string, string] => [name, '']),
+      {},
+    );
+
+    expect(snapshot.parsable).toHaveLength(10_000);
+    expect(snapshot.files.filter((file) => file.skipReason !== undefined)).toMatchObject([
+      { path: 'f10000.js', skipReason: 'file-limit' },
+    ]);
+  });
+
   it('skips a file that is one byte over the size limit', async () => {
     const snapshot = await snapshotOf(
       [

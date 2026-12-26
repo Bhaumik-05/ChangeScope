@@ -96,22 +96,28 @@ describe('the other limitations (AC10)', { timeout: 60_000 }, () => {
       'a.js': '',
       'b.mjs': '',
       'c.MJS': '',
-      'd.vue': '',
-      'e.scss': '',
-      'node_modules/f.mjs': '',
-      'node_modules/g.svelte': '',
+      'd.cjs': '',
+      'e.mts': '',
+      'f.cts': '',
+      'g.vue': '',
+      'h.svelte': '',
+      'i.scss': '',
+      'j.sass': '',
+      'k.less': '',
+      'node_modules/l.mjs': '',
+      'node_modules/m.svelte': '',
     });
 
-    expect(snapshot.limitations).toEqual([
-      { code: 'UNSUPPORTED_FILE_TYPE', message: 'Files of type mjs are not analyzed: 2.' },
-      { code: 'UNSUPPORTED_FILE_TYPE', message: 'Files of type vue are not analyzed: 1.' },
-      { code: 'UNSUPPORTED_FILE_TYPE', message: 'Files of type scss are not analyzed: 1.' },
-    ]);
-    for (const path of ['b.mjs', 'c.MJS', 'd.vue', 'e.scss']) {
-      const file = snapshot.files.find((found) => found.path === path);
-      expect(file, path).toBeDefined();
-      expect(file, path).not.toHaveProperty('skipReason');
-    }
+    const types = ['mjs', 'cjs', 'mts', 'cts', 'vue', 'svelte', 'scss', 'sass', 'less'];
+    expect(snapshot.limitations).toEqual(
+      types.map((type) => ({
+        code: 'UNSUPPORTED_FILE_TYPE',
+        message: `Files of type ${type} are not analyzed: ${type === 'mjs' ? 2 : 1}.`,
+      })),
+    );
+    const unsupported = snapshot.files.filter((file) => /^[b-k]\./.test(file.path));
+    expect(unsupported).toHaveLength(10);
+    for (const file of unsupported) expect(file, file.path).not.toHaveProperty('skipReason');
   });
 
   it('keeps the package of a manifest that is not JSON, and the rest of the snapshot', async () => {

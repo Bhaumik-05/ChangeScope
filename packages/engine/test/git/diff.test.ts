@@ -150,6 +150,36 @@ it('gives the one change of `mern-orders` (AC14)', { timeout: 60_000 }, async ()
   }
 });
 
+// Lines of one length, so the share of the lines that stay is the similarity.
+it('takes 60% similarity for a rename and 40% for a new file (AC14)', {
+  timeout: 60_000,
+}, async () => {
+  const repo = newRepo();
+  const text = (name: string, kept: number) =>
+    Array.from(
+      { length: 10 },
+      (_, i) => `${i < kept ? name : name.toUpperCase()} line ${i}\n`,
+    ).join('');
+  const base = repo.commit('main', {
+    'sixty.ts': text('sixsix', 10),
+    'forty.ts': text('fourfo', 10),
+  });
+  const head = repo.commit('main', {
+    'sixty.ts': null,
+    'forty.ts': null,
+    'sixty-new.ts': text('sixsix', 6),
+    'forty-new.ts': text('fourfo', 4),
+  });
+
+  const { files } = await readDiff(repo.path, base, head);
+
+  expect(files.map((file) => [file.path, file.status, file.oldPath])).toEqual([
+    ['forty-new.ts', 'added', undefined],
+    ['forty.ts', 'deleted', undefined],
+    ['sixty-new.ts', 'renamed', 'sixty.ts'],
+  ]);
+});
+
 it('leaves out what changed only on the base branch (AC3)', { timeout: 60_000 }, async () => {
   const repo = newRepo();
   const fork = repo.commit('main', { 'shared.ts': 'shared\n' });
