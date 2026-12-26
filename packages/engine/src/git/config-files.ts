@@ -42,7 +42,10 @@ function targetsOf(json: unknown): { target: string; extended: boolean }[] {
     typeof value === 'string' && value !== '' && !/^([\\/]|[a-z]:)/i.test(value);
   return [
     ...extended.filter(dotted).map((target) => ({ target, extended: true })),
-    ...referenced.filter(relative).map((target) => ({ target, extended: false })),
+    // TypeScript reads a backslash in a `references` path as a slash.
+    ...referenced
+      .filter(relative)
+      .map((target) => ({ target: target.replaceAll('\\', '/'), extended: false })),
   ];
 }
 

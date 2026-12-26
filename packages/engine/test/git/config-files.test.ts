@@ -154,6 +154,29 @@ describe('the files that are carried (AC12)', { timeout: 60_000 }, () => {
     ]);
   });
 
+  it('follows a references path written with backslashes', async () => {
+    const snapshot = await snapshotOf({
+      'app/tsconfig.json': referring('.\\configs\\lib.json', '..\\shared'),
+      'app/configs/lib.json': '{}',
+      'shared/tsconfig.json': referring('.\\more.json'),
+      'shared/more.json': '{}',
+      // Absolute, or out of the repository, also with backslashes.
+      'tsconfig.json': referring('\\absolute.json', '..\\above.json'),
+      'absolute.json': '{}',
+      'above.json': '{}',
+      'a.js': '',
+    });
+
+    expect(carried(snapshot)).toEqual([
+      'app/configs/lib.json',
+      'app/tsconfig.json',
+      'shared/more.json',
+      'shared/tsconfig.json',
+      'tsconfig.json',
+    ]);
+    expect(snapshot.limitations).toEqual([]);
+  });
+
   it('reports a target that is too large', async () => {
     const large = json({ compilerOptions: { outDir: 'x'.repeat(200) } });
     const snapshot = await snapshotOf(
