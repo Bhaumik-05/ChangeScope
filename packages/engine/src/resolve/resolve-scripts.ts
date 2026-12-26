@@ -161,7 +161,8 @@ export function resolveScripts({
       return false;
     });
   const scripts = new Set(files.map((file) => file.path));
-  const texts = new Map([...written].filter(([path]) => scripts.has(path)));
+  // In the order of `files`: what the compiler makes of a clashing global depends on it.
+  const texts = new Map(files.map(({ path }) => [path, written.get(path) ?? '']));
 
   // A script that F03 gave no entities, or that is too deep, is still a target of imports.
   const blocked = new Map<string, 'skipped-target' | 'no-entity'>();

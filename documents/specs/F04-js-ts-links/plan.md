@@ -87,4 +87,4 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 - [x] **T5** Aliases, `extends`, `references`, repository packages, external packages and `CONFIG_NOT_READ` for a bad configuration. Test: `modules.test.ts`. Covers: AC2, AC3, AC4
 - [x] **T6** Unknown receivers, computed members and the external count. Includes `svc.run()` through an interface, with and without a `method` named `run`. Test: `calls.test.ts`. Covers: AC12, AC13
 - [x] **T7** Skipped targets, missing entities, syntax errors and an unreadable configuration. Test: `incomplete.test.ts`. Covers: AC14
-- [ ] **T8** Nothing executed or read from disk; order independence and contract schemas. Test: `safety.test.ts`. Covers: AC15, AC16
+- [x] **T8** Nothing executed or read from disk; order independence and contract schemas. Test: `safety.test.ts`. Covers: AC15, AC16
