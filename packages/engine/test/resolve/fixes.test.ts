@@ -227,3 +227,51 @@ describe('`import()` without `await`', () => {
     ]);
   });
 });
+
+describe('a member that a module taken whole does not have', () => {
+  const at = (statement: string) => `u.ts|file|u.ts @ ${statement}`;
+
+  it.each([
+    ['a namespace import', "import * as a from './a';", "1:import * as a from './a'"],
+    ['a `require`', "const a = require('./a');", "1:require('./a')"],
+  ])('is unknown-export through %s, once, at the import', async (_, statement, range) => {
+    const { links, unresolved, external } = await found(
+      f('a.ts', 'export function f() {}'),
+      f('u.ts', statement, 'a.f(); a.nope(); a.nope(); a.gone;'),
+    );
+
+    expect(links).toEqual(['CALLS u.ts|file|u.ts -> a.ts|function|f']);
+    expect(unresolved).toEqual([`unknown-export | ${at(range)}`]);
+    expect(external).toBe(0);
+  });
+
+  it.each([
+    ['a namespace import', "import * as ns from './c';", "1:import * as ns from './c'"],
+    ['a `require`', "const ns = require('./c');", "1:require('./c')"],
+  ])('is ambiguous through %s, with no link', async (_, statement, range) => {
+    const { links, unresolved } = await found(
+      f('a.ts', 'export function f() {}'),
+      f('b.ts', 'export function f() {}'),
+      f('c.ts', "export * from './a';", "export * from './b';"),
+      f('u.ts', statement, 'ns.f();'),
+    );
+
+    expect(links).toEqual([]);
+    expect(unresolved).toEqual([`ambiguous | ${at(range)} | a.ts|function|f | b.ts|function|f`]);
+  });
+
+  it('is reported for a JSX tag and a type, and not for what a package can pass on', async () => {
+    const { unresolved } = await found(
+      f('a.ts', 'export function f() {}'),
+      f('p.ts', "export * from 'redux';"),
+      f(
+        'u.tsx',
+        "import * as ui from './a';",
+        "import * as p from './p';",
+        'export function V(x: ui.Missing) { p.compose(); return <ui.Gone />; }',
+      ),
+    );
+
+    expect(unresolved).toEqual(["unknown-export | u.tsx|file|u.tsx @ 1:import * as ui from './a'"]);
+  });
+});

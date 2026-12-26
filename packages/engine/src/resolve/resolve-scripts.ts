@@ -15,7 +15,7 @@ import { type Found, follower, isGlobalName, means, type Value } from './follow.
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
-import { unwrap } from './syntax.ts';
+import { importedSpecifier, unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 import { type UseKind, usesIn } from './uses.ts';
 
@@ -306,18 +306,44 @@ export function resolveScripts({
     return [...new Set(found)];
   }
 
-  /** Whether `a` of `a.b.c` is a name with no binding in its file. */
-  function startsAtGlobal(owner: ts.Node): boolean {
+  /** The `a` of `a.b.c`, or what else a chain of members starts at. */
+  function rootOf(owner: ts.Node): ts.Node {
     let root = owner;
     for (;;) {
       if (ts.isQualifiedName(root)) root = root.left;
       else if (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root)) {
         root = unwrap(root.expression);
-      } else break;
+      } else return root;
     }
+  }
+
+  /** Whether `a` of `a.b.c` is a name with no binding in its file. */
+  function startsAtGlobal(owner: ts.Node): boolean {
+    const root = rootOf(owner);
     if (!ts.isIdentifier(root)) return false;
     const symbol = sources.checker.getSymbolAtLocation(root);
     return !!symbol && isGlobalName(symbol, root.getSourceFile(), sources.pathOf);
+  }
+
+  /**
+   * A member that a module taken whole does not give. It is reported as a name of an `import` is:
+   * once, at the statement that takes the module.
+   */
+  function reportMember(from: string, owner: ts.Node, reason: string, values: Value[]) {
+    const root = rootOf(owner);
+    if (!ts.isIdentifier(root)) return;
+    const declaration = sources.checker.getSymbolAtLocation(root)?.declarations?.[0];
+    const specifier = declaration && importedSpecifier(declaration);
+    const record = files
+      .find((file) => file.path === from)
+      ?.imports.find(
+        (each) => each.specifier === specifier && each.names.some((n) => n.local === root.text),
+      );
+    const source = fileEntity(from);
+    const text = sources.sourceFile(from)?.text;
+    if (!record || !source || text === undefined) return;
+    const candidates = values.flatMap((value) => targetOf(value, from) ?? []);
+    report(reason, source.id, text, record.range, candidates);
   }
 
   /** The entity that a name stands for. */
@@ -362,7 +388,16 @@ export function resolveScripts({
       if (base && 'module' in base) {
         // A module's names are only those that it exports: the compiler is not asked.
         const found = follow.lookup(base.module, name.text, asType);
-        return found === 'opaque' || found.conflict ? undefined : onlyTarget(found.values, from);
+        if (found === 'opaque') return undefined;
+        if (found.conflict) reportMember(from, owner, 'ambiguous', found.values);
+        else if (found.values.length === 0) {
+          // A name that is only a type, or only a value, is there all the same.
+          const any = follow.lookup(base.module, name.text);
+          if (any !== 'opaque' && any.values.length === 0) {
+            reportMember(from, owner, 'unknown-export', []);
+          }
+        }
+        return found.conflict ? undefined : onlyTarget(found.values, from);
       }
       const value = base && follow.member(base, name.text);
       return (value && targetOf(value, from)) ?? typed(name, asType);
