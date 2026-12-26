@@ -38,12 +38,13 @@ Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01 and F05 Part A:
+What exists after F01, F03 and F05 Part A:
 
 | Path | Holds |
 | --- | --- |
 | `packages/contracts/` | Zod schemas and types: index, report, positions, keys and errors |
 | `packages/engine/` | The analysis engine. `src/git/`: revision resolution. `indexRepository` still returns the empty index until F05 Part B |
+| `packages/engine/src/parse/` | F03: `parseSources` (async) turns the files of one revision into entities, limitations and per-file records, and `enclosingEntity` finds what holds a position. It is not yet wired into `runIndexing`, whose parse stage is synchronous (F05 Part B) |
 | `packages/engine/src/pipelines/` | Stage types, `assembleIndex` (checks, drops bad edges, merges, sorts) and `runIndexing`, which take their stages as arguments |
 | `packages/engine/src/graph/` | `buildGraph` and `DependencyGraph`, `neighbours`, `GraphStore` and the in-memory store. It may not import `node:`, network or database packages, `apps` or other engine folders |
 | `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |
