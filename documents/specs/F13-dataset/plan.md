@@ -87,7 +87,7 @@ Each task is one commit and leaves `pnpm check` and, from T1, `pnpm check:py` pa
 
 **Part A** (T1 to T10, one or more pull requests, can start now)
 
-- [ ] **T1** The Python project, lockfile, `check:py`, the CI job and the test repository builder. `setup-uv` is pinned to a commit SHA. Show once on the pull request that a failing Python test turns both jobs red, and record the link here. Test: `test_repo_builder.py` (same SHAs on every run and system)
+- [x] **T1** The Python project, lockfile, `check:py`, the CI job and the test repository builder. `setup-uv` is pinned to a commit SHA. Show once on the pull request that a failing Python test turns both jobs red, and record the link here. Test: `test_repo_builder.py` (same SHAs on every run and system). Done: with a failing test both `python` jobs failed at the `pytest` step, on pull request 33: https://github.com/Bhaumik-05/ChangeScope/actions/runs/51931425725
 - [ ] **T2** Thin path, end to end: configuration, Git runner, history, message fixes, whole-file blame, `labels.jsonl`. Whole words only. Test: `test_end_to_end.py`, `test_fix_words.py`. Covers: AC1, AC3
 - [ ] **T3** The four eligibility rules, the cut-off, the full label row and the summary with every exclusion by reason and the two standing notes (labels are estimates; what `0` means). Test: `test_eligibility.py`, `test_label_row.py`. Covers: AC4, AC5, AC23
 - [ ] **T4** Which lines count: comments, blank lines, whitespace-only hunks, test and generated files, fixes that only add lines. The comment cases of the experiment become a table test. Test: `test_lines.py`. Covers: AC2, AC9
