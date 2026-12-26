@@ -281,3 +281,27 @@ describe('a configuration that cannot be read', () => {
     ]);
   });
 });
+
+describe('`IMPORTS` from the other forms', () => {
+  it.each([
+    ['`require`', 'main.js', "const lib = require('./lib');", "1:require('./lib')"],
+    ['`export … from`', 'main.ts', "export { f } from './lib';", "1:export { f } from './lib'"],
+    ['`export * from`', 'main.ts', "export * from './lib';", "1:export * from './lib'"],
+    ['`import()`', 'main.js', "export const load = () => import('./lib');", "1:import('./lib')"],
+    [
+      '`import type`',
+      'main.ts',
+      "import type { F } from './lib';",
+      "1:import type { F } from './lib'",
+    ],
+  ])('links the files for %s, with the statement as evidence', async (_, path, text, at) => {
+    const { rows } = await resolve([
+      file('lib.ts', 'export function f() {}\nexport type F = number;\n'),
+      file(path, `${text}\n`),
+    ]);
+
+    expect(rows.filter((row) => row.startsWith('IMPORTS'))).toEqual([
+      `IMPORTS ${path}|file|${path} -> lib.ts|file|lib.ts import @ ${at}`,
+    ]);
+  });
+});
