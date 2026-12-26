@@ -7,8 +7,8 @@ import type { IndexRequest, ResolverOutput, Stages } from './stages.ts';
  * as with a `ChangeScopeError`, stops the run with that error unchanged and no partial index is
  * returned. A limitation never stops the run: it ends up in `diagnostics` (SRS §3.7).
  */
-export function runIndexing(stages: Stages, request: IndexRequest): RepositoryIndex {
-  const snapshot = stages.snapshot(request);
+export async function runIndexing(stages: Stages, request: IndexRequest): Promise<RepositoryIndex> {
+  const snapshot = await stages.snapshot(request);
   const parse = stages.parse(snapshot);
   const outputs: ResolverOutput[] = [];
   for (const resolve of stages.resolvers) {

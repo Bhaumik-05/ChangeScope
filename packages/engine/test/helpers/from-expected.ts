@@ -115,7 +115,8 @@ export function stagesFromExpected(
       })),
       packages: entities
         .filter((e) => e.kind === 'package')
-        .map((e) => ({ path: e.path, layer: e.layer })),
+        .map((e) => ({ folder: e.path, layer: e.layer })),
+      configFiles: [],
       limitations: [],
     },
     parse: { entities, limitations: [], records: undefined },
