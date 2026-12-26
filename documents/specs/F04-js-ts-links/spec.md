@@ -50,7 +50,7 @@ A link to another file needs a chain of `import`, `require` or `export` from the
 | The binding leads to | Result |
 | --- | --- |
 | An entity | A dependency |
-| A parameter, a local variable, or a property that is not an entity | Nothing |
+| A parameter, a local variable, or a property that is not an entity | Nothing. This row does not apply to method calls, which follow "Calls with no proven target". |
 | A module-level or exported declaration that has no entity (a syntax error inside it, or a form F03 does not make) | Unresolved, `no-entity` |
 | A library, the runtime or the browser | External |
 
