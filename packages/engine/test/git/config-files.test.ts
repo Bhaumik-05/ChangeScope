@@ -93,7 +93,17 @@ describe('the files that are carried (AC12)', () => {
           './dist/base.json',
           7,
         ],
-        references: [{ path: 'bare.json' }, { path: '../above.json' }, { path: 7 }, null],
+        references: [
+          { path: '/absolute.json' },
+          { path: '\\absolute.json' },
+          { path: 'C:/absolute.json' },
+          { path: '../above.json' },
+          { path: 'a/../../above.json' },
+          { path: '..' },
+          { path: '' },
+          { path: 7 },
+          null,
+        ],
       }),
       'bare.json': '{}',
       'absolute.json': '{}',
@@ -105,6 +115,43 @@ describe('the files that are carried (AC12)', () => {
 
     expect(carried(snapshot)).toEqual(['tsconfig.json']);
     expect(limitations(snapshot)).toEqual([['NO_SUPPORTED_FILES', undefined]]);
+  });
+
+  it('follows a references path from the folder of its file, however it is written', async () => {
+    const large = json({ compilerOptions: { outDir: 'x'.repeat(200) } });
+    const snapshot = await snapshotOf(
+      {
+        'tsconfig.json': referring('packages/shared', 'configs/build.json'),
+        'configs/build.json': '{}',
+        'app/tsconfig.json': referring('build.json', 'nested/deep.json'),
+        'app/build.json': '{}',
+        'app/nested/deep.json': '{}',
+        // A decoy: `build.json` above is the one beside `app/tsconfig.json`.
+        'build.json': '{}',
+        // A folder means its `tsconfig.json`, which is carried by its name. Its size shows that it
+        // was reached.
+        'packages/shared/tsconfig.json': large,
+        'big/tsconfig.json': large,
+        'big/child/tsconfig.json': referring('..'),
+        'a.js': '',
+      },
+      { maxFileBytes: 100 },
+    );
+
+    expect(carried(snapshot)).toEqual([
+      'app/build.json',
+      'app/nested/deep.json',
+      'app/tsconfig.json',
+      'big/child/tsconfig.json',
+      'configs/build.json',
+      'tsconfig.json',
+    ]);
+    expect(limitations(snapshot)).toEqual([
+      ['CONFIG_NOT_READ', 'big/tsconfig.json'],
+      ['CONFIG_NOT_READ', 'packages/shared/tsconfig.json'],
+      ['FILE_TOO_LARGE', 'big/tsconfig.json'],
+      ['FILE_TOO_LARGE', 'packages/shared/tsconfig.json'],
+    ]);
   });
 
   it('reports a target that is too large', async () => {

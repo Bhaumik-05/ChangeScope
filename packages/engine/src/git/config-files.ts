@@ -26,17 +26,22 @@ function resolvePath(folder: string, target: string): string | undefined {
   return parts.join('/');
 }
 
-/** The relative targets of `extends` and `references`. A bare name is a package and is left out. */
+/**
+ * The targets of `extends` and `references` that may be followed. A bare name in `extends` is a
+ * package. A `references` path is always relative to the folder of its file, unless it is absolute.
+ */
 function targetsOf(json: unknown): { target: string; extended: boolean }[] {
   const fields = (json ?? {}) as { extends?: unknown; references?: unknown };
   const extended: unknown[] = [fields.extends].flat();
   const referenced = Array.isArray(fields.references)
     ? fields.references.map((reference) => (reference as { path?: unknown } | null)?.path)
     : [];
-  const relative = (value: unknown): value is string =>
+  const dotted = (value: unknown): value is string =>
     typeof value === 'string' && /^\.\.?\//.test(value);
+  const relative = (value: unknown): value is string =>
+    typeof value === 'string' && value !== '' && !/^([\\/]|[a-z]:)/i.test(value);
   return [
-    ...extended.filter(relative).map((target) => ({ target, extended: true })),
+    ...extended.filter(dotted).map((target) => ({ target, extended: true })),
     ...referenced.filter(relative).map((target) => ({ target, extended: false })),
   ];
 }
