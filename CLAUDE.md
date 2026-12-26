@@ -20,12 +20,13 @@ ChangeScope is an AI-powered code change impact analyzer for **MERN applications
 
 ## Commands
 
-You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinned in `package.json`. Run everything from the repository root. No database, queue or Python service is needed.
+You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinned in `package.json`. The Python service also needs [uv](https://docs.astral.sh/uv/) 0.14, which installs Python 3.14 itself. Run everything from the repository root. No database or queue is needed, and only `pnpm check:py` needs Python.
 
 | Command | Use |
 | --- | --- |
 | `pnpm install` | Install dependencies |
 | `pnpm check` | `typecheck`, `lint` and `test` together; CI runs it on pull requests, on Linux and Windows |
+| `pnpm check:py` | `ruff`, `mypy --strict` and `pytest` for `services/intelligence`; CI runs them in a separate job |
 | `pnpm typecheck` | Type-check with `tsc`; nothing is built |
 | `pnpm lint` | Biome: lint, format and import rules |
 | `pnpm exec biome check --write` | Apply Biome's safe fixes |
@@ -38,7 +39,7 @@ Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01, F03 and F05 Part A:
+What exists after F01, F03, F05 Part A and F13 T1:
 
 | Path | Holds |
 | --- | --- |
@@ -50,9 +51,10 @@ What exists after F01, F03 and F05 Part A:
 | `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |
 | `packages/fixtures-tools/` | Builds a fixture into a temporary Git repository; schema of `expected.json` |
 | `apps/runner/` | The `runner index` command |
+| `services/intelligence/` | Python project (`cs_intelligence`). F13 is building `dataset/`; its tests are in `tests/`, with a builder of small Git repositories |
 | `fixtures/mern-orders/` | The main sample project: `base/`, `head/` and the hand-written `expected.json` |
 
-Tests are in the `test/` folder of each package or app. `fixtures/` is data: it is not type-checked, linted, installed or run.
+Tests are in the `test/` folder of each package or app, and in `tests/` of the Python project. `fixtures/` is data: it is not type-checked, linted, installed or run.
 
 ## Feature workflow
 

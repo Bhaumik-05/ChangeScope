@@ -1,6 +1,6 @@
 # F13 — Dataset: repository choice, SZZ labels and the feature run
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Bhaumik-05, 2026-12-26
 Approved: plan, Raj Mevawala, 2026-12-26
 **Requirements:** FR-26. Runs the feature part of FR-27 over history (the features themselves are F12's; the embedding is F14's). Touches NFR-02, NFR-04, NFR-07, NFR-08, AC-08.
