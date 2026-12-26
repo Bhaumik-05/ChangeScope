@@ -15,6 +15,6 @@ def github_without_issues(monkeypatch: pytest.MonkeyPatch) -> None:
 def small_repositories_are_accepted(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Everywhere but in test_repositories.py, which tests acceptance itself."""
-    if request.path.name != "test_repositories.py":
+    """Not where acceptance itself runs: its own tests, and the confidentiality runs."""
+    if request.path.name not in ("test_repositories.py", "test_confidentiality.py"):
         monkeypatch.setattr("cs_intelligence.dataset.labels.rejections", lambda *_: [])
