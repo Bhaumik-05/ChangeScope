@@ -27,6 +27,7 @@ def label(
     folder: Path,
     repositories: Sequence[tuple[str, str, Sequence[str]]],
     unlicensed: Collection[str] = (),
+    options: Sequence[str] = (),
 ) -> tuple[int, list[dict[str, Any]], dict[str, Any]]:
     """Exit code, rows and summary. A repository is its name, head and extra commits to skip."""
     config = folder / "config.toml"
@@ -39,9 +40,19 @@ def label(
     config.write_text(f"cut_off = {CUT_OFF}\n{tables}", encoding="utf-8")
     out = folder / "out"
     status = main(
-        ["label", "--config", str(config), "--clones", str(folder / "clones"), "--out", str(out)]
+        [
+            "label",
+            "--config",
+            str(config),
+            "--clones",
+            str(folder / "clones"),
+            "--out",
+            str(out),
+            *options,
+        ]
     )
-    labels = (out / "labels.jsonl").read_bytes()
+    final = out / "labels.jsonl"
+    labels = (final if final.exists() else out / "labels.partial").read_bytes()
     summary = (out / "summary.json").read_bytes()
     assert b"\r" not in labels + summary
     return status, [json.loads(line) for line in labels.decode().splitlines()], json.loads(summary)

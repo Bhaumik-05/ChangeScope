@@ -72,6 +72,7 @@ def test_the_row_and_the_summary(tmp_path: Path) -> None:
                 "blame_failures": 0,
                 "blame_failed": [],
                 "dropped_listed_commits": 0,
+                "issue_unknown": 0,
                 "defect_inducing": 1,
                 "clean": 1,
                 "class_balance": 0.5,

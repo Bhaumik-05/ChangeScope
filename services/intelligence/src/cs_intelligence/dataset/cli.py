@@ -30,6 +30,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     label.add_argument(
         "--cache", type=Path, help="folder for GitHub answers (default: <out>/cache)"
     )
+    label.add_argument(
+        "--accept-unknowns",
+        action="store_true",
+        help="write labels.jsonl although some GitHub lookups failed",
+    )
     args = parser.parse_args(argv)
     cache = args.cache or args.out / "cache"
     token = os.environ.get("GITHUB_TOKEN")
@@ -37,13 +42,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     config = load_config(args.config)
     rows, summaries = [], []
     status = 0
+    unknown = 0
     for repository in config.repositories:
         # A new pinned head needs new answers: its pull requests may not be in the old ones.
         answers = cache / repository.name / f"{repository.head}.jsonl"
         connect = partial(_connect, repository.name, token, answers)
         try:
             with open_git(args.clones / repository.name) as git:
-                labelled, summary = label_repository(git, repository, config, connect)
+                traces = cache / repository.name
+                labelled, summary, failure = label_repository(
+                    git, repository, config, connect, traces
+                )
         except RepositoryError as error:
             # This repository gets no labels; the others are still labelled.
             print(f"{repository.name}: {error}", file=sys.stderr)
@@ -51,9 +60,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             status = 1
         for condition in summary.get("rejected", ()):
             print(f"{repository.name}: rejected: {condition}", file=sys.stderr)
+        if summary.get("issue_unknown"):
+            print(
+                f"{repository.name}: ISSUE_UNKNOWN for {summary['issue_unknown']} commits: "
+                f"{failure}. Run again to resume.",
+                file=sys.stderr,
+            )
+            unknown += summary["issue_unknown"]
         rows += labelled
         summaries.append(summary)
-    write_labels(args.out / "labels.jsonl", rows)
+    final, partial_file = args.out / "labels.jsonl", args.out / "labels.partial"
+    if unknown and not args.accept_unknowns:
+        status = 1
+        written, stale = partial_file, final
+    else:
+        written, stale = final, partial_file
+    write_labels(written, rows)
+    # A file of the other kind is from an earlier run and no longer describes these repositories.
+    stale.unlink(missing_ok=True)
     write_summary(args.out / "summary.json", summaries)
     return status
 

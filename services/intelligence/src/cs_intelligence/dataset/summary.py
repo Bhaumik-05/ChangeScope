@@ -31,6 +31,7 @@ def repository_summary(
     inducing_excluded: Counter[str],
     blame_failed: list[dict[str, str]],
     dropped_listed_commits: int,
+    issue_unknown: int,
 ) -> dict[str, Any]:
     """`excluded` counts commits without a row; `inducing_excluded` those a fix was traced to."""
     labels = list(labels)
@@ -48,6 +49,7 @@ def repository_summary(
         "blame_failures": len(blame_failed),
         "blame_failed": sorted(blame_failed, key=lambda f: (f["fix_sha"], f["path"])),
         "dropped_listed_commits": dropped_listed_commits,
+        "issue_unknown": issue_unknown,
     }
 
 

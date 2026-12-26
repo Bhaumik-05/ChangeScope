@@ -7,8 +7,9 @@ and nowhere else.
 
 import http.client
 import json
+import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -51,8 +52,9 @@ _PARENT = """object(oid: "{sha}") {{
 class GitHubError(RepositoryError):
     """An answer is missing. Nothing of the request or the response is kept in the error."""
 
-    def __init__(self) -> None:
+    def __init__(self, cause: str = "GitHub request failed") -> None:
         super().__init__("ISSUE_UNKNOWN")
+        self.cause = cause
 
 
 def post(query: str, variables: dict[str, Any], token: str) -> dict[str, Any]:
@@ -62,11 +64,18 @@ def post(query: str, variables: dict[str, Any], token: str) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             answer = json.load(response)
+    except urllib.error.HTTPError as error:
+        limited = error.code in (403, 429)
+        raise GitHubError("GitHub rate limit") if limited else GitHubError() from None
     except OSError, ValueError, http.client.HTTPException:
         raise GitHubError from None
-    if answer.get("errors") or not isinstance(answer.get("data"), dict):
+    errors = answer.get("errors")
+    if errors:
+        limited = any(entry.get("type") == "RATE_LIMITED" for entry in errors)
+        raise GitHubError("GitHub rate limit") if limited else GitHubError()
+    data = answer.get("data")
+    if not isinstance(data, dict):
         raise GitHubError
-    data: dict[str, Any] = answer["data"]
     return data
 
 
@@ -77,6 +86,17 @@ class Issue:
     labels: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Links:
+    closes: dict[str, set[int]]
+    """For each commit that a merged pull request landed as, the issues the request closes."""
+    found: set[str]
+    """Commits some listed pull request is known to belong to."""
+    undecided: set[str]
+    """Commits whose pull request could not be told apart from a rebase."""
+    complete: bool
+
+
 class GitHub:
     """One repository's answers: from the cache, and from GitHub for what it lacks."""
 
@@ -84,27 +104,37 @@ class GitHub:
         self._owner, self._name = repository.split("/")
         self._token = token
         self._cache = cache
+        self.failure: str | None = None
+        """Why the first failed lookup failed. No further request is made after it."""
+        self.issues_complete = False
         found = [r for r in cache.records if r["type"] == "repository"]
         if not found:
-            answer = self._ask(_REPOSITORY, {})
-            record = {"type": "repository", "id": answer["id"], "name": answer["nameWithOwner"]}
-            cache.append(record)
-            found = [record]
-        self._id: str = found[0]["id"]
-        self.names = {repository.casefold(), found[0]["name"].casefold()}
+            try:
+                answer = self._ask(_REPOSITORY, {})
+            except GitHubError:
+                pass
+            else:
+                record = {"type": "repository", "id": answer["id"], "name": answer["nameWithOwner"]}
+                cache.append(record)
+                found = [record]
+        self._id: str | None = found[0]["id"] if found else None
+        self.names = {repository.casefold(), *(r["name"].casefold() for r in found)}
         """The names a commit message may use for this repository."""
 
     def issues(self) -> dict[int, Issue]:
+        """Every issue, or those listed before a failure, when `issues_complete` stays false."""
+        items, self.issues_complete = self._pages("issues", _ISSUES, "issues", self._issue)
         return {
             item["number"]: Issue(
                 datetime.fromisoformat(item["created"]).timestamp(), tuple(item["labels"])
             )
-            for item in self._pages("issues", _ISSUES, "issues", self._issue)
+            for item in items
         }
 
-    def closing_links(self, commits: list[Commit]) -> dict[str, set[int]]:
-        """For each commit that a merged pull request landed as, the issues the request closes."""
-        pulls = [p for p in self._pages("pulls", _PULLS, "pullRequests", self._pull) if p["closes"]]
+    def closing_links(self, commits: list[Commit]) -> Links:
+        listed, complete = self._pages("pulls", _PULLS, "pullRequests", self._pull)
+        found = {sha for p in listed for sha in (p["merge"], p["head"]) if sha}
+        pulls = [p for p in listed if p["closes"]]
         history = {commit.sha: commit for commit in commits}
 
         def single_parent(sha: str | None) -> str | None:
@@ -115,7 +145,8 @@ class GitHub:
         parents = {p["number"]: single_parent(p["merge"]) for p in pulls if p["commits"] > 1}
         of_parent = self._pulls_of({sha for sha in parents.values() if sha})
 
-        links: dict[str, set[int]] = {}
+        closes: dict[str, set[int]] = {}
+        undecided: set[str] = set()
         for pull in pulls:
             number, merge = pull["number"], pull["merge"]
             landed = None
@@ -127,14 +158,16 @@ class GitHub:
                     landed = pull["head"]
             else:
                 parent = parents[number]
-                if parent and number not in of_parent[parent]:
+                if parent and parent not in of_parent:
+                    undecided.add(merge)
+                elif parent and number not in of_parent[parent]:
                     landed = merge
             if landed:
-                links.setdefault(landed, set()).update(pull["closes"])
-        return links
+                closes.setdefault(landed, set()).update(pull["closes"])
+        return Links(closes, found, undecided, complete)
 
     def _pulls_of(self, shas: set[str]) -> dict[str, set[int]]:
-        """The pull requests each commit belongs to."""
+        """The pull requests each commit belongs to, for the commits that could be looked up."""
         known: dict[str, list[int]] = {}
         for record in self._cache.records:
             if record["type"] == "parents":
@@ -148,16 +181,19 @@ class GitHub:
                 "query Parents($owner: String!, $name: String!) {\n"
                 f"  repository(owner: $owner, name: $name) {{\n{fields}\n  }}\n}}"
             )
-            answer = self._ask(query, {})
-            items = {}
-            for n, sha in enumerate(batch):
-                if answer.get(f"c{n}") is None:
+            try:
+                answer = self._ask(query, {})
+                if any(answer.get(f"c{n}") is None for n in range(len(batch))):
                     raise GitHubError
-                nodes = answer[f"c{n}"]["associatedPullRequests"]["nodes"]
-                items[sha] = self._of_this_repository(nodes)
+            except GitHubError:
+                break
+            items = {
+                sha: self._of_this_repository(answer[f"c{n}"]["associatedPullRequests"]["nodes"])
+                for n, sha in enumerate(batch)
+            }
             self._cache.append({"type": "parents", "items": items})
             known.update(items)
-        return {sha: set(known[sha]) for sha in shas}
+        return {sha: set(known[sha]) for sha in shas if sha in known}
 
     def _pages(
         self,
@@ -165,12 +201,15 @@ class GitHub:
         query: str,
         field: str,
         derive: Callable[[dict[str, Any]], dict[str, Any]],
-    ) -> Iterator[dict[str, Any]]:
-        """Every item of a list. A cached page is not asked for again."""
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """The items of a list, and whether it is complete. A cached page is not asked again."""
         pages = [r for r in self._cache.records if r["type"] == kind]
         while not pages or pages[-1]["next"] is not None:
             after = pages[-1]["next"] if pages else None
-            answer = self._ask(query, {"after": after})[field]
+            try:
+                answer = self._ask(query, {"after": after})[field]
+            except GitHubError:
+                break
             info = answer["pageInfo"]
             page = {
                 "type": kind,
@@ -179,16 +218,23 @@ class GitHub:
             }
             self._cache.append(page)
             pages.append(page)
-        for page in pages:
-            yield from page["items"]
+        complete = bool(pages) and pages[-1]["next"] is None
+        return [item for page in pages for item in page["items"]], complete
 
     def _ask(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        if not self._token:
-            raise GitHubError
+        if self.failure is None and not self._token:
+            self.failure = "no GitHub token"
+        if self.failure is not None:
+            raise GitHubError(self.failure)
+        assert self._token
         variables = {"owner": self._owner, "name": self._name, **variables}
-        answer: dict[str, Any] | None = post(query, variables, self._token).get("repository")
-        if answer is None:
-            raise GitHubError
+        try:
+            answer: dict[str, Any] | None = post(query, variables, self._token).get("repository")
+            if answer is None:
+                raise GitHubError
+        except GitHubError as error:
+            self.failure = error.cause
+            raise
         return answer
 
     def _issue(self, node: dict[str, Any]) -> dict[str, Any]:

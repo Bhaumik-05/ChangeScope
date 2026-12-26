@@ -6,6 +6,8 @@ Every name in it is invented. No test uses the network.
 import re
 from typing import Any
 
+from cs_intelligence.dataset.github import GitHubError
+
 REPOSITORY_ID = "R_1"
 
 
@@ -45,7 +47,11 @@ class FakeGitHub:
         pulls_of_commit: dict[str, list[int]] | None = None,
         name: str = "acme/shop",
         page: int = 100,
+        fails: dict[str, int] | None = None,
     ) -> None:
+        """`fails` maps a query to the number of answers it gives before the rate limit."""
+        self.fails = fails or {}
+        self.asked: list[str] = []
         self.issues = issues or []
         self.pulls = pulls or []
         self.pulls_of_commit = pulls_of_commit or {}
@@ -56,6 +62,9 @@ class FakeGitHub:
     def __call__(self, query: str, variables: dict[str, Any], token: str) -> dict[str, Any]:
         self.tokens.append(token)
         operation = query.split("(", 1)[0].split()[-1]
+        if self.asked.count(operation) >= self.fails.get(operation, len(self.asked) + 1):
+            raise GitHubError("GitHub rate limit")
+        self.asked.append(operation)
         if operation == "Repository":
             return {"repository": {"id": REPOSITORY_ID, "nameWithOwner": self.name}}
         if operation == "Issues":
