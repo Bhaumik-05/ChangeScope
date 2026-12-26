@@ -4,7 +4,7 @@
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, dhruvrajsinh9765, 2026-12-25
 **Requirements:** FR-14, FR-15 (in-memory part), FR-16; groundwork for FR-17 and NFR-03
-**Depends on:** F01 (Verified). Part A needs nothing else. Part B needs F02, F03 and F04 (F02 and F04 have no spec yet; F03 is Approved).
+**Depends on:** F01 (Verified). Part A needs nothing else. Part B needs F02, F03 and F04 (F02 is Building, F03 is Shipped, F04 is Approved).
 **Owner:** Bhaumik
 
 ## Goal
@@ -122,7 +122,7 @@ The index holds no source text beyond the two fragments the schema allows (NFR-0
 
 ### Indexing function (FR-16)
 
-`runIndexing(stages, request)` runs: snapshot → parse → resolvers in their fixed order, each given the earlier outputs → `assembleIndex`. The snapshot stage may return its result or a promise of it, because reading from Git and loading the grammars are asynchronous; `runIndexing` awaits it and returns a promise of the index. The stages are passed in, so the function is tested without Git or a parser. The request is a repository and a ref (or commit SHA) only. It needs no pull request, branch or second revision.
+`runIndexing(stages, request)` runs: snapshot → parse → resolvers in their fixed order, each given the earlier outputs → `assembleIndex`. The snapshot stage may return its result or a promise of it, and the parse stage returns a promise, because reading from Git, loading the grammars and `parseSources` are asynchronous; `runIndexing` awaits both and returns a promise of the index. The stages are passed in, so the function is tested without Git or a parser. The request is a repository and a ref (or commit SHA) only. It needs no pull request, branch or second revision.
 
 - A stage that fails with a `ChangeScopeError` stops the run with that error unchanged. No partial index is returned.
 - A limitation from a stage never stops the run (SRS §3.7).
@@ -145,7 +145,7 @@ The index holds no source text beyond the two fragments the schema allows (NFR-0
 
 When F02, F03 and F04 are Shipped:
 
-- The default stages call F02 (snapshot), F03 (parse) and the F04 resolver. `indexRepository(path, ref)` returns the real index and the `NOT_IMPLEMENTED` limitation is gone. F10 and F11 resolvers are added to the list by their features.
+- The default stages call F02 (snapshot), F03 (parse) and the F04 resolver. `indexRepository(path, ref)` returns a promise of the real index, the runner awaits it, and the `NOT_IMPLEMENTED` limitation is gone. F10 and F11 resolvers are added to the list by their features.
 - Until F10 and F11 ship, the rows of `expected.json` that they own are known to be missing (table below). They are not hidden: AC16 states the exact difference.
 - The runner prints the index, as before.
 
@@ -195,7 +195,7 @@ Each one can be checked by a test. Never renumber them.
 - **AC10** (FR-15) Given the exported conformance suite, then the in-memory store passes it, and the suite itself fails when run against a deliberately wrong store (for example one that returns outgoing edges for `incoming`).
 - **AC11** (NFR-03, FR-17 groundwork) Given `OrderSchema` in the hand-written base graph, when walking `incoming` with `maxDepth` 10, then the result is exactly these nine nodes: `OrderSchema` 0, `Order` 1, `createOrder` 2, `POST /api/orders` 3, `placeOrder` 4, `Checkout` 5, `main.jsx` and `Checkout.test.tsx` 6, `index.html` 7. Each node is visited once, `truncated` is empty, and the edges are those between them. (Distances 1 to 5 equal the `expected.json` impacts. At 6 and 7 the plain walk adds `Checkout.test.tsx`, which F07 skips as a test-file edge. This is not impact analysis.) With `maxDepth` 3 the result is `OrderSchema`, `Order`, `createOrder` and `POST /api/orders`, and `truncated` is `DEPTH`. With `maxDepth` 10 and `maxNodes` 2 it holds `OrderSchema` and `Order` and `truncated` is `NODES` (at the default depth 1 it would also list `DEPTH`, because `createOrder` lies one step further). With both set to cut (`maxDepth` 3 and `maxNodes` 2), `truncated` lists both. A depth of 50 is lowered to 10 and 5,000 nodes to 300, both are listed in `limitsApplied`, and neither marks a complete result as truncated. With `limits` set to depth 2, a request for depth 5 is lowered to 2.
 - **AC12** (NFR-03) Given a layer filter of `server` on a walk from `OrderSchema` over `incoming`, then no `client` node is returned, the walk does not pass through one, and `truncated` is empty because filtered nodes are not counted as left out. A start entity of another layer than the filter is still returned. An unknown ID fails with `ENTITY_NOT_FOUND`.
-- **AC13** (FR-16) Given fake stages built from the hand-written base data and recorded calls, when `runIndexing` runs, then the stages run in the order snapshot, parse, each resolver, assemble; each resolver receives the earlier outputs; the result passes `RepositoryIndexSchema`; its entity keys equal those of `expected.json`; its dependencies equal its 26 `source, target, type, status` rows; its unresolved list is empty; and the request needed only a path and a ref. Given a stage that throws a `ChangeScopeError`, then the run fails with that error and returns no index.
+- **AC13** (FR-16) Given fake stages built from the hand-written base data, whose parse stage returns a promise, and recorded calls, when `runIndexing` runs, then the stages run in the order snapshot, parse, each resolver, assemble, with the parse result awaited before the first resolver runs; each resolver receives the earlier outputs; the result passes `RepositoryIndexSchema`; its entity keys equal those of `expected.json`; its dependencies equal its 26 `source, target, type, status` rows; its unresolved list is empty; and the request needed only a path and a ref. Given a stage that throws a `ChangeScopeError`, then the run fails with that error and returns no index.
 - **AC14** (NFR-02, NFR-06) Given a snapshot whose file text and configuration text (`configFiles`) each contain a unique marker string, and a stage that returns a `PARSE_ERROR` limitation and one `INLINE_CODE_NOT_ANALYZED` limitation, then the serialized index contains neither marker, no configuration text and no other text beyond the allowed fragments, and `diagnostics` holds both limitations, sorted. Given stages that return no files at all, then the index is valid and empty, with their limitation.
 - **AC15** (NFR-01, NFR-04) Given the files under `packages/engine/src/graph/`, then a Biome override fails `pnpm lint` when one imports a `node:` module, a network or database package, `apps`, or any engine folder other than `graph/` itself and the contracts, and a test that scans their import specifiers agrees. `assembleIndex` and `runIndexing` live in `packages/engine/src/pipelines/` and are covered by AC5, AC7 and AC13 with injected stages only. Importing a module outside these rules is the only thing this criterion checks; it makes no claim about transitive imports.
 
