@@ -115,6 +115,13 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
       if (!table) return 'opaque';
       const own = table.named.get(name);
       if (own) {
+        // A clash of the module that a name is passed on from is still a clash here.
+        for (const exported of own) {
+          if (!('from' in exported) || exported.name === undefined) continue;
+          const target = resolve(path, exported.from);
+          const passed = target === undefined ? undefined : lookup(target, exported.name, asType);
+          if (passed && passed !== 'opaque' && passed.conflict) return passed;
+        }
         const values = own.flatMap((exported) => exportedValues(path, exported, asType));
         return values.length > 0 ? { values } : 'opaque';
       }
@@ -375,6 +382,47 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     return undefined;
   }
 
+  /**
+   * Whether what is written rests on an import of a module of the project that leads to nothing,
+   * such as a name that two `export *` give. The compiler picks one of them, so what it says of
+   * such a value is not used.
+   */
+  function leadsNowhere(written: ts.Node): boolean {
+    return guarded(written, false, () => {
+      if (ts.isExpression(written) && unwrap(written) !== written) {
+        return leadsNowhere(unwrap(written));
+      }
+      if (ts.isPropertyAccessExpression(written) || ts.isNewExpression(written)) {
+        return leadsNowhere(written.expression);
+      }
+      if (
+        written.kind === ts.SyntaxKind.ThisKeyword ||
+        written.kind === ts.SyntaxKind.SuperKeyword
+      ) {
+        const owner = ts.findAncestor(written.parent, ts.isClassLike);
+        const clause = owner?.heritageClauses?.find(
+          (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
+        );
+        const base = clause?.types[0]?.expression;
+        return !!base && leadsNowhere(base);
+      }
+      if (!ts.isIdentifier(written)) return false;
+      const declaration = symbolOf(written)?.declarations?.[0];
+      if (!declaration) return false;
+      const specifier = importedSpecifier(declaration);
+      if (specifier !== undefined) {
+        const from = pathOf(declaration.getSourceFile()) ?? '';
+        return resolve(from, specifier) !== undefined && named(written).length === 0;
+      }
+      if (ts.isVariableDeclaration(declaration) || ts.isParameter(declaration)) {
+        const { type, initializer } = declaration;
+        if (type) return ts.isTypeReferenceNode(type) && leadsNowhere(type.typeName);
+        return !!initializer && leadsNowhere(initializer);
+      }
+      return false;
+    });
+  }
+
   /*
    * Whether what is written leads out of the project: to a package that a module of the project
    * passes on, however many modules there are in between. Nothing is known of what the package
@@ -467,5 +515,14 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     });
   }
 
-  return { lookup, step, named, evaluate, member, wholeOf, leadsOut: writtenLeadsOut };
+  return {
+    lookup,
+    step,
+    named,
+    evaluate,
+    member,
+    wholeOf,
+    leadsNowhere,
+    leadsOut: writtenLeadsOut,
+  };
 }

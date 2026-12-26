@@ -346,7 +346,7 @@ export function resolveScripts({
         return ts.isIdentifier(name) ? onlyTarget(follow.named(name, asType), from) : undefined;
       }
       // Nothing that is read from a global is linked, whatever type the compiler gives it.
-      if (startsAtGlobal(owner)) return undefined;
+      if (startsAtGlobal(owner) || follow.leadsNowhere(owner)) return undefined;
       const base = ts.isIdentifier(owner)
         ? follow.named(owner, asType ? undefined : false)[0]
         : ts.isQualifiedName(owner)
