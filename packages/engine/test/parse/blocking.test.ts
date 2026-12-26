@@ -183,3 +183,28 @@ describe('quotes inside what the parser does not read (AC9)', () => {
     );
   });
 });
+
+describe('`&` and the class before it (AC11)', () => {
+  it.each(['.dark &', '.dark > &', '.dark>&', '.dark\n&'])(
+    'keeps the class in %j',
+    async (selector) => {
+      const found = await names('a.css', `.card {\n  ${selector} { color: red }\n}`);
+
+      expect(found.sort()).toEqual(['.card', '.dark']);
+    },
+  );
+
+  // A known limitation: it is rejected, and no name is made up from it.
+  it.each(['.dark&', '.dark&:hover', '.dark&.on'])(
+    'reports %j and names no class that the file does not have',
+    async (selector) => {
+      const { entities, limitations } = await parse(
+        'a.css',
+        `.card {\n  ${selector} { color: red }\n}`,
+      );
+
+      expect(limitations.map((l) => l.code)).toContain('PARSE_ERROR');
+      expect(entities.map((e) => e.name)).not.toContain('.darka');
+    },
+  );
+});

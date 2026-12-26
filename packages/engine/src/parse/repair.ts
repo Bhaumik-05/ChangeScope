@@ -176,8 +176,9 @@ const unreadable = new RegExp(
     `(?<atRule>@(?:apply|source|config|plugin|reference|custom-variant|utility)\\s+)${preludePart}(?:\\s*${preludePart})*`,
     // `source()`, `prefix()` and `layer()` after `@import`.
     `(?<modifier>\\b)(?:source|prefix|layer)\\((?:${cssString}|[^;{}"'()])*\\)(?=[^;{}]*;)`,
-    // `&` after another selector, as in `.dark &:hover`. A leading one parses as it is.
-    /(?<nesting>)&(?=[\s.:#[,{>+~)])(?<=[^\s{};,&]\s{0,64}&)/.source,
+    // `&` after another selector, as in `.dark &:hover`. A leading one parses as it is. A space or
+    // a combinator must stand before it: in `.dark&` the letter would become part of the class.
+    /(?<nesting>)&(?=[\s.:#[,{>+~)])(?<=(?:[^\s{};,&]\s{1,64}|[>+~])&)/.source,
     // The `*` of `--color-*: initial`.
     /(?<namespace>--(?:[\w-]{0,64}-)?)\*(?=\s*:)/.source,
   ].join('|'),
