@@ -2,8 +2,17 @@ import { isUtf8 } from 'node:buffer';
 import { ChangeScopeError, type Limitation } from '@cs/contracts';
 import { loadParsers } from '../parse/grammars.ts';
 import type { SnapshotResult } from '../pipelines/stages.ts';
+import { readConfigFiles } from './config-files.ts';
 import { readManifests } from './manifests.ts';
-import { compare, fileName, fileTypeOf, folderOf, packageOf, parsableTypes } from './paths.ts';
+import {
+  compare,
+  fileName,
+  fileTypeOf,
+  folderOf,
+  isConfigName,
+  packageOf,
+  parsableTypes,
+} from './paths.ts';
 import { resolveCommit } from './resolve.ts';
 import { assignRole, layerOfRole } from './roles.ts';
 import { readGit } from './run.ts';
@@ -95,24 +104,39 @@ export async function readSnapshot(
   const sha = resolveCommit(repositoryPath, commitSha);
   const entries = await readTree(repositoryPath, sha);
 
-  const { reasons, limitations } = findSkipped(entries, { ...defaultLimits, ...options });
+  const limits = { ...defaultLimits, ...options };
+  const { reasons, limitations } = findSkipped(entries, limits);
   const kept = entries.filter((entry) => !reasons.has(entry.path));
   const isManifest = (path: string) => fileName(path) === 'package.json';
   const packageFolders = new Set(
     kept.filter((entry) => isManifest(entry.path)).map((entry) => folderOf(entry.path)),
   );
   const isSource = (path: string) => parsableTypes.has(fileTypeOf(path));
-  const read = kept.filter((entry) => isSource(entry.path) || isManifest(entry.path));
-  const blobs = await readTexts(
-    repositoryPath,
-    read.map((entry) => entry.objectId),
-  );
-  const texts = read.map((entry, index) => ({
-    path: entry.path,
-    text: blobs[index]?.text ?? '',
-    valid: blobs[index]?.valid ?? true,
-  }));
+  const isConfig = (path: string) => isConfigName(fileName(path));
+  const read = async (wanted: TreeEntry[]) => {
+    const blobs = await readTexts(
+      repositoryPath,
+      wanted.map((entry) => entry.objectId),
+    );
+    return wanted.map((entry, index) => ({
+      path: entry.path,
+      text: blobs[index]?.text ?? '',
+      valid: blobs[index]?.valid ?? true,
+    }));
+  };
+  const texts = await read(kept.filter((entry) => isSource(entry.path) || isConfig(entry.path)));
   const manifests = readManifests(texts.filter((file) => isManifest(file.path)));
+  const config = await readConfigFiles(
+    texts.filter((file) => isConfig(file.path)),
+    entries,
+    reasons,
+    limits.maxFileBytes,
+    read,
+  );
+  // A file may be both parsed and handed over, so each is reported once.
+  const invalid = new Set(
+    [...texts, ...config.files].filter((file) => !file.valid).map((file) => file.path),
+  );
 
   const parsers = await loadParsers();
   const sources = new Map(
@@ -153,17 +177,16 @@ export async function readSnapshot(
       return [{ path, package: folder, layer: layerOfRole(role), fileType, text }];
     }),
     packages: manifests.packages,
-    configFiles: [],
+    configFiles: config.files.map(({ path, text }) => ({ path, text })),
     limitations: [
       ...limitations,
       ...manifests.limitations,
-      ...texts
-        .filter((file) => !file.valid)
-        .map(({ path }) => ({
-          code: 'INVALID_UTF8',
-          message: 'The file is not valid UTF-8. Unreadable bytes were replaced.',
-          path,
-        })),
+      ...config.limitations,
+      ...[...invalid].sort(compare).map((path) => ({
+        code: 'INVALID_UTF8',
+        message: 'The file is not valid UTF-8. Unreadable bytes were replaced.',
+        path,
+      })),
       ...typeLimitations(kept),
     ],
   };
