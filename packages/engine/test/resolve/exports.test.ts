@@ -222,11 +222,15 @@ describe('a name that the module does not export (AC6)', () => {
   });
 
   it('is not reported for a value that cannot be looked into', async () => {
-    const { unresolved } = await resolve([
-      file('m.js', lines("const db = require('mongoose');", "module.exports = db.model('x');")),
-      file('star.ts', "export * from 'some-package';\n"),
-      file('u.js', lines("const { find } = require('./m');", "import { any } from './star';")),
-    ]);
+    const { unresolved } = await resolve(
+      [
+        file('m.js', lines("const db = require('mongoose');", "module.exports = db.model('x');")),
+        file('star.ts', "export * from 'some-package';\n"),
+        file('u.js', lines("const { find } = require('./m');", "import { any } from './star';")),
+      ],
+      ['.'],
+      { configs: { 'package.json': '{"dependencies":{"mongoose":"8","some-package":"1"}}' } },
+    );
 
     expect(unresolved).toEqual([]);
   });

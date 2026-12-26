@@ -8,9 +8,10 @@ import {
 import ts from 'typescript';
 import { enclosingEntity } from '../parse/enclosing.ts';
 import type { ResolverOutput } from '../pipelines/stages.ts';
+import { readConfigs } from './config.ts';
 import { type Found, follower, means, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
-import { relativeModule } from './modules.ts';
+import { moduleResolver } from './modules.ts';
 import { createSources } from './program.ts';
 import type { ScriptInput } from './types.ts';
 import { type UseKind, usesIn } from './uses.ts';
@@ -118,7 +119,12 @@ function ownersOf(entities: readonly Entity[], path: string, at: Range, called: 
  * The dependencies between the JavaScript and TypeScript entities of one revision (FR-11, FR-13).
  * Nothing of the repository is executed or read from disk.
  */
-export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutput {
+export function resolveScripts({
+  files: tree,
+  parsable,
+  configs,
+  parsed,
+}: ScriptInput): ResolverOutput {
   const files = parsed.files
     .filter((file) => scriptGrammars.has(file.grammar))
     .sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -128,9 +134,18 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
       .filter((file) => scripts.has(file.path))
       .map((file) => [file.path, file.text.replace(/^\uFEFF/, '')]),
   );
-  const sources = createSources(texts, (from, specifier) =>
-    relativeModule(from, specifier, scripts),
-  );
+  const read = readConfigs(configs);
+  const moduleOf = moduleResolver({
+    scripts,
+    files: new Set(tree.map((file) => file.path)),
+    configs: read,
+  });
+  /** The script file that a specifier names, or nothing. */
+  const scriptOf = (from: string, specifier: string) => {
+    const module = moduleOf(from, specifier);
+    return module.kind === 'script' ? module.path : undefined;
+  };
+  const sources = createSources(texts, scriptOf);
   const entityOf = entityJoin(sources, files);
   const rangeOf = rangesOf();
 
@@ -168,7 +183,7 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
     imports.set(file.path, targets);
     for (const { specifier, range } of file.imports) {
       if (specifier === undefined) continue;
-      const target = relativeModule(file.path, specifier, scripts);
+      const target = scriptOf(file.path, specifier);
       if (target === undefined) continue;
       targets.add(target);
       link('IMPORTS', 'import', fileEntity(file.path)?.id, fileEntity(target)?.id, range);
@@ -176,10 +191,7 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
   }
   const reaches = reachable(imports);
 
-  const follow = follower({
-    ...sources,
-    resolve: (from, specifier) => relativeModule(from, specifier, scripts),
-  });
+  const follow = follower({ ...sources, resolve: scriptOf });
 
   /** The entity of a value, when the file has a path of imports to it. */
   function targetOf(value: Value, from: string): string | undefined {
@@ -215,7 +227,7 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
     return (name: ts.Node, asType: boolean): string | undefined => {
       // A module that is named, as in `lazy(() => import('m'))`, stands for its default export.
       if (ts.isStringLiteralLike(name)) {
-        const target = relativeModule(from, name.text, scripts);
+        const target = scriptOf(from, name.text);
         const found = target === undefined ? undefined : follow.lookup(target, 'default', false);
         return found && found !== 'opaque' ? onlyTarget(found.values, from) : undefined;
       }
@@ -245,16 +257,45 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
     };
   }
 
-  /** A name that a file takes from a module, and the module does not have, is reported once. */
+  const unresolved = new Map<string, UnresolvedReference>();
+  function report(
+    reason: string,
+    sourceId: string,
+    text: string,
+    range: Range,
+    candidates: string[],
+  ) {
+    const reference = {
+      sourceId,
+      expression: shorten(textAt(text, range)),
+      reason,
+      range,
+      candidateTargetIds: candidates.sort(),
+    };
+    unresolved.set(JSON.stringify(reference), reference);
+  }
+
+  /**
+   * A module that is not found, and a name that a module does not have, are reported once, at the
+   * import.
+   */
   function checkImports({ path, imports: records }: (typeof files)[number]) {
     const file = sources.sourceFile(path);
     const source = fileEntity(path);
     if (!file || !source) return;
     const text = file.text;
     for (const { specifier, names, range } of records) {
-      if (specifier === undefined) continue;
-      const target = relativeModule(path, specifier, scripts);
-      if (target === undefined) continue;
+      if (specifier === undefined) {
+        report('computed-module', source.id, text, range, []);
+        continue;
+      }
+      const module = moduleOf(path, specifier);
+      if (module.kind === 'unresolved') {
+        const candidates = module.candidates.flatMap((c) => fileEntity(c)?.id ?? []);
+        report(module.reason, source.id, text, range, candidates);
+      }
+      if (module.kind !== 'script') continue;
+      const target = module.path;
       for (const { imported, members = [] } of names) {
         let value: Value | undefined = follow.wholeOf(target);
         for (const name of imported === '*' ? members : [imported, ...members]) {
@@ -282,24 +323,6 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
     }
   }
 
-  const unresolved = new Map<string, UnresolvedReference>();
-  function report(
-    reason: string,
-    sourceId: string,
-    text: string,
-    range: Range,
-    candidates: string[],
-  ) {
-    const reference = {
-      sourceId,
-      expression: shorten(textAt(text, range)),
-      reason,
-      range,
-      candidateTargetIds: candidates.sort(),
-    };
-    unresolved.set(JSON.stringify(reference), reference);
-  }
-
   for (const file of files) checkImports(file);
 
   for (const { path } of files) {
@@ -324,6 +347,6 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
     dependencies,
     unresolvedReferences: [...unresolved.values()],
     externalCallCount: 0,
-    limitations: [],
+    limitations: read.limitations,
   };
 }

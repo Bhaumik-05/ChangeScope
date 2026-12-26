@@ -8,6 +8,15 @@ export function file(path: string, text: string): ParseFile {
   return { path, package: '.', layer: 'unclassified', fileType: path.split('.').pop() ?? '', text };
 }
 
+const sourceFile = (path: string) => ({
+  path,
+  package: '.',
+  fileType: path.split('.').pop() ?? '',
+  role: 'source',
+  roleEvidence: [],
+  contentHash: path,
+});
+
 /** `line:text` of a range, so an expected range is written by hand as the code it covers. */
 function covered(text: string, { startLine, startColumn, endLine, endColumn }: Range): string {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
@@ -19,15 +28,20 @@ function covered(text: string, { startLine, startColumn, endLine, endColumn }: R
 }
 
 /** Parses and resolves, and writes each dependency as `type source -> target rule @ line:text`. */
-export async function resolve(files: ParseFile[], folders: string[] = ['.']) {
+export async function resolve(
+  files: ParseFile[],
+  folders: string[] = ['.'],
+  /** Configuration files by path, and the other files of the tree that are not scripts. */
+  { configs = {}, others = [] }: { configs?: Record<string, string>; others?: string[] } = {},
+) {
   const packages = folders.map((folder) => ({ folder, layer: 'unclassified' as const }));
   const parsed = await parseSources({ commitSha, packages, files });
   const output = resolveScripts({
     commitSha,
-    files: [],
+    files: [...files.map((f) => f.path), ...Object.keys(configs), ...others].map(sourceFile),
     parsable: files,
     packages,
-    configs: [],
+    configs: Object.entries(configs).map(([path, text]) => ({ path, text })),
     parsed,
   });
   const entities = new Map(parsed.entities.map((e) => [e.id, e]));

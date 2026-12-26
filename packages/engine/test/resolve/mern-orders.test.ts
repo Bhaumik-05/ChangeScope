@@ -25,6 +25,16 @@ function filesOf(revision: string): ParseFile[] {
     }));
 }
 
+/** The `package.json` files, which say what is external. */
+function configsOf(revision: string): Record<string, string> {
+  return Object.fromEntries(
+    folders.map((folder) => [
+      `${folder}/package.json`,
+      readFileSync(join(fixture, revision, folder, 'package.json'), 'utf8'),
+    ]),
+  );
+}
+
 const checkout = 'client|client/src/Checkout.tsx';
 const api = 'client|client/src/api.ts';
 const main = 'client|client/src/main.jsx';
@@ -125,7 +135,7 @@ describe.each([
   ['base', 13],
   ['head', 14],
 ] as const)('mern-orders %s (AC1)', (revision, orderLine) => {
-  const resolved = resolve(filesOf(revision), folders);
+  const resolved = resolve(filesOf(revision), folders, { configs: configsOf(revision) });
 
   it('has the rows of expected.json that F04 owns, and three until F11', async () => {
     const { output, entities } = await resolved;
