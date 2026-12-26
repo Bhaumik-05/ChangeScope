@@ -11,6 +11,8 @@ One synchronous function, `resolveScripts(input)`, in `packages/engine/src/resol
 
 **Input type.** F04's input differs from the `Resolver` type in `pipelines/stages.ts`: it takes `commitSha`, `files`, `parsable`, `packages` (with `folder`), `configs` and `ParsedSources`. F04 does not change `stages.ts`. The adapter from `ResolverInput` belongs to the F05 revision, not to F04 (spec, "Changes F05 needs").
 
+**Loading the resolver.** `resolveScripts` is not exported from the engine's index. The runner loads that index, so the export made it load the TypeScript compiler at every start: about 1.7 s instead of 0.8 s, and runner tests exceeded their time limit. **For the F05 revision:** the adapter must load the resolver lazily, with a dynamic `import()` when indexing runs, so runner startup stays fast.
+
 Rejected: letting the compiler follow imports and exports too. It does not follow `require` in `.ts` files, and it silently picks one of two clashing `export *`.
 
 No decision record: the choice stays inside `resolve/`.
@@ -55,7 +57,7 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | `packages/engine/src/resolve/uses.ts` | New: each use, its source and its edge type |
 | `packages/engine/src/resolve/calls.ts` | New: calls with no proven target and the external count |
 | `packages/engine/src/resolve/resolve-scripts.ts` | New: `resolveScripts` |
-| `packages/engine/src/index.ts` | Export it |
+| `packages/engine/src/index.ts` | Unchanged: the resolver is not exported here (see "Loading the resolver") |
 | `packages/engine/test/resolve/*.test.ts` | New; samples are inline strings, and `mern-orders` is read from `fixtures/` |
 
 ## Contract changes
@@ -66,7 +68,7 @@ None.
 
 Each task fits in one session and one commit, and leaves the build passing. All test paths are under `packages/engine/test/resolve/`.
 
-- [ ] **T1** The compiler dependency, the input type, the in-memory program, relative imports, the position join, `IMPORTS` and direct calls of named imports, end to end. Test: `program.test.ts`. Covers: AC7
+- [x] **T1** The compiler dependency, the input type, the in-memory program, relative imports, the position join, `IMPORTS` and direct calls of named imports, end to end. Test: `program.test.ts`. Covers: AC7
 - [ ] **T2** The source of each link, `REFERENCES`, types, `extends` and `implements`, and no edge from export statements. Test: `uses.test.ts`. Covers: AC9, AC10, AC11
 - [ ] **T3** `RENDERS`, `USES_HOOK` and `lazy`, then the exact `mern-orders` rows with their evidence ranges written by hand. Test: `jsx.test.ts`, `mern-orders.test.ts`. Covers: AC1, AC8
 - [ ] **T4** Own following of exports and members: re-exports, CommonJS, default objects and instances, `new` and `extends` through `require` in `.ts` files with inherited members and `{ f, inst: new C() }`, ambiguity and `unknown-export`. Test: `exports.test.ts`. Covers: AC5, AC6

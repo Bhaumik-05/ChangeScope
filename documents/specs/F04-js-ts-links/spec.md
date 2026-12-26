@@ -1,6 +1,6 @@
 # F04 — JS/TS links with evidence
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-26
 Approved: plan, Bhaumik-05, 2026-12-26
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
