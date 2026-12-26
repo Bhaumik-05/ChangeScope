@@ -29,10 +29,11 @@ export function entityJoin(sources: Sources, files: readonly ParsedFile[]) {
   }
   const rangeOf = rangesOf();
 
-  return (declaration: ts.Declaration): string | undefined => {
-    const path = sources.pathOf(declaration.getSourceFile());
+  /** The entity that is recorded where a node starts, or where its name is written. */
+  return (node: ts.Node): string | undefined => {
+    const path = sources.pathOf(node.getSourceFile());
     if (path === undefined) return undefined;
-    const written = ts.getNameOfDeclaration(declaration) ?? declaration;
-    return names.get(position(path, rangeOf(written)));
+    const written = ts.getNameOfDeclaration(node as ts.Declaration) ?? node;
+    return names.get(position(path, rangeOf(written))) ?? names.get(position(path, rangeOf(node)));
   };
 }

@@ -1,7 +1,14 @@
-import type { Dependency, Entity, Range } from '@cs/contracts';
+import {
+  type Dependency,
+  type Entity,
+  type Range,
+  shorten,
+  type UnresolvedReference,
+} from '@cs/contracts';
 import ts from 'typescript';
 import { enclosingEntity } from '../parse/enclosing.ts';
 import type { ResolverOutput } from '../pipelines/stages.ts';
+import { type Found, follower, means, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
 import { relativeModule } from './modules.ts';
 import { createSources } from './program.ts';
@@ -29,14 +36,8 @@ function reachable(imports: ReadonlyMap<string, ReadonlySet<string>>) {
  * property can have both a getter and a setter.
  */
 function declarationsFor(all: readonly ts.Declaration[], name: ts.Node, asType: boolean) {
-  const usable = all.filter((declaration) => {
-    // A module taken whole is no entity, and it starts where an unnamed export of it would.
-    if (ts.isSourceFile(declaration)) return false;
-    const onlyType =
-      ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration);
-    if (!asType) return !onlyType;
-    return onlyType || ts.isClassLike(declaration) || ts.isEnumDeclaration(declaration);
-  });
+  // A module taken whole is no entity, and it starts where an unnamed export of it would.
+  const usable = all.filter((d) => !ts.isSourceFile(d) && means(d, asType));
   if (!usable.some(ts.isAccessor)) return usable;
   const access = name.parent;
   const written =
@@ -71,6 +72,14 @@ function edgeOf(
   if (kind === 'jsx') return component ? ['RENDERS', 'jsx'] : ['REFERENCES', 'jsx'];
   if (kind === 'element') return component ? ['RENDERS', 'jsx'] : ['REFERENCES', 'reference'];
   return ['REFERENCES', kind];
+}
+
+/** The text that a range covers. */
+function textAt(text: string, { startLine, startColumn, endLine, endColumn }: Range): string {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  const offset = (line: number, column: number) => (starts[line - 1] ?? 0) + column - 1;
+  return text.slice(offset(startLine, startColumn), offset(endLine, endColumn));
 }
 
 /** The kinds that own what is written in them outside a callable. */
@@ -167,30 +176,131 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
   }
   const reaches = reachable(imports);
 
-  /** The entity that a name stands for, when the file has a path of imports to it. */
-  function findFrom(from: string) {
-    return (name: ts.Node, asType: boolean): string | undefined => {
-      const { checker } = sources;
-      let symbol = ts.isShorthandPropertyAssignment(name.parent)
-        ? checker.getShorthandAssignmentValueSymbol(name.parent)
-        : checker.getSymbolAtLocation(name);
-      // A module that is named, as in `lazy(() => import('m'))`, stands for its default export.
-      if (symbol && ts.isStringLiteralLike(name)) {
-        symbol = checker.tryGetMemberInModuleExports('default', symbol);
-      }
-      if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  const follow = follower({
+    ...sources,
+    resolve: (from, specifier) => relativeModule(from, specifier, scripts),
+  });
 
-      const found = new Set<string>();
-      for (const declaration of declarationsFor(symbol?.declarations ?? [], name, asType)) {
-        const path = sources.pathOf(declaration.getSourceFile());
-        if (path === undefined || !reaches(from).has(path)) continue;
-        const target = entityOf(declaration);
-        if (target !== undefined) found.add(target);
+  /** The entity of a value, when the file has a path of imports to it. */
+  function targetOf(value: Value, from: string): string | undefined {
+    if ('module' in value) return undefined;
+    const path = sources.pathOf(value.node.getSourceFile());
+    if (path === undefined || !reaches(from).has(path)) return undefined;
+    for (const place of [...(value.at ?? []), value.node]) {
+      const target = entityOf(place);
+      if (target !== undefined) return target;
+    }
+    return undefined;
+  }
+
+  /** The one entity of these values; several, as for a union type, are no one target. */
+  function onlyTarget(values: readonly Value[], from: string): string | undefined {
+    const found = new Set(values.flatMap((value) => targetOf(value, from) ?? []));
+    return found.size === 1 ? [...found][0] : undefined;
+  }
+
+  /** The entity that a name stands for. */
+  function findFrom(from: string) {
+    /** What the compiler knows from types, for a name that our own following does not reach. */
+    function typed(name: ts.Node, asType: boolean) {
+      const symbol = sources.checker.getSymbolAtLocation(name);
+      if (!symbol || symbol.flags & ts.SymbolFlags.Alias) return undefined;
+      const declarations = declarationsFor(symbol.declarations ?? [], name, asType);
+      return onlyTarget(
+        declarations.map((node) => ({ node })),
+        from,
+      );
+    }
+
+    return (name: ts.Node, asType: boolean): string | undefined => {
+      // A module that is named, as in `lazy(() => import('m'))`, stands for its default export.
+      if (ts.isStringLiteralLike(name)) {
+        const target = relativeModule(from, name.text, scripts);
+        const found = target === undefined ? undefined : follow.lookup(target, 'default', false);
+        return found && found !== 'opaque' ? onlyTarget(found.values, from) : undefined;
       }
-      // Several entities, as for a value of a union type, are no one target.
-      return found.size === 1 ? [...found][0] : undefined;
+      if (!ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return undefined;
+      const parent = name.parent;
+      const owner =
+        ts.isPropertyAccessExpression(parent) && parent.name === name
+          ? parent.expression
+          : ts.isQualifiedName(parent) && parent.right === name
+            ? parent.left
+            : undefined;
+      if (owner === undefined) {
+        return ts.isIdentifier(name) ? onlyTarget(follow.named(name, asType), from) : undefined;
+      }
+      const base = ts.isIdentifier(owner)
+        ? follow.named(owner, asType ? undefined : false)[0]
+        : ts.isQualifiedName(owner)
+          ? undefined
+          : follow.evaluate(owner as ts.Expression);
+      if (base && 'module' in base) {
+        // A module's names are only those that it exports: the compiler is not asked.
+        const found = follow.lookup(base.module, name.text, asType);
+        return found === 'opaque' || found.conflict ? undefined : onlyTarget(found.values, from);
+      }
+      const value = base && follow.member(base, name.text);
+      return (value && targetOf(value, from)) ?? typed(name, asType);
     };
   }
+
+  /** A name that a file takes from a module, and the module does not have, is reported once. */
+  function checkImports({ path, imports: records }: (typeof files)[number]) {
+    const file = sources.sourceFile(path);
+    const source = fileEntity(path);
+    if (!file || !source) return;
+    const text = file.text;
+    for (const { specifier, names, range } of records) {
+      if (specifier === undefined) continue;
+      const target = relativeModule(path, specifier, scripts);
+      if (target === undefined) continue;
+      for (const { imported, members = [] } of names) {
+        let value: Value | undefined = follow.wholeOf(target);
+        for (const name of imported === '*' ? members : [imported, ...members]) {
+          if (value === undefined) break;
+          // The first name of an `import` is looked up in the module, whatever it assigns.
+          const found: Found =
+            name === imported && imported !== '*'
+              ? follow.lookup(target, name)
+              : follow.step(value, name);
+          if (found === 'opaque') break;
+          if (found.conflict) {
+            report(
+              'ambiguous',
+              source.id,
+              text,
+              range,
+              found.values.flatMap((v) => targetOf(v, path) ?? []),
+            );
+          } else if (found.values.length === 0) {
+            report('unknown-export', source.id, text, range, []);
+          }
+          value = found.conflict ? undefined : found.values[0];
+        }
+      }
+    }
+  }
+
+  const unresolved = new Map<string, UnresolvedReference>();
+  function report(
+    reason: string,
+    sourceId: string,
+    text: string,
+    range: Range,
+    candidates: string[],
+  ) {
+    const reference = {
+      sourceId,
+      expression: shorten(textAt(text, range)),
+      reason,
+      range,
+      candidateTargetIds: candidates.sort(),
+    };
+    unresolved.set(JSON.stringify(reference), reference);
+  }
+
+  for (const file of files) checkImports(file);
 
   for (const { path } of files) {
     const file = sources.sourceFile(path);
@@ -210,5 +320,10 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
     }
   }
 
-  return { dependencies, unresolvedReferences: [], externalCallCount: 0, limitations: [] };
+  return {
+    dependencies,
+    unresolvedReferences: [...unresolved.values()],
+    externalCallCount: 0,
+    limitations: [],
+  };
 }

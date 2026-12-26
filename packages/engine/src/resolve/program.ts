@@ -4,6 +4,12 @@ import ts from 'typescript';
 /** The supplied files are placed under this folder, which exists only in memory. */
 const root = '/repo/';
 
+/**
+ * The parsed library files of the compiler. They are the same for every program and large, so each
+ * is read and parsed once: the DOM library alone takes longer than a small repository.
+ */
+const libraries = new Map<string, ts.SourceFile>();
+
 export interface Sources {
   checker: ts.TypeChecker;
   sourceFile(path: string): ts.SourceFile | undefined;
@@ -42,8 +48,13 @@ export function createSources(
 
   const host: ts.CompilerHost = {
     getSourceFile: (name, version) => {
+      const held = libraries.get(name);
+      if (held) return held;
       const text = read(name);
-      return text === undefined ? undefined : ts.createSourceFile(name, text, version, true);
+      if (text === undefined) return undefined;
+      const file = ts.createSourceFile(name, text, version, true);
+      if (isLibrary(name)) libraries.set(name, file);
+      return file;
     },
     getDefaultLibFileName: () => libraryFile,
     writeFile: () => {},

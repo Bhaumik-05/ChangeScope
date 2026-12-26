@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { isExportTarget, unwrap, wrappers } from './syntax.ts';
 
 /** What is done with a name: it decides the edge type, the rule and the source of the link. */
 export type UseKind =
@@ -23,25 +24,6 @@ export interface Use {
 
 /** The entity that a name stands for, as a type or as a value; nothing when there is no one. */
 export type Find = (name: ts.Node, asType: boolean) => string | undefined;
-
-const wrappers = new Set(['memo', 'forwardRef', 'React.memo', 'React.forwardRef']);
-
-function unwrap(node: ts.Expression): ts.Expression {
-  let inner = node;
-  while (
-    ts.isParenthesizedExpression(inner) ||
-    ts.isAsExpression(inner) ||
-    ts.isSatisfiesExpression(inner) ||
-    ts.isNonNullExpression(inner)
-  ) {
-    inner = inner.expression;
-  }
-  return inner;
-}
-
-/** `module.exports`, `module.exports.x` or `exports.x`. */
-const isExportTarget = (node: ts.Expression) =>
-  ts.isPropertyAccessExpression(node) && /^(module\.exports|exports)(\.|$)/.test(node.getText());
 
 /** A name, or a chain of names such as `a.b.c`: nothing in it is run. */
 function isNameChain(node: ts.Node): boolean {

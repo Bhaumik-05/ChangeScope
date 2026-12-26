@@ -40,5 +40,11 @@ export async function resolve(files: ParseFile[], folders: string[] = ['.']) {
     return `${d.type} ${key(d.sourceId)} -> ${key(d.targetId)} ${d.rule} @ ${evidence}`;
   });
   const links = rows.filter((r) => !r.startsWith('IMPORTS')).sort();
-  return { rows: [...rows].sort(), links, output, entities };
+  const unresolved = output.unresolvedReferences.map((u) => {
+    const path = entities.get(u.sourceId)?.path;
+    const text = files.find((f) => f.path === path)?.text ?? '';
+    const at = `${key(u.sourceId)} @ ${covered(text, u.range)}`;
+    return [u.reason, at, ...u.candidateTargetIds.map(key)].join(' | ');
+  });
+  return { rows: [...rows].sort(), links, unresolved: unresolved.sort(), output, entities };
 }

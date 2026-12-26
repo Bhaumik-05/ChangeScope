@@ -1,0 +1,323 @@
+import ts from 'typescript';
+import { type Exported, type ModuleTable, moduleTable } from './exports.ts';
+import { loadedModule, unwrap, wrappers } from './syntax.ts';
+
+/** What a binding leads to: a module taken whole, or a declaration or value that is written. */
+export type Value = { module: string } | { node: ts.Node; at?: ts.Node[]; instance?: boolean };
+
+/**
+ * What a module has under a name. No values: the module does not export it. `opaque`: it may,
+ * through something that is not looked into. `conflict`: several `export *` give it.
+ */
+export type Found = { values: Value[]; conflict?: boolean } | 'opaque';
+
+export interface Following {
+  checker: ts.TypeChecker;
+  sourceFile(path: string): ts.SourceFile | undefined;
+  pathOf(file: ts.SourceFile): string | undefined;
+  /** The script file that a specifier names, or nothing. */
+  resolve(from: string, specifier: string): string | undefined;
+}
+
+/** A name can stand for a type, a value or both. */
+export function means(declaration: ts.Declaration, asType: boolean | undefined): boolean {
+  if (asType === undefined) return true;
+  const onlyType = ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration);
+  if (!asType) return !onlyType;
+  if (ts.isVariableDeclaration(declaration) || ts.isFunctionDeclaration(declaration)) return false;
+  return true;
+}
+
+const absent: Found = { values: [] };
+
+/**
+ * Follows imports, exports, `require` and the members of what they lead to, without running
+ * anything. The compiler is used only for the names of one file.
+ */
+export function follower({ checker, sourceFile, pathOf, resolve }: Following) {
+  const tables = new Map<string, ModuleTable>();
+  /** The declarations and lookups that are being followed, so that a cycle ends. */
+  const open = new Set<unknown>();
+
+  function guarded<T>(key: unknown, otherwise: T, follow: () => T): T {
+    if (open.has(key)) return otherwise;
+    open.add(key);
+    try {
+      return follow();
+    } finally {
+      open.delete(key);
+    }
+  }
+
+  function tableOf(path: string): ModuleTable | undefined {
+    const file = sourceFile(path);
+    if (!file) return undefined;
+    const table = tables.get(path) ?? moduleTable(file);
+    tables.set(path, table);
+    return table;
+  }
+
+  const one = (value: Value | undefined): Value[] => (value ? [value] : []);
+
+  /** What `require` of a module gives: what it assigns to `module.exports`, else the module. */
+  function wholeOf(path: string): Value | undefined {
+    const whole = tableOf(path)?.whole;
+    if (!whole) return { module: path };
+    return guarded(whole, undefined, () => exportedValues(path, whole, false)[0]);
+  }
+
+  function exportedValues(path: string, exported: Exported, asType?: boolean): Value[] {
+    if ('local' in exported) return named(exported.local, asType);
+    if ('declaration' in exported) {
+      return means(exported.declaration, asType) ? [{ node: exported.declaration }] : [];
+    }
+    if ('value' in exported) return one(evaluate(exported.value, exported.at));
+    const target = resolve(path, exported.from);
+    if (target === undefined) return [];
+    if (exported.name === undefined) return one({ module: target });
+    const found = lookup(target, exported.name, asType);
+    return found === 'opaque' ? [] : found.values;
+  }
+
+  /** What a module has under `name`. */
+  function lookup(path: string, name: string, asType?: boolean): Found {
+    return guarded(`${path} ${name} ${asType}`, absent, (): Found => {
+      const table = tableOf(path);
+      if (!table) return 'opaque';
+      const own = table.named.get(name);
+      if (own) {
+        const values = own.flatMap((exported) => exportedValues(path, exported, asType));
+        return values.length > 0 ? { values } : 'opaque';
+      }
+      if (table.whole) {
+        const whole = wholeOf(path);
+        if (!whole) return 'opaque';
+        return name === 'default' ? { values: [whole] } : step(whole, name, asType);
+      }
+      // `export *` never passes on a default export.
+      return name === 'default' ? absent : starred(path, table.stars, name, asType);
+    });
+  }
+
+  function starred(path: string, stars: string[], name: string, asType?: boolean): Found {
+    const values = new Map<unknown, Value>();
+    let opaque = false;
+    for (const specifier of stars) {
+      const target = resolve(path, specifier);
+      const found = target === undefined ? 'opaque' : lookup(target, name, asType);
+      if (found === 'opaque') opaque = true;
+      else if (found.conflict) return found;
+      else {
+        for (const value of found.values) {
+          values.set('module' in value ? value.module : value.node, value);
+        }
+      }
+    }
+    if (values.size === 0 && opaque) return 'opaque';
+    return { values: [...values.values()], conflict: values.size > 1 };
+  }
+
+  /** A member of a value, telling apart what is not there from what cannot be seen. */
+  function step(value: Value, name: string, asType?: boolean): Found {
+    if ('module' in value) return lookup(value.module, name, asType);
+    const found = member(value, name);
+    if (found) return { values: [found] };
+    const node = 'node' in value ? value.node : undefined;
+    const complete =
+      node && ts.isObjectLiteralExpression(node) && !node.properties.some(ts.isSpreadAssignment);
+    return complete ? absent : 'opaque';
+  }
+
+  /** The value that an expression stands for, when it can be read from the code. */
+  function evaluate(expression: ts.Expression, at: ts.Node[] = []): Value | undefined {
+    const written = unwrap(expression);
+    const specifier = loadedModule(written);
+    if (specifier !== undefined) {
+      const target = resolve(pathOf(written.getSourceFile()) ?? '', specifier);
+      return target === undefined ? undefined : wholeOf(target);
+    }
+    if (ts.isIdentifier(written)) return named(written, false)[0];
+    if (ts.isPropertyAccessExpression(written)) {
+      const base = evaluate(written.expression);
+      return base && member(base, written.name.text);
+    }
+    if (written.kind === ts.SyntaxKind.ThisKeyword) return instanceOf(written);
+    if (written.kind === ts.SyntaxKind.SuperKeyword) {
+      const own = instanceOf(written);
+      const base = own && baseOf(own.node as ts.ClassLikeDeclaration);
+      return base && { ...base, instance: own.instance };
+    }
+    if (ts.isCallExpression(written)) {
+      const [first] = written.arguments;
+      // `memo(Page)` is `Page`, and so is a wrapper of one class or function of the file.
+      if (first && ts.isIdentifier(first)) {
+        const wraps =
+          wrappers.has(written.expression.getText()) ||
+          (written.arguments.length === 1 && /^\p{Lu}/u.test(first.text));
+        const wrapped = wraps ? named(first, false)[0] : undefined;
+        if (wrapped) return wrapped;
+      }
+    }
+    const own =
+      ts.isFunctionExpression(written) || ts.isClassExpression(written) ? written.name : undefined;
+    return { node: written, at: own ? [...at, own] : at };
+  }
+
+  /** What `this` is at a node: the class around it, or an instance of it. */
+  function instanceOf(node: ts.Node): { node: ts.Node; instance: boolean } | undefined {
+    const member = ts.findAncestor(node, (n) => ts.isClassElement(n) && ts.isClassLike(n.parent));
+    if (!member) return undefined;
+    const isStatic = !!(
+      ts.getCombinedModifierFlags(member as ts.ClassElement) & ts.ModifierFlags.Static
+    );
+    return { node: member.parent, instance: !isStatic };
+  }
+
+  /** The declarations or values that a name of a file stands for. */
+  function named(name: ts.Identifier, asType?: boolean): Value[] {
+    const symbol = ts.isShorthandPropertyAssignment(name.parent)
+      ? checker.getShorthandAssignmentValueSymbol(name.parent)
+      : checker.getSymbolAtLocation(name);
+    const declarations = symbol?.declarations ?? [];
+    const [first] = declarations;
+    if (!first) return [];
+    return guarded(first, [], () => {
+      const imported = importedBy(first, asType);
+      if (imported) return imported;
+      return declarations
+        .filter((d) => !ts.isSourceFile(d) && means(d, asType))
+        .map((node): Value => ({ node }));
+    });
+  }
+
+  /** What a declaration takes from another module; nothing when it takes from none. */
+  function importedBy(declaration: ts.Declaration, asType?: boolean): Value[] | undefined {
+    const from = pathOf(declaration.getSourceFile()) ?? '';
+    const take = (specifier: ts.Expression | undefined, name?: string): Value[] => {
+      if (!specifier || !ts.isStringLiteralLike(specifier)) return [];
+      const target = resolve(from, specifier.text);
+      if (target === undefined) return [];
+      if (name === undefined) return one(wholeOf(target));
+      const found = lookup(target, name, asType);
+      return found === 'opaque' || found.conflict ? [] : found.values;
+    };
+
+    if (ts.isImportSpecifier(declaration)) {
+      const { name, propertyName, parent } = declaration;
+      return take(parent.parent.parent.moduleSpecifier, (propertyName ?? name).text);
+    }
+    if (ts.isImportClause(declaration)) {
+      return take(declaration.parent.moduleSpecifier, 'default');
+    }
+    if (ts.isNamespaceImport(declaration)) {
+      return take(declaration.parent.parent.moduleSpecifier);
+    }
+    if (ts.isImportEqualsDeclaration(declaration)) {
+      const reference = declaration.moduleReference;
+      return ts.isExternalModuleReference(reference) ? take(reference.expression) : undefined;
+    }
+    // `const a = require('m')`, `const { a: { b } } = require('m').c`
+    const path: string[] = [];
+    let node: ts.Node = declaration;
+    while (ts.isBindingElement(node)) {
+      const key = node.propertyName ?? node.name;
+      if (!ts.isIdentifier(key) && !ts.isStringLiteral(key)) return undefined;
+      path.unshift(key.text);
+      node = node.parent.parent;
+    }
+    if (!ts.isVariableDeclaration(node) || !node.initializer) return undefined;
+    let loaded = unwrap(node.initializer);
+    while (ts.isPropertyAccessExpression(loaded)) loaded = unwrap(loaded.expression);
+    if (loadedModule(loaded) === undefined) return undefined;
+    let value = evaluate(node.initializer);
+    for (const name of path) value = value && member(value, name);
+    return one(value);
+  }
+
+  function baseOf(declaration: ts.ClassLikeDeclaration): { node: ts.Node } | undefined {
+    const clause = declaration.heritageClauses?.find(
+      (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
+    );
+    const written = clause?.types[0]?.expression;
+    const base = written && evaluate(written);
+    return base && 'node' in base && ts.isClassLike(base.node) ? { node: base.node } : undefined;
+  }
+
+  /** A member of a class or of what it extends; `statics` for a member of the class itself. */
+  function classMember(
+    declaration: ts.ClassLikeDeclaration,
+    name: string,
+    statics: boolean,
+  ): Value | undefined {
+    return guarded(
+      `${name} ${statics} ${declaration.pos} ${pathOf(declaration.getSourceFile())}`,
+      undefined,
+      () => {
+        const matches = declaration.members.filter(
+          (m) =>
+            m.name !== undefined &&
+            (ts.isIdentifier(m.name) ||
+              ts.isPrivateIdentifier(m.name) ||
+              ts.isStringLiteral(m.name)) &&
+            m.name.text === name &&
+            !!(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static) === statics,
+        );
+        // A getter and a setter are two entities: the compiler tells which one is meant.
+        if (matches.some(ts.isGetAccessor) && matches.some(ts.isSetAccessor)) return undefined;
+        const own = matches.find((m) => 'body' in m && m.body !== undefined) ?? matches[0];
+        if (own) return { node: own };
+        const base = baseOf(declaration);
+        return base && classMember(base.node as ts.ClassLikeDeclaration, name, statics);
+      },
+    );
+  }
+
+  /** The member of a value, when what it holds can be read from the code. */
+  function member(value: Value, name: string): Value | undefined {
+    if ('module' in value) {
+      const found = lookup(value.module, name, false);
+      return found === 'opaque' || found.conflict ? undefined : found.values[0];
+    }
+    const { node } = value;
+    return guarded(node, undefined, () => {
+      if (ts.isClassLike(node)) return classMember(node, name, !value.instance);
+      if (ts.isObjectLiteralExpression(node)) return property(node, name);
+      if (ts.isNewExpression(node)) {
+        const made = evaluate(node.expression);
+        return made && 'node' in made && ts.isClassLike(made.node)
+          ? classMember(made.node, name, false)
+          : undefined;
+      }
+      // What a declared type says is left to the compiler, which knows what the type allows.
+      if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) {
+        const settled =
+          ts.isPropertyDeclaration(node) || !!(ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const);
+        if (node.type || !node.initializer || !settled) return undefined;
+        const held = evaluate(node.initializer);
+        return held && member(held, name);
+      }
+      if (ts.isPropertyAssignment(node)) {
+        const held = evaluate(node.initializer);
+        return held && member(held, name);
+      }
+      return undefined;
+    });
+  }
+
+  function property(object: ts.ObjectLiteralExpression, name: string): Value | undefined {
+    for (const each of object.properties) {
+      if (!each.name || !('text' in each.name) || each.name.text !== name) continue;
+      if (ts.isShorthandPropertyAssignment(each)) return named(each.name as ts.Identifier)[0];
+      if (!ts.isPropertyAssignment(each)) return { node: each };
+      // A function written here is the property's own entity.
+      const value = evaluate(each.initializer, [each.name]);
+      if (value && 'node' in value && value.node === unwrap(each.initializer)) {
+        return { node: each, at: [each.name] };
+      }
+      return value;
+    }
+    return undefined;
+  }
+
+  return { lookup, step, named, evaluate, member, wholeOf };
+}
