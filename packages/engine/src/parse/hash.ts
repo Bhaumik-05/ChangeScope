@@ -126,7 +126,9 @@ export function contentHash(
     const node = simplified(item.node, item.parent, hasChain);
     if (node.type === 'string' || node.type === 'string_value') {
       // A string is never simplified from another node, so the parent is still its own.
-      hash.update(stringToken(node, item.parent));
+      // Read from the file, as for a leaf.
+      const written = source.slice(node.startIndex, node.endIndex);
+      hash.update(stringToken(written, node, item.parent));
     } else if (node.type === 'plain_value' && item.parent?.type === 'attribute_selector') {
       hash.update(token('string', node.text));
     } else if (node.childCount === 0 && !wholeFiles.has(node.type)) {

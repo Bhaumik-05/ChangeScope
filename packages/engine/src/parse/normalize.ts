@@ -136,8 +136,8 @@ const identifier = /^[$_\p{ID_Start}](?:\p{ID_Continue}|\$|\u200C|\u200D)*$/u;
 const plainNumber = /^(0|[1-9]\d{0,14})$/;
 
 /** A string without its quotes; a key that does not need them is written without them. */
-export function stringToken(node: Node, parent: Node | null): Token {
-  const written = node.text.slice(1, -1);
+export function stringToken(text: string, node: Node, parent: Node | null): Token {
+  const written = text.slice(1, -1);
   // A JSX attribute has no escapes: its backslashes are part of the value.
   const content =
     parent?.type === 'jsx_attribute'

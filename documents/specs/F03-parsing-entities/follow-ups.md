@@ -34,6 +34,14 @@ Found on 2026-12-26 by running a list of some 280 CSS forms through the parser. 
 - Old hacks: `*zoom`, `_height`, `!ie`, `progid:`, `<!-- -->`.
 - `--x: { … }` as a value, and a comment left open at the end of the file.
 - A stray `;` after a rule (the rule is kept).
+- CSS Modules `@value primary: #BF4040;`.
+- `@import "a" layer(x) prefix(y)`, with both.
+
+## Other findings of the last review (2026-12-26)
+
+- Preparing a stylesheet for the parser takes the square of the time on contrived input: a few hundred kilobytes of `layer(a)` with no `;`, or of `\"` in a string left open, runs for seconds, and 900 KB for more than half a minute.
+- A `url()` inside a CSS string that is continued with a backslash at the end of a line is hidden like a real address. Such a file already gives a `PARSE_ERROR`.
+- `layer(x)`, `source(x)` or `prefix(x)` in a declaration value, which are not CSS functions, hash differently with and without the `;` after them.
 
 ## For F06
 

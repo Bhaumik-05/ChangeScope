@@ -17,13 +17,16 @@ interface Repair {
   fits: (node: Node) => boolean;
 }
 
-/** A `&` that starts no reference such as `&amp;`, in JSX text. */
+/** A `&` that starts no reference such as `&amp;`, in JSX text or a quoted JSX attribute. */
 const jsxAmpersand: Repair = {
   pattern: /&(?!#?\w+;)/g,
   // `|` can stand wherever `&` is an operator, as in `&&` and `&=`, so the probe breaks no code.
   probe: '|',
   replacement: 'x',
-  fits: (node) => node.type === 'jsx_text',
+  fits: (node) =>
+    node.type === 'jsx_text' ||
+    // A string elsewhere parses as it is, and records read it from the copy.
+    (node.type === 'string_fragment' && node.parent?.parent?.type === 'jsx_attribute'),
 };
 
 /** A keyword that the grammar does not take in this place; the statement means the same without. */
@@ -170,9 +173,13 @@ const unreadable = new RegExp(
     // `2n-1` in `:nth-child()` and the like; a plain number parses as it is.
     /(?<nth>:nth-[a-z-]{1,20}\(\s*)[+-]?\d*n(?:\s*[+-]\s*\d+)?(?=\s*\))/.source,
     // The preludes of the Tailwind at-rules.
-    `(?<atRule>@(?:source|config|plugin|reference|custom-variant|utility)\\s+)${preludePart}(?:\\s*${preludePart})*`,
+    `(?<atRule>@(?:apply|source|config|plugin|reference|custom-variant|utility)\\s+)${preludePart}(?:\\s*${preludePart})*`,
     // `source()`, `prefix()` and `layer()` after `@import`.
     `(?<modifier>\\b)(?:source|prefix|layer)\\((?:${cssString}|[^;{}"'()])*\\)(?=[^;{}]*;)`,
+    // `&` after another selector, as in `.dark &:hover`. A leading one parses as it is.
+    /(?<nesting>)&(?=[\s.:#[,{>+~)])(?<=[^\s{};,&]\s{0,64}&)/.source,
+    // The `*` of `--color-*: initial`.
+    /(?<namespace>--(?:[\w-]{0,64}-)?)\*(?=\s*:)/.source,
   ].join('|'),
   'gi',
 );
@@ -186,7 +193,13 @@ const unreadable = new RegExp(
 export function hiddenFromParser(text: string): string {
   return text.replace(unreadable, (found, ...rest) => {
     const groups = rest.at(-1) as Record<string, string | undefined>;
-    const before = groups.address ?? groups.nth ?? groups.atRule ?? groups.modifier;
+    const before =
+      groups.address ??
+      groups.nth ??
+      groups.atRule ??
+      groups.modifier ??
+      groups.nesting ??
+      groups.namespace;
     const filler = groups.nth === undefined ? 'a' : '1';
     return before === undefined ? found : before + filler.repeat(found.length - before.length);
   });
