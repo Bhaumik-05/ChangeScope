@@ -1,0 +1,76 @@
+# F04 — Plan
+
+## Approach
+
+One synchronous function, `resolveScripts(input)`, in `packages/engine/src/resolve/`, returns a `ResolverOutput`. It reads nothing but the supplied texts and the TypeScript library files.
+
+- **The TypeScript 6 compiler gives local scopes and types.** It runs on an in-memory host with forced module detection and the ES2023 and DOM libraries.
+- **Our code resolves specifiers and follows bindings:** imports, exports, `require`, and the members of what they lead to. A class reached through `new` or `extends` is followed by us, and an inherited member is looked up in the base class that we followed.
+- **A target is joined to its entity by name position.** F03's `lineIndex` turns compiler offsets into ranges, on the text without its byte order mark, so both count lines the same way.
+- **A link to another file also needs an import path** from the using file, which keeps out ambient globals.
+
+**Input type.** F04's input differs from the `Resolver` type in `pipelines/stages.ts`: it takes `commitSha`, `files`, `parsable`, `packages` (with `folder`), `configs` and `ParsedSources`. F04 does not change `stages.ts`. The adapter from `ResolverInput` belongs to the F05 revision, not to F04 (spec, "Changes F05 needs").
+
+Rejected: letting the compiler follow imports and exports too. It does not follow `require` in `.ts` files, and it silently picks one of two clashing `export *`.
+
+No decision record: the choice stays inside `resolve/`.
+
+## Experiments
+
+Run on 2026-12-26 outside the repository, with TypeScript 6.0.3.
+
+| Checked | Result |
+| --- | --- |
+| Files with no import or export | Linked by name, across folders. Forced module detection stops it, but not for ambient `.d.ts` globals |
+| Two `export * from` with one name | The compiler picks one and says nothing |
+| `require` in a `.ts` file | Not followed. In `.js` it is, but `module.exports = { f }` points at the property, not at `f` |
+| A value of a union of two classes | Both methods are returned |
+| Positions against F03's name records | Every record, unnamed and CommonJS forms included, starts at a compiler node |
+| `tsconfig` comments, `extends`, `references` | Read from memory. A missing `extends` target is error 6053. Matching `include` needs our own code |
+| 2,000 small files | About 1.1 s with the library files, 0.4 s without. They are kept, for callback types |
+| Members after following `require` ourselves, by the compiler alone | Found in `.js`. In a `.ts` file that takes a class with `require`, its instance and inherited members are **not** found |
+| The same with our own following of `new`, `extends` and object properties | A prototype found all 25 cases: inherited members, `this.x()` and `super.x()`, `{ f, inst: new C() }`, `exports.x`, `export default new C()`, destructured and dotted `require`, and a field holding an instance |
+
+Not covered by the prototype: a function in a `.ts` file that returns an instance of a class taken with `require`. Such a call follows "Calls with no proven target", so it is never linked wrongly.
+
+## Choices that fill gaps in the spec
+
+| Topic | Choice |
+| --- | --- |
+| `svc.run()` where `svc: IService` | Follows "Calls with no proven target": no link to an implementation; `unknown-receiver` with candidates when a `method` entity is named `run`, else external |
+| `include` and `exclude` of a referenced configuration | Matched by our own code for `*`, `**` and `?` |
+
+## Files
+
+| Path | Change |
+| --- | --- |
+| `packages/engine/package.json`, `pnpm-lock.yaml` | Add `typescript` `~6.0.3` as a dependency |
+| `packages/engine/src/resolve/types.ts` | New: the input type |
+| `packages/engine/src/resolve/program.ts` | New: the in-memory compiler host |
+| `packages/engine/src/resolve/join.ts` | New: from a declaration to its entity |
+| `packages/engine/src/resolve/config.ts` | New: `tsconfig`, `jsconfig` and `package.json` read as data |
+| `packages/engine/src/resolve/modules.ts` | New: specifier to file, external or unresolved |
+| `packages/engine/src/resolve/exports.ts` | New: what each module exports, and following it |
+| `packages/engine/src/resolve/members.ts` | New: following `new`, `extends` and object properties |
+| `packages/engine/src/resolve/uses.ts` | New: each use, its source and its edge type |
+| `packages/engine/src/resolve/calls.ts` | New: calls with no proven target and the external count |
+| `packages/engine/src/resolve/resolve-scripts.ts` | New: `resolveScripts` |
+| `packages/engine/src/index.ts` | Export it |
+| `packages/engine/test/resolve/*.test.ts` | New; samples are inline strings, and `mern-orders` is read from `fixtures/` |
+
+## Contract changes
+
+None.
+
+## Tasks
+
+Each task fits in one session and one commit, and leaves the build passing. All test paths are under `packages/engine/test/resolve/`.
+
+- [ ] **T1** The compiler dependency, the input type, the in-memory program, relative imports, the position join, `IMPORTS` and direct calls of named imports, end to end. Test: `program.test.ts`. Covers: AC7
+- [ ] **T2** The source of each link, `REFERENCES`, types, `extends` and `implements`, and no edge from export statements. Test: `uses.test.ts`. Covers: AC9, AC10, AC11
+- [ ] **T3** `RENDERS`, `USES_HOOK` and `lazy`, then the exact `mern-orders` rows with their evidence ranges written by hand. Test: `jsx.test.ts`, `mern-orders.test.ts`. Covers: AC1, AC8
+- [ ] **T4** Own following of exports and members: re-exports, CommonJS, default objects and instances, `new` and `extends` through `require` in `.ts` files with inherited members and `{ f, inst: new C() }`, ambiguity and `unknown-export`. Test: `exports.test.ts`. Covers: AC5, AC6
+- [ ] **T5** Aliases, `extends`, `references`, repository packages, external packages and `CONFIG_NOT_READ` for a bad configuration. Test: `modules.test.ts`. Covers: AC2, AC3, AC4
+- [ ] **T6** Unknown receivers, computed members and the external count. Includes `svc.run()` through an interface, with and without a `method` named `run`. Test: `calls.test.ts`. Covers: AC12, AC13
+- [ ] **T7** Skipped targets, missing entities, syntax errors and an unreadable configuration. Test: `incomplete.test.ts`. Covers: AC14
+- [ ] **T8** Nothing executed or read from disk; order independence and contract schemas. Test: `safety.test.ts`. Covers: AC15, AC16
