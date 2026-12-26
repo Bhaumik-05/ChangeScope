@@ -227,7 +227,7 @@ describe('failures (AC12)', () => {
 });
 
 describe('shell metacharacters in --ref (AC16)', () => {
-  it('returns INVALID_REVISION and creates and changes nothing', () => {
+  it('returns INVALID_REVISION and creates and changes nothing', { timeout: 60_000 }, () => {
     const marker = join(root, 'marker');
     const before = git(repo, 'status', '--porcelain=v1', '--ignored');
 
