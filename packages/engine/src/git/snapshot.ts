@@ -1,32 +1,30 @@
 import { ChangeScopeError } from '@cs/contracts';
 import type { SnapshotResult } from '../pipelines/stages.ts';
-import { compare, fileName, fileTypeOf, folderOf, packageOf } from './paths.ts';
+import { compare, fileName, fileTypeOf, folderOf, packageOf, parsableTypes } from './paths.ts';
 import { resolveCommit } from './resolve.ts';
 import { readGit } from './run.ts';
-
-/** The file types the parser reads. */
-const parsableTypes = new Set(['js', 'jsx', 'ts', 'tsx', 'html', 'css']);
-
-interface TreeEntry {
-  path: string;
-  /** `blob`, or `commit` for a submodule. */
-  type: string;
-  objectId: string;
-}
+import { defaultLimits, findSkipped, type Limits, type TreeEntry } from './skip.ts';
 
 /** Every entry of the commit's tree, so only tracked files, sorted by path. */
 async function readTree(repositoryPath: string, commitSha: string): Promise<TreeEntry[]> {
-  const output = await readGit(repositoryPath, ['ls-tree', '-r', '-z', '--full-tree', commitSha]);
+  const output = await readGit(repositoryPath, [
+    'ls-tree',
+    '-r',
+    '-z',
+    '--long',
+    '--full-tree',
+    commitSha,
+  ]);
   return (
     output
       .toString('utf8')
       .split('\0')
       .filter((record) => record !== '')
-      // `<mode> <type> <object ID>\t<path>`
+      // `<mode> <type> <object ID> <size, padded>\t<path>`
       .map((record) => {
         const tab = record.indexOf('\t');
-        const [, type = '', objectId = ''] = record.slice(0, tab).split(' ');
-        return { path: record.slice(tab + 1), type, objectId };
+        const [mode = '', , objectId = '', size] = record.slice(0, tab).split(/ +/);
+        return { path: record.slice(tab + 1), mode, objectId, size: Number(size) };
       })
       .sort((a, b) => compare(a.path, b.path))
   );
@@ -60,13 +58,16 @@ async function readTexts(repositoryPath: string, objectIds: string[]): Promise<s
 export async function readSnapshot(
   repositoryPath: string,
   commitSha: string,
+  options: Partial<Limits> = {},
 ): Promise<SnapshotResult> {
   const sha = resolveCommit(repositoryPath, commitSha);
   const entries = await readTree(repositoryPath, sha);
 
+  const { reasons, limitations } = findSkipped(entries, { ...defaultLimits, ...options });
+  const kept = entries.filter((entry) => !reasons.has(entry.path));
   const packageFolders = new Set(
-    entries
-      .filter((entry) => entry.type === 'blob' && fileName(entry.path) === 'package.json')
+    kept
+      .filter((entry) => fileName(entry.path) === 'package.json')
       .map((entry) => folderOf(entry.path)),
   );
   const files = entries.map((entry) => ({
@@ -76,11 +77,10 @@ export async function readSnapshot(
     role: 'unclassified',
     roleEvidence: [],
     contentHash: entry.objectId,
+    ...(reasons.has(entry.path) && { skipReason: reasons.get(entry.path) }),
   }));
 
-  const sources = entries.filter(
-    (entry) => entry.type === 'blob' && parsableTypes.has(fileTypeOf(entry.path)),
-  );
+  const sources = kept.filter((entry) => parsableTypes.has(fileTypeOf(entry.path)));
   const texts = await readTexts(
     repositoryPath,
     sources.map((entry) => entry.objectId),
@@ -100,6 +100,6 @@ export async function readSnapshot(
       .sort(compare)
       .map((folder) => ({ folder, layer: 'unclassified' })),
     configFiles: [],
-    limitations: [],
+    limitations,
   };
 }

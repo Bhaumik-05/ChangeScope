@@ -20,6 +20,20 @@ export function fileTypeOf(path: string): string {
   return name.slice(dot + 1).toLowerCase();
 }
 
+/** The file types the parser reads. */
+export const parsableTypes: ReadonlySet<string> = new Set([
+  'js',
+  'jsx',
+  'ts',
+  'tsx',
+  'html',
+  'css',
+]);
+
+/** `package.json`, `tsconfig*.json` or `jsconfig*.json`, matched as written. */
+export const isConfigName = (name: string) =>
+  name === 'package.json' || /^[tj]sconfig.*\.json$/.test(name);
+
 /** The nearest folder above the file that is a package, or `.` when there is none. */
 export function packageOf(path: string, folders: ReadonlySet<string>): string {
   let folder = folderOf(path);

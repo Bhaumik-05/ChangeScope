@@ -5,6 +5,9 @@ import { join } from 'node:path';
 
 // Test repositories, written with `git fast-import`: nothing is checked out and no hook runs.
 
+/** The text of a plain file, the target of a symlink, or the commit of a submodule. */
+export type TestEntry = string | { symlink: string } | { submodule: string };
+
 export interface TestRepo {
   /** A bare repository. `HEAD` names `main`. */
   path: string;
@@ -16,7 +19,7 @@ export interface TestRepo {
    * Adds a commit to `branch` and returns its SHA. The files are added to those of the parent:
    * `from`, or the branch tip, or nothing for a new branch.
    */
-  commit(branch: string, files: Record<string, string>, from?: string): string;
+  commit(branch: string, files: Record<string, TestEntry>, from?: string): string;
   remove(): void;
 }
 
@@ -48,6 +51,12 @@ export function createRepo(): TestRepo {
   let time = 1767225600;
   const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
 
+  const change = ([file, entry]: [string, TestEntry]) => {
+    if (typeof entry === 'string') return `M 100644 inline ${file}\n${data(entry)}`;
+    if ('symlink' in entry) return `M 120000 inline ${file}\n${data(entry.symlink)}`;
+    return `M 160000 ${entry.submodule} ${file}\n`;
+  };
+
   return {
     path,
     work,
@@ -62,7 +71,7 @@ export function createRepo(): TestRepo {
         `committer T <t@changescope.invalid> ${time} +0000\n`,
         data(`${branch}\n`),
         parent === undefined ? '' : `from ${parent}\n`,
-        ...Object.entries(files).map(([file, text]) => `M 100644 inline ${file}\n${data(text)}`),
+        ...Object.entries(files).map(change),
       ].join('');
       run(['--git-dir', path, 'fast-import', '--quiet'], stream);
       return git('rev-parse', `refs/heads/${branch}`);
