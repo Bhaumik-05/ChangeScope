@@ -57,13 +57,21 @@ export function runGit(repositoryPath: string, args: string[]) {
   }
 }
 
-/** Runs a Git command whose answer is bytes of any length. `input` is written to it. */
-export async function readGit(repositoryPath: string, args: string[], input = ''): Promise<Buffer> {
+/**
+ * Runs a Git command whose answer is bytes of any length. `input` is written to it, and `variables`
+ * are added to its environment.
+ */
+export async function readGit(
+  repositoryPath: string,
+  args: string[],
+  input = '',
+  variables: NodeJS.ProcessEnv = {},
+): Promise<Buffer> {
   const hooksFolder = newHooksFolder();
   try {
     return await new Promise<Buffer>((resolve, reject) => {
       const child = spawn('git', gitArguments(repositoryPath, hooksFolder, args), {
-        env: cleanEnv(),
+        env: { ...cleanEnv(), ...variables },
         stdio: ['pipe', 'pipe', 'ignore'],
         windowsHide: true,
       });

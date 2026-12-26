@@ -1,12 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { removeFolder } from '../../src/git/diff.ts';
 
 // Test repositories, written with `git fast-import`: nothing is checked out and no hook runs.
 
-/** The text or bytes of a plain file, the target of a symlink, or the commit of a submodule. */
-export type TestEntry = string | Uint8Array | { symlink: string } | { submodule: string };
+/**
+ * The text or bytes of a plain file, an executable file, the target of a symlink, the commit of a
+ * submodule, or `null` to delete the path.
+ */
+export type TestEntry =
+  string | Uint8Array | { executable: string } | { symlink: string } | { submodule: string } | null;
 
 export interface TestRepo {
   /** A bare repository. `HEAD` names `main`. */
@@ -57,9 +62,11 @@ export function createRepo(): TestRepo {
     Buffer.concat([Buffer.from(head), data(content)]);
 
   const change = ([file, entry]: [string, TestEntry]) => {
+    if (entry === null) return Buffer.from(`D ${file}\n`);
     if (typeof entry === 'string' || entry instanceof Uint8Array) {
       return line(`M 100644 inline ${file}\n`, entry);
     }
+    if ('executable' in entry) return line(`M 100755 inline ${file}\n`, entry.executable);
     if ('symlink' in entry) return line(`M 120000 inline ${file}\n`, entry.symlink);
     return Buffer.from(`M 160000 ${entry.submodule} ${file}\n`);
   };
@@ -79,13 +86,12 @@ export function createRepo(): TestRepo {
         Buffer.from(parent === undefined ? '' : `from ${parent}\n`),
         ...Object.entries(files).map(change),
       ]);
-      run(['--git-dir', path, 'fast-import', '--quiet'], stream);
+      // Git for Windows refuses a path with a quote unless this protection is off.
+      run(['--git-dir', path, '-c', 'core.protectNTFS=false', 'fast-import', '--quiet'], stream);
       return git('rev-parse', `refs/heads/${branch}`);
     },
     remove() {
-      rmSync(work, { recursive: true, force: true });
-      // On Windows `rmSync` can delete nothing and report no error.
-      if (existsSync(work)) throw new Error(`Not removed: ${work}`);
+      removeFolder(work);
     },
   };
 }

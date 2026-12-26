@@ -1,3 +1,4 @@
+export { type ChangedFile, type DiffResult, type Hunk, readDiff } from './git/diff.ts';
 export { resolveCommit } from './git/resolve.ts';
 export { type Revisions, resolveRevisions } from './git/revisions.ts';
 export { readSnapshot } from './git/snapshot.ts';
