@@ -72,6 +72,20 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | --- | --- |
 | After T7: a name in a plain export list, `export { f };`, gave no link and no unresolved entry, whether `f` was declared or imported (T4, AC5). The compiler gives the export itself for such a name, not what it refers to | `follow.ts` asks for the local target. `export { f as h }` and `export default f` were not affected |
 | After T8: a call on a global that another file declares, `declare var svc: A` or `declare global`, was linked to `A.run` or reported `unknown-receiver` (T1, T6). The spec makes a name with no binding in its file external | Such a name, and what is read from it, is external: no link and no report. A global used in the file that declares it is still linked |
+| Verification: a name that two `export *` give, passed on by another module, was reported and still linked | No link, through any number of modules |
+| Verification: a rest or array element of a `require` linked to the export of its own name | It is what it holds; a rest has the exports not taken by name |
+| Verification: a value that can be of two types was linked to one | `ambiguous`: the branches of a choice and all that an untyped variable or field is set to are read |
+| Verification: `this` in an object literal or a plain function was taken for the class | Only where no function has a `this` of its own |
+| Verification: `import()` without `await` was linked | It is a promise, not the module |
+| Verification: a missing or ambiguous member of a module taken whole was not reported | Reported once, at the statement that takes the module |
+| Verification: a spread into `module.exports`, and a name added after it is assigned, were lost | Followed |
+| Verification: a function destructured from an imported object or namespace was not linked | Linked to the function |
+| Verification: `import('./c').I` gave no `REFERENCES` | Referenced; `unknown-export` for a name that is not there |
+| Verification: one call was reported `no-entity` and also counted or reported | Only `no-entity`. An expected count of T7 changed from 2 to 1 |
+| Verification: a wrapper other than `memo` and `forwardRef` was taken for its argument, `createStore(RootReducer)` | `no-entity`, as the spec says; F03 still records the name, which F04 does not trust |
+| Verification: no test of `IMPORTS` from `require`, `export … from` or `import()`, and AC15's could not see a disk read under `/repo/` | Tests added |
+
+What was left is in [follow-ups.md](follow-ups.md).
 
 ## Contract changes
 
