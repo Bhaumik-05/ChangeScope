@@ -448,3 +448,26 @@ describe('a call on a value that is reported as having no entity', () => {
     }
   });
 });
+
+describe('a default export wrapped by a call other than `memo` or `forwardRef`', () => {
+  it.each([
+    ['`createStore`', 'export default createStore(RootReducer);'],
+    ['a wrapper in `module.exports`', 'module.exports = createStore(RootReducer);'],
+  ])('is no-entity, with no link to the argument: %s', async (_, exported) => {
+    const taking = exported.startsWith('module')
+      ? "const store = require('./store');"
+      : "import store from './store';";
+    const { links, unresolved } = await found(
+      f(
+        'store.js',
+        "import { createStore } from 'redux';",
+        'function RootReducer(s) { return s; }',
+        exported,
+      ),
+      f('u.js', taking, 'export function run(send) { send(store); }'),
+    );
+
+    expect(links).toEqual([]);
+    expect(unresolved).toEqual(['no-entity | u.js|function|run @ 2:store']);
+  });
+});
