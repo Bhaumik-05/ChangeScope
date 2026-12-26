@@ -17,7 +17,7 @@ import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
 import { importedSpecifier, unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
-import { type Missing, type UseKind, usesIn } from './uses.ts';
+import { type Explain, type Find, type Missing, type UseKind, usesIn } from './uses.ts';
 
 const scriptGrammars = new Set(['javascript', 'typescript', 'tsx']);
 
@@ -319,6 +319,18 @@ export function resolveScripts({
     );
   }
 
+  /** Whether what a member is called on is reported as having no entity. */
+  function onReported(callee: ts.Expression, find: Find, explain: Explain): boolean {
+    let receiver = unwrap(callee);
+    while (ts.isPropertyAccessExpression(receiver) || ts.isElementAccessExpression(receiver)) {
+      receiver = unwrap(receiver.expression);
+      const name = ts.isPropertyAccessExpression(receiver) ? receiver.name : receiver;
+      if (find(name, false) !== undefined) return false;
+      if (explain(name)?.reason === 'no-entity') return true;
+    }
+    return false;
+  }
+
   /** The values of a name that `find` gives nothing for. */
   function explainFrom(from: string) {
     const noEntity: Missing = { reason: 'no-entity', candidates: [] };
@@ -557,8 +569,11 @@ export function resolveScripts({
     if (!file) continue;
     const entities = entitiesOf.get(path) ?? [];
     const find = findFrom(path);
-    const { uses, unlinked, missing } = usesIn(file, find, explainFrom(path));
+    const explain = explainFrom(path);
+    const { uses, unlinked, missing } = usesIn(file, find, explain);
     for (const each of unlinked) {
+      // What the call is made on is reported already: one call, one report.
+      if (onReported(each.callee, find, explain)) continue;
       const outcome = classify(each, path, find);
       if (!outcome) continue;
       if ('external' in outcome) externalCallCount += 1;

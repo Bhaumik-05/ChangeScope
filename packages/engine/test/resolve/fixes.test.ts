@@ -415,3 +415,36 @@ describe('a type written as `import(…)`', () => {
     expect(unresolved).toEqual([]);
   });
 });
+
+describe('a call on a value that is reported as having no entity', () => {
+  it.each([
+    ['a default object', 'export default { a };', 'api.zzz();'],
+    ['a default instance', 'export default new (class { m() {} })();', 'api.zzz();'],
+    [
+      'a value that a package made',
+      "export default require('mongoose').model('U');",
+      'api.zzz.deep();',
+    ],
+  ])('is not counted or reported again, for %s', async (_, exported, use) => {
+    const methods = f('methods.js', 'export class M { zzz() {} deep() {} }');
+    const m = f('m.js', 'function a() {}', exported);
+    const u = f('u.js', "import api from './m';", `export function run() { ${use} }`);
+
+    for (const files of [
+      [m, u],
+      [m, u, methods],
+    ]) {
+      const { unresolved } = await found(...files);
+      const { output } = await resolve(files, ['.'], {
+        configs: { 'package.json': '{"dependencies":{"mongoose":"8"}}' },
+      });
+      const alone = await resolve([m], ['.'], {
+        configs: { 'package.json': '{"dependencies":{"mongoose":"8"}}' },
+      });
+
+      expect(unresolved).toEqual([`no-entity | u.js|function|run @ 2:api`]);
+      // What `m.js` itself counts, and nothing for the call in `u.js`.
+      expect(output.externalCallCount).toBe(alone.output.externalCallCount);
+    }
+  });
+});

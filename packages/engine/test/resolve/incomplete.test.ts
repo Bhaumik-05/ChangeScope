@@ -125,8 +125,8 @@ describe('a declaration with no entity', () => {
       'no-entity | u.ts|function|go @ 3:User',
       'no-entity | u.ts|function|go @ 3:themes.Theme',
     ]);
-    // `mongoose.model` and `User.find`.
-    expect(output.externalCallCount).toBe(2);
+    // `mongoose.model`; `User.find` is a call on what is reported, and is not counted again.
+    expect(output.externalCallCount).toBe(1);
   });
 
   it('says nothing about a parameter, a local value, a type parameter or a global', async () => {
