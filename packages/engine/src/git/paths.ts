@@ -1,0 +1,28 @@
+// What F02 reads from a path. Paths are slash-separated, relative to the root, as Git stores them.
+
+/** Plain code-unit order, so the order does not depend on the machine's locale. */
+export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The last segment of a path. */
+export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+/** The folder of a path, with `.` for the root. */
+export function folderOf(path: string): string {
+  const slash = path.lastIndexOf('/');
+  return slash === -1 ? '.' : path.slice(0, slash);
+}
+
+/** The extension in lower case without the dot, or `none`. A leading dot is not an extension. */
+export function fileTypeOf(path: string): string {
+  const name = fileName(path);
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) return 'none';
+  return name.slice(dot + 1).toLowerCase();
+}
+
+/** The nearest folder above the file that is a package, or `.` when there is none. */
+export function packageOf(path: string, folders: ReadonlySet<string>): string {
+  let folder = folderOf(path);
+  while (folder !== '.' && !folders.has(folder)) folder = folderOf(folder);
+  return folder;
+}
