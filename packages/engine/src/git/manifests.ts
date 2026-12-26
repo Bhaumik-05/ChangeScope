@@ -1,7 +1,7 @@
 // What F02 reads from the `package.json` files. They are read as data and nothing is run (NFR-01).
 import type { Layer, Limitation } from '@cs/contracts';
 import { compare, folderOf } from './paths.ts';
-import { clientModules, serverModules } from './roles.ts';
+import { clientModules, type PackageInfo, serverModules } from './roles.ts';
 
 const dependencyFields = [
   'dependencies',
@@ -60,6 +60,8 @@ function ownSide({ dependencies }: Manifest): 'client' | 'server' | 'both' | 'ne
  */
 export function readManifests(files: readonly { path: string; text: string }[]): {
   packages: { folder: string; layer: Layer }[];
+  /** By folder, what the roles of its files need. */
+  info: Map<string, PackageInfo>;
   limitations: Limitation[];
 } {
   const limitations: Limitation[] = [];
@@ -124,8 +126,20 @@ export function readManifests(files: readonly { path: string; text: string }[]):
     return shared ? 'shared' : 'unclassified';
   };
 
+  const packages = manifests.map((manifest) => ({
+    folder: manifest.folder,
+    layer: layerOf(manifest),
+  }));
   return {
-    packages: manifests.map((manifest) => ({ folder: manifest.folder, layer: layerOf(manifest) })),
+    packages,
+    info: new Map(
+      manifests.map((manifest) => {
+        const modules = [...manifest.dependencies].filter(
+          (name) => clientModules.has(name) || serverModules.has(name),
+        );
+        return [manifest.folder, { layer: layerOf(manifest), modules }];
+      }),
+    ),
     limitations,
   };
 }

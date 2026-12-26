@@ -1,10 +1,13 @@
 import { isUtf8 } from 'node:buffer';
 import { ChangeScopeError, type Limitation } from '@cs/contracts';
+import { loadParsers } from '../parse/grammars.ts';
 import type { SnapshotResult } from '../pipelines/stages.ts';
 import { readManifests } from './manifests.ts';
 import { compare, fileName, fileTypeOf, folderOf, packageOf, parsableTypes } from './paths.ts';
 import { resolveCommit } from './resolve.ts';
+import { assignRole, layerOfRole } from './roles.ts';
 import { readGit } from './run.ts';
+import { scanScript } from './signals.ts';
 import { defaultLimits, findSkipped, type Limits, type TreeEntry } from './skip.ts';
 
 /** Every entry of the commit's tree, so only tracked files, sorted by path. */
@@ -98,16 +101,6 @@ export async function readSnapshot(
   const packageFolders = new Set(
     kept.filter((entry) => isManifest(entry.path)).map((entry) => folderOf(entry.path)),
   );
-  const files = entries.map((entry) => ({
-    path: entry.path,
-    package: packageOf(entry.path, packageFolders),
-    fileType: fileTypeOf(entry.path),
-    role: 'unclassified',
-    roleEvidence: [],
-    contentHash: entry.objectId,
-    ...(reasons.has(entry.path) && { skipReason: reasons.get(entry.path) }),
-  }));
-
   const isSource = (path: string) => parsableTypes.has(fileTypeOf(path));
   const read = kept.filter((entry) => isSource(entry.path) || isManifest(entry.path));
   const blobs = await readTexts(
@@ -121,18 +114,44 @@ export async function readSnapshot(
   }));
   const manifests = readManifests(texts.filter((file) => isManifest(file.path)));
 
+  const parsers = await loadParsers();
+  const sources = new Map(
+    texts.filter((file) => isSource(file.path)).map((file) => [file.path, file.text]),
+  );
+  const files = entries.map((entry) => {
+    const { path } = entry;
+    const folder = packageOf(path, packageFolders);
+    const fileType = fileTypeOf(path);
+    const skipReason = reasons.get(path);
+    const text = sources.get(path);
+    const assigned = skipReason
+      ? { role: 'unclassified' as const, roleEvidence: [] }
+      : assignRole(
+          path,
+          fileType,
+          text === undefined ? undefined : scanScript(parsers, fileType, text),
+          folder,
+          manifests.info.get(folder),
+        );
+    return {
+      path,
+      package: folder,
+      fileType,
+      ...assigned,
+      contentHash: entry.objectId,
+      ...(skipReason && { skipReason }),
+    };
+  });
+
   return {
     commitSha: sha,
     files,
-    parsable: texts
-      .filter((file) => isSource(file.path))
-      .map(({ path, text }) => ({
-        path,
-        package: packageOf(path, packageFolders),
-        layer: 'unclassified',
-        fileType: fileTypeOf(path),
-        text,
-      })),
+    parsable: files.flatMap((file) => {
+      const text = sources.get(file.path);
+      if (text === undefined) return [];
+      const { path, package: folder, fileType, role } = file;
+      return [{ path, package: folder, layer: layerOfRole(role), fileType, text }];
+    }),
     packages: manifests.packages,
     configFiles: [],
     limitations: [
