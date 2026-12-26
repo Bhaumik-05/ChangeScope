@@ -1,7 +1,7 @@
 """Builds repositories where the builder expects clones, and runs `label` on them."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -24,13 +24,16 @@ def text(*lines: str) -> str:
 
 
 def label(
-    folder: Path, repositories: Sequence[tuple[str, str, Sequence[str]]]
+    folder: Path,
+    repositories: Sequence[tuple[str, str, Sequence[str]]],
+    unlicensed: Collection[str] = (),
 ) -> tuple[int, list[dict[str, Any]], dict[str, Any]]:
     """Exit code, rows and summary. A repository is its name, head and extra commits to skip."""
     config = folder / "config.toml"
     tables = "".join(
         f'[[repositories]]\nname = "{name}"\nhead = "{head}"\n'
         f"ignore_revs = {json.dumps(list(ignored))}\n"
+        + ("" if name in unlicensed else 'licence = "MIT"\n')
         for name, head, ignored in repositories
     )
     config.write_text(f"cut_off = {CUT_OFF}\n{tables}", encoding="utf-8")

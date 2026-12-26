@@ -19,6 +19,8 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 class Repository:
     name: str
     head: str
+    licence: str | None
+    """Recorded by hand. A repository without one is not accepted."""
     ignore_revs: tuple[str, ...]
     """Formatting-only commits that blame skips."""
 
@@ -42,7 +44,7 @@ def load_config(path: Path) -> Config:
         raise ValueError("fix_words must be a list of words")
     repositories = []
     for entry in data["repositories"]:
-        _only(entry, {"name", "head", "ignore_revs"})
+        _only(entry, {"name", "head", "licence", "ignore_revs"})
         name, head = entry["name"], entry["head"]
         if not _NAME.fullmatch(name):
             raise ValueError(f"A repository name must be owner/name: {name}")
@@ -53,7 +55,10 @@ def load_config(path: Path) -> Config:
             isinstance(sha, str) and _SHA.fullmatch(sha) for sha in ignored
         ):
             raise ValueError(f"ignore_revs of {name} must be a list of full SHAs")
-        repositories.append(Repository(name, head, tuple(ignored)))
+        licence = entry.get("licence")
+        if licence is not None and not (isinstance(licence, str) and licence.strip()):
+            raise ValueError(f"The licence of {name} must be a text")
+        repositories.append(Repository(name, head, licence, tuple(ignored)))
     return Config(tuple(repositories), tuple(words), cut_off)
 
 

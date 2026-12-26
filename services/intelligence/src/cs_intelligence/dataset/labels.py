@@ -15,8 +15,9 @@ from cs_intelligence.dataset.config import Config, Repository
 from cs_intelligence.dataset.git import Git, GitError
 from cs_intelligence.dataset.history import Commit, read_history
 from cs_intelligence.dataset.lines import diff_file
+from cs_intelligence.dataset.repositories import check_clone, rejections
 from cs_intelligence.dataset.rules import exclusion, file_types, is_fix_candidate
-from cs_intelligence.dataset.summary import repository_summary
+from cs_intelligence.dataset.summary import rejected_summary, repository_summary
 
 # Raise this when a change to the code can change a label.
 _RULES = 1
@@ -25,9 +26,16 @@ _RULES = 1
 def label_repository(
     git: Git, repository: Repository, config: Config
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """The rows of the eligible commits, and the repository's part of the summary."""
-    ignored = ignored_revisions(git, repository.head, repository.ignore_revs)
+    """The rows of the eligible commits, and the repository's part of the summary.
+
+    A rejected repository has no rows. One that cannot be read raises `RepositoryError`.
+    """
+    check_clone(git, repository.head)
     commits = read_history(git, repository.head)
+    failed_conditions = rejections(git, repository.head, repository.licence, commits)
+    if failed_conditions:
+        return [], rejected_summary(repository.name, failed_conditions)
+    ignored = ignored_revisions(git, repository.head, repository.ignore_revs)
     fixes = [commit for commit in commits if is_fix_candidate(commit, config.fix_words)]
     fixes_of: dict[str, set[str]] = {}
     only_adding = dropped = 0

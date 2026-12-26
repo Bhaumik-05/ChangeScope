@@ -51,9 +51,14 @@ def repository_summary(
     }
 
 
-def failed_summary(repository: str, error: str, unknown_revisions: list[str]) -> dict[str, Any]:
+def failed_summary(repository: str, error: str, details: dict[str, Any]) -> dict[str, Any]:
     """A repository that could not be labelled has its error code and no counts."""
-    return {"repository": repository, "error": error, "unknown_revisions": unknown_revisions}
+    return {"repository": repository, "error": error, **details}
+
+
+def rejected_summary(repository: str, failed_conditions: list[str]) -> dict[str, Any]:
+    """A repository that is not accepted has the conditions it fails and no counts."""
+    return {"repository": repository, "rejected": failed_conditions}
 
 
 def write_summary(path: Path, repositories: list[dict[str, Any]]) -> None:

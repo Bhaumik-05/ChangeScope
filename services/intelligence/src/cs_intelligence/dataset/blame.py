@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from cs_intelligence.dataset.git import Git, GitError
+from cs_intelligence.dataset.repositories import UnknownRevision
 
 IGNORE_FILE = ".git-blame-ignore-revs"
 
@@ -16,14 +17,6 @@ IGNORE_FILE = ".git-blame-ignore-revs"
 # Every other line of the output starts with a word or a tab.
 _HEADER = re.compile(rb"^([0-9a-f]{40}) \d+ (\d+)", re.MULTILINE)
 _SHA = re.compile(rb"[0-9a-fA-F]{40}")
-
-
-class UnknownRevision(Exception):
-    """A commit to skip that is not in the clone."""
-
-    def __init__(self, entries: list[str]) -> None:
-        super().__init__(", ".join(entries))
-        self.entries = entries
 
 
 def ignored_revisions(git: Git, head: str, configured: Iterable[str]) -> frozenset[str]:

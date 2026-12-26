@@ -5,10 +5,10 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from cs_intelligence.dataset.blame import UnknownRevision
 from cs_intelligence.dataset.config import load_config
 from cs_intelligence.dataset.git import open_git
 from cs_intelligence.dataset.labels import label_repository, write_labels
+from cs_intelligence.dataset.repositories import RepositoryError
 from cs_intelligence.dataset.summary import failed_summary, write_summary
 
 
@@ -32,14 +32,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             with open_git(args.clones / repository.name) as git:
                 labelled, summary = label_repository(git, repository, config)
-        except UnknownRevision as error:
+        except RepositoryError as error:
             # This repository gets no labels; the others are still labelled.
-            print(f"{repository.name}: UNKNOWN_REVISION: {error}", file=sys.stderr)
-            labelled, summary = (
-                [],
-                failed_summary(repository.name, "UNKNOWN_REVISION", error.entries),
-            )
+            print(f"{repository.name}: {error}", file=sys.stderr)
+            labelled, summary = [], failed_summary(repository.name, error.code, error.details)
             status = 1
+        for condition in summary.get("rejected", ()):
+            print(f"{repository.name}: rejected: {condition}", file=sys.stderr)
         rows += labelled
         summaries.append(summary)
     write_labels(args.out / "labels.jsonl", rows)
