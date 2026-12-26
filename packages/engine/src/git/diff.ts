@@ -211,11 +211,12 @@ async function diffTrees(repositoryPath: string, baseSha: string, headSha: strin
     const borrower = join(work, 'borrow.git');
     mkdirSync(borrower);
     // With no template, nothing of the machine's is copied into the new repository.
+    const options = { variables: env, analyzedPath: repositoryPath };
     await readGit(
       borrower,
       ['init', '--bare', '--quiet', '--template=', `--object-format=${format}`],
       '',
-      env,
+      options,
     );
     mkdirSync(join(borrower, 'objects', 'info'), { recursive: true });
     writeFileSync(join(borrower, 'objects', 'info', 'alternates'), `${objects}\n`);
@@ -237,8 +238,7 @@ async function diffTrees(repositoryPath: string, baseSha: string, headSha: strin
           headSha,
         ],
         '',
-        env,
-        receive,
+        { ...options, ...(receive && { receive }) },
       );
     const compareTrees = async (renames: string) => {
       const raw = await diffTree(renames, ['--raw', '-z']);

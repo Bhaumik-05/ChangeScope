@@ -241,7 +241,7 @@ describeRows(
       dependencies: { react: '19', one: '1', both: 'workspace:*', ranged: '^1.0.0' },
     }),
     'server/package.json': JSON.stringify({
-      dependencies: { express: '5', both: 'workspace:*', ranged: '~1.2.0', twin: '1' },
+      dependencies: { express: '5', both: 'workspace:*', ranged: '~1.2.0', twin: '1', only: '1' },
     }),
     'other/package.json': manifest('other', 'react', 'twin'),
     'lib/nobody/package.json': manifest('nobody'),
@@ -251,10 +251,13 @@ describeRows(
     'lib/twin-a/package.json': manifest('twin'),
     'lib/twin-b/package.json': manifest('twin'),
     'lib/unnamed/package.json': '{}',
+    'lib/only/package.json': manifest('only'),
   },
   [
     ['lib/nobody/a.ts', '', 'unclassified', 'unclassified', []],
     ['lib/one/a.ts', '', 'unclassified', 'unclassified', []],
+    // Used by the server package alone.
+    ['lib/only/a.ts', '', 'unclassified', 'unclassified', []],
     ['lib/both/a.ts', '', 'shared-module', 'shared', ['consumers:client,server']],
     ['lib/both/a.html', '', 'shared-module', 'shared', ['consumers:client,server']],
     ['lib/both/a.css', '', 'shared-module', 'shared', ['consumers:client,server']],

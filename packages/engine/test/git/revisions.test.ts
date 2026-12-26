@@ -63,8 +63,11 @@ describe('resolveCommit (AC1)', { timeout: 60_000 }, () => {
 
   it('rejects anything that does not name a commit', () => {
     const blob = repo.git('rev-parse', 'main:a.txt');
-    const marker = join(repo.path, 'marker');
-    for (const ref of ['no-such-ref', blob, 'main^{tree}', '', '--output=x', 'x; touch marker']) {
+    // A full path, so a shell would write it here from whatever folder it ran in.
+    const marker = join(repo.work, 'marker');
+    // `#` comments out what `resolveCommit` adds after the ref.
+    const touch = `x; touch '${marker.replaceAll('\\', '/')}' #`;
+    for (const ref of ['no-such-ref', blob, 'main^{tree}', '', '--output=x', touch]) {
       expect(errorOf(() => resolveCommit(repo.path, ref)).code, ref).toBe('INVALID_REVISION');
     }
     expect(existsSync(marker)).toBe(false);

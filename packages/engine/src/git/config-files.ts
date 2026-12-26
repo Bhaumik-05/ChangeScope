@@ -37,15 +37,14 @@ function targetsOf(json: unknown): { target: string; extended: boolean }[] {
     ? fields.references.map((reference) => (reference as { path?: unknown } | null)?.path)
     : [];
   const dotted = (value: unknown): value is string =>
-    typeof value === 'string' && /^\.\.?\//.test(value);
+    typeof value === 'string' && /^\.\.?[\\/]/.test(value);
   const relative = (value: unknown): value is string =>
     typeof value === 'string' && value !== '' && !/^([\\/]|[a-z]:)/i.test(value);
+  // TypeScript reads a backslash in these paths as a slash.
+  const slashed = (target: string) => target.replaceAll('\\', '/');
   return [
-    ...extended.filter(dotted).map((target) => ({ target, extended: true })),
-    // TypeScript reads a backslash in a `references` path as a slash.
-    ...referenced
-      .filter(relative)
-      .map((target) => ({ target: target.replaceAll('\\', '/'), extended: false })),
+    ...extended.filter(dotted).map((target) => ({ target: slashed(target), extended: true })),
+    ...referenced.filter(relative).map((target) => ({ target: slashed(target), extended: false })),
   ];
 }
 

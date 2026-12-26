@@ -1,7 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, mkdtempSync, realpathSync, rmdirSync, statSync } from 'node:fs';
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdtempSync,
+  realpathSync,
+  rmdirSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, relative, resolve, sep } from 'node:path';
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { ChangeScopeError } from '@cs/contracts';
 
 // The one place the engine starts Git: an argument list, never a shell.
@@ -27,6 +35,18 @@ function isInside(folder: string, path: string): boolean {
   return to === '' || (to !== '..' && !to.startsWith(`..${sep}`) && !isFull(to));
 }
 
+/**
+ * The top folder of the repository that holds `path`: the nearest folder with a `.git`. Without one,
+ * as in a bare repository, the folder itself.
+ */
+function repositoryRoot(path: string): string {
+  const given = realFolder(path);
+  for (let folder = given; ; folder = dirname(folder)) {
+    if (existsSync(join(folder, '.git'))) return folder;
+    if (dirname(folder) === folder) return given;
+  }
+}
+
 function isProgram(file: string): boolean {
   try {
     if (!windows) accessSync(file, constants.X_OK);
@@ -42,10 +62,10 @@ const gitNotFound = () =>
 /**
  * The full path of Git, from `PATH`. A bare name could start a program of the analyzed repository:
  * Windows looks in the current folder first, and `PATH` may name it (NFR-01). So relative entries,
- * the current folder and the folders of the repository are passed over.
+ * the current folder and all folders of the analyzed repository are passed over.
  */
-function findGit(repositoryPath: string): string {
-  const repository = realFolder(repositoryPath);
+function findGit(analyzedPath: string): string {
+  const repository = repositoryRoot(analyzedPath);
   const current = realFolder('.');
   for (const written of (process.env.PATH ?? '').split(delimiter)) {
     const entry = windows ? written.replaceAll('"', '') : written;
@@ -112,30 +132,33 @@ export function runGit(repositoryPath: string, args: string[]) {
   }
 }
 
+export interface ReadOptions {
+  /** Added to the environment of Git. */
+  variables?: NodeJS.ProcessEnv;
+  /** Takes each piece of the answer as it comes. The result is then empty. */
+  receive?: (piece: Buffer) => void;
+  /** The repository being analyzed, when Git runs in another one. */
+  analyzedPath?: string;
+}
+
 /**
- * Runs a Git command whose answer is bytes of any length. `input` is written to it, and `variables`
- * are added to its environment. With `receive`, each piece of the answer goes there as it comes and
- * the result is empty, for an answer too long to keep.
+ * Runs a Git command whose answer is bytes of any length, such as one too long to keep. `input` is
+ * written to it.
  */
 export async function readGit(
   repositoryPath: string,
   args: string[],
   input = '',
-  variables: NodeJS.ProcessEnv = {},
-  receive?: (piece: Buffer) => void,
+  { variables = {}, receive, analyzedPath = repositoryPath }: ReadOptions = {},
 ): Promise<Buffer> {
   const hooksFolder = newHooksFolder();
   try {
     return await new Promise<Buffer>((resolve, reject) => {
-      const child = spawn(
-        findGit(repositoryPath),
-        gitArguments(repositoryPath, hooksFolder, args),
-        {
-          env: { ...cleanEnv(), ...variables },
-          stdio: ['pipe', 'pipe', 'ignore'],
-          windowsHide: true,
-        },
-      );
+      const child = spawn(findGit(analyzedPath), gitArguments(repositoryPath, hooksFolder, args), {
+        env: { ...cleanEnv(), ...variables },
+        stdio: ['pipe', 'pipe', 'ignore'],
+        windowsHide: true,
+      });
       const chunks: Buffer[] = [];
       child.stdout.on('data', receive ?? ((chunk: Buffer) => chunks.push(chunk)));
       child.on('error', (error) => reject(startError(error)));

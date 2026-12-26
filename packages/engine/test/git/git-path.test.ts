@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join, relative } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { readSnapshot, resolveCommit } from '../../src/index.ts';
+import { readDiff, readSnapshot, resolveCommit } from '../../src/index.ts';
 import { createRepo, type TestRepo } from '../helpers/git-repo.ts';
 
 // F02 NFR-01: Git is never started from the current directory or the analyzed repository.
@@ -66,6 +66,26 @@ describe('where Git is started from', { timeout: 60_000 }, () => {
 
     expect(resolveCommit(repo.path, 'HEAD')).toBe(sha);
     expect((await readSnapshot(repo.path, sha)).files).toHaveLength(1);
+  });
+
+  it('is not a folder of the repository when the path given is a subfolder of it', async () => {
+    const tree = join(repo.work, 'tree');
+    repo.git('clone', '--quiet', repo.path, tree);
+    const inner = join(tree, 'server');
+    mkdirSync(inner);
+    plantGit(join(tree, 'bin'));
+    arrange(repo.work, join(tree, 'bin'), tree);
+
+    expect(resolveCommit(inner, 'HEAD')).toBe(sha);
+    expect((await readSnapshot(inner, sha)).files).toHaveLength(1);
+    expect((await readDiff(inner, sha, sha)).files).toEqual([]);
+  });
+
+  // The diff runs from a temporary repository, which is not the one being analyzed.
+  it('is not a folder of the analyzed repository while differences are read', async () => {
+    arrange(repo.work, repo.path, join(repo.path, 'bin'));
+
+    expect((await readDiff(repo.path, sha, sha)).files).toEqual([]);
   });
 
   it('is GIT_NOT_FOUND when only such folders hold it', async () => {
