@@ -1,6 +1,6 @@
 # F03 — Parsing and entities
 
-**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Verified <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, Raj Mevawala, 2026-12-25
 Amended: AC18, Raj Mevawala, 2026-12-25
@@ -177,7 +177,7 @@ Known limitations, each reported as `PARSE_ERROR`:
 - CSS: `@import` with both `layer()` and `prefix()`, as in `@import "a" layer(x) prefix(y)`; a decimal keyframe step such as `33.3%`; an empty custom property (`--x:;`); a range condition, as in `@media (width >= 400px)` or `@container (inline-size > 400px)`.
 - CSS: the attribute flags `i` and `s`, as in `a[type="x" i]`; an empty fallback, `var(--a,)`; `! important` with a space; `if(style(…))`; `@page :first`; `@custom-media --m (min-width: 1px)`; `@container` nested in a rule; `@value primary: #BF4040;`; `@unknown "x";`.
 - CSS: `*zoom: 1`; `b: c !ie`; `filter: progid:…(startColorstr="#000", GradientType=0)`; `<!-- … -->` around rules; a value in braces, `--x: { y: z }`; a comment left open at the end of the file; a `;` after a rule, as in `.a { b: c };`, where the rule is kept.
-- CSS: `&` written straight after a class, as in `.dark& { }`; a second `&`, as in `& & { }` or `&& { }`; `&` straight after `]` or `)`, as in `[x]& { }` or `:not(.c)& { }`; `*& .c { }`.
+- CSS: `&` written straight after a class, as in `.dark& { }`; a second `&` with only a space, or nothing, before it, as in `& & { }` or `&& { }`; `&` straight after `]` or `)`, as in `[x]& { }` or `:not(.c)& { }`; `&` written straight after an element, ID or pseudo-class, as in `div& { }`, `#m& { }` or `.a:hover& { }`; `*& .c { }`.
 - CSS: `@tailwind utilities` without its `;`.
 - CSS: in a string continued with `\` at the end of a line, a change of a `url(…)` address changes no hash.
 - TypeScript: a comment between `?` and `:` of an optional parameter, as in `function f(a? /* c */ : number) {}`, which loses the function.

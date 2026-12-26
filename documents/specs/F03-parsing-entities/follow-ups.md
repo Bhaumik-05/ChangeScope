@@ -54,3 +54,4 @@ Listed in the spec's known limitations. Each gives a `PARSE_ERROR`.
 - `.dark& { }`: `&` written straight after a class. It briefly gave a selector `.darka` that the file did not have; that is fixed.
 - `& & { }`, `&& { }`, `[x]& { }`, `:not(.c)& { }` and `*& .c { }`.
 - `@tailwind utilities` without its `;`.
+- `div& { }`, `#m& { }` and `.a:hover& { }`, nested in a rule. They parsed before the `.darka` fix, and `#m&` then gave a made-up `#ma`.
