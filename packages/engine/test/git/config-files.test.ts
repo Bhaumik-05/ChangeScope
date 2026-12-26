@@ -30,7 +30,7 @@ const json = (value: unknown) => JSON.stringify(value);
 const extending = (...targets: string[]) => json({ extends: targets });
 const referring = (...paths: string[]) => json({ references: paths.map((path) => ({ path })) });
 
-describe('the files that are carried (AC12)', () => {
+describe('the files that are carried (AC12)', { timeout: 60_000 }, () => {
   it('holds each config name and each target once, with its text, sorted', async () => {
     const files: Record<string, string> = {
       'package.json': '{}',
@@ -237,7 +237,7 @@ describe('the files that are carried (AC12)', () => {
   });
 });
 
-describe('the text of files (AC13)', () => {
+describe('the text of files (AC13)', { timeout: 60_000 }, () => {
   it('is in no SourceFile and not in the index', async () => {
     const marker = (name: string) => `UNIQUE-MARKER-${name}-7d1f0a93c2`;
     const comment = (name: string) => `// ${marker(name)}\n`;

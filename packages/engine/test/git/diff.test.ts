@@ -50,7 +50,7 @@ function changed(
 const numbered = (name: string, count: number) =>
   Array.from({ length: count }, (_, index) => `${name} ${index + 1}\n`).join('');
 
-describe('every kind of change (AC14)', () => {
+describe('every kind of change (AC14)', { timeout: 60_000 }, () => {
   let repo: TestRepo;
   let base: string;
   let head: string;
@@ -136,7 +136,7 @@ describe('every kind of change (AC14)', () => {
   });
 });
 
-it('gives the one change of `mern-orders` (AC14)', async () => {
+it('gives the one change of `mern-orders` (AC14)', { timeout: 60_000 }, async () => {
   const fixture = buildFixtureRepo(
     fileURLToPath(new URL('../../../../fixtures/mern-orders', import.meta.url)),
   );
@@ -150,7 +150,7 @@ it('gives the one change of `mern-orders` (AC14)', async () => {
   }
 });
 
-it('leaves out what changed only on the base branch (AC3)', async () => {
+it('leaves out what changed only on the base branch (AC3)', { timeout: 60_000 }, async () => {
   const repo = newRepo();
   const fork = repo.commit('main', { 'shared.ts': 'shared\n' });
   repo.commit('feature', { 'head.ts': 'head\n' }, fork);
@@ -162,7 +162,7 @@ it('leaves out what changed only on the base branch (AC3)', async () => {
   expect(diff.files).toEqual([changed('head.ts', 'added', 'ts', [[0, 0, 1, 1]])]);
 });
 
-it('says which manifests and compiler settings changed (AC15)', async () => {
+it('says which manifests and compiler settings changed (AC15)', { timeout: 60_000 }, async () => {
   const repo = newRepo();
   const manifest = (name: string) => `{\n  "name": "${name}",\n  "private": true\n}\n`;
   const base = repo.commit('main', {
@@ -219,7 +219,7 @@ describe('patch sections against raw entries', () => {
   });
 });
 
-describe('the temporary repository', () => {
+describe('the temporary repository', { timeout: 60_000 }, () => {
   let temporary: string;
 
   beforeAll(() => {

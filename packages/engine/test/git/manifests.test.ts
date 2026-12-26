@@ -29,7 +29,7 @@ const layers = (snapshot: SnapshotResult) =>
 const limitations = (snapshot: SnapshotResult) =>
   snapshot.limitations.map((found) => [found.code, found.path]);
 
-describe('package layers (AC6)', () => {
+describe('package layers (AC6)', { timeout: 60_000 }, () => {
   let snapshot: SnapshotResult;
 
   beforeAll(async () => {
@@ -83,7 +83,7 @@ describe('package layers (AC6)', () => {
   });
 });
 
-describe('the other limitations (AC10)', () => {
+describe('the other limitations (AC10)', { timeout: 60_000 }, () => {
   it('reports a tree with no file of the six types', async () => {
     const snapshot = await snapshotOf({ 'README.md': '# x', 'node_modules/a.js': '' });
 

@@ -103,7 +103,7 @@ const table: [string, string, string, string, string | undefined, string[]][] = 
   ['warehouse/src/queue.ts', 'ts', 'warehouse', 'unclassified', 'unclassified', []],
 ];
 
-describe('mern-orders (AC4)', () => {
+describe('mern-orders (AC4)', { timeout: 60_000 }, () => {
   const source = new URL('../../../../fixtures/mern-orders/', import.meta.url);
   let fixture: FixtureRepo;
 

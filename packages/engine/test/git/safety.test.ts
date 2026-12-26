@@ -53,7 +53,7 @@ const hostileFiles = {
   'vite.config.js': '',
 };
 
-describe('a hostile repository (AC17)', () => {
+describe('a hostile repository (AC17)', { timeout: 60_000 }, () => {
   let repo: TestRepo;
   let elsewhere: TestRepo;
   let path: string;

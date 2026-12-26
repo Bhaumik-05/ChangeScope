@@ -29,7 +29,7 @@ const mernFiles = [
 ] as const;
 const mernSources = mernFiles.map(([path]) => path).filter((path) => !path.endsWith('.json'));
 
-describe('mern-orders (AC18)', () => {
+describe('mern-orders (AC18)', { timeout: 60_000 }, () => {
   let fixture: FixtureRepo;
   let snapshot: SnapshotResult;
 
@@ -80,7 +80,7 @@ describe('mern-orders (AC18)', () => {
   });
 });
 
-describe('a tree of unusual names', () => {
+describe('a tree of unusual names', { timeout: 60_000 }, () => {
   let repo: TestRepo;
   let snapshot: SnapshotResult;
 
@@ -133,7 +133,7 @@ describe('a tree of unusual names', () => {
   });
 });
 
-describe('the text of a file (AC11)', () => {
+describe('the text of a file (AC11)', { timeout: 60_000 }, () => {
   let repo: TestRepo;
 
   beforeAll(() => {

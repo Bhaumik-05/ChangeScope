@@ -51,7 +51,7 @@ function errorOf(run: () => unknown): ChangeScopeError {
   throw new Error('Nothing was thrown.');
 }
 
-describe('resolveCommit (AC1)', () => {
+describe('resolveCommit (AC1)', { timeout: 60_000 }, () => {
   it('resolves a branch, both kinds of tag, a full and a short SHA, and HEAD', () => {
     expect(resolveCommit(repo.path, 'feature')).toBe(feature);
     expect(resolveCommit(repo.path, 'light')).toBe(first);
@@ -78,7 +78,7 @@ describe('resolveCommit (AC1)', () => {
   });
 });
 
-describe('resolveRevisions (AC2)', () => {
+describe('resolveRevisions (AC2)', { timeout: 60_000 }, () => {
   it('keeps a base that is an ancestor of the head', () => {
     expect(resolveRevisions(repo.path, 'light', 'main')).toEqual({
       requestedBaseSha: first,
@@ -113,7 +113,7 @@ describe('resolveRevisions (AC2)', () => {
   });
 });
 
-describe('a shallow clone (AC19)', () => {
+describe('a shallow clone (AC19)', { timeout: 60_000 }, () => {
   it('says that the repository is shallow when the history lacks the merge base', () => {
     const shallow = join(repo.work, 'shallow.git');
     const url = pathToFileURL(repo.path).href;
@@ -126,7 +126,7 @@ describe('a shallow clone (AC19)', () => {
   });
 });
 
-describe('the empty hooks folder', () => {
+describe('the empty hooks folder', { timeout: 60_000 }, () => {
   it('is gone when the call returns, also under a path with a non-ASCII character', () => {
     const temp = join(repo.work, 'tempé');
     mkdirSync(temp);

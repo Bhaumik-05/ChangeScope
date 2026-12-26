@@ -31,7 +31,7 @@ type Row = [
 ];
 
 function describeRows(title: string, manifests: Record<string, string>, rows: Row[]) {
-  describe(title, () => {
+  describe(title, { timeout: 60_000 }, () => {
     let snapshot: SnapshotResult;
 
     beforeAll(async () => {

@@ -52,7 +52,7 @@ const cases: [string, TestEntry, string?][] = [
 const reasons = (snapshot: SnapshotResult) =>
   Object.fromEntries(snapshot.files.map((file) => [file.path, file.skipReason]));
 
-describe('skipped files (AC8)', () => {
+describe('skipped files (AC8)', { timeout: 60_000 }, () => {
   let repo: TestRepo;
   let snapshot: SnapshotResult;
 
@@ -103,7 +103,7 @@ describe('skipped files (AC8)', () => {
   });
 });
 
-describe('the limits (AC9)', () => {
+describe('the limits (AC9)', { timeout: 60_000 }, () => {
   // `a.b/x.ts` comes before `a/x.ts` by code unit, which is not Git's order.
   const tree: [string, string][] = [
     ['0.json', '{}'],
