@@ -114,13 +114,15 @@ export function runGit(repositoryPath: string, args: string[]) {
 
 /**
  * Runs a Git command whose answer is bytes of any length. `input` is written to it, and `variables`
- * are added to its environment.
+ * are added to its environment. With `receive`, each piece of the answer goes there as it comes and
+ * the result is empty, for an answer too long to keep.
  */
 export async function readGit(
   repositoryPath: string,
   args: string[],
   input = '',
   variables: NodeJS.ProcessEnv = {},
+  receive?: (piece: Buffer) => void,
 ): Promise<Buffer> {
   const hooksFolder = newHooksFolder();
   try {
@@ -135,7 +137,7 @@ export async function readGit(
         },
       );
       const chunks: Buffer[] = [];
-      child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+      child.stdout.on('data', receive ?? ((chunk: Buffer) => chunks.push(chunk)));
       child.on('error', (error) => reject(startError(error)));
       child.on('close', (status) => {
         if (status === 0) resolve(Buffer.concat(chunks));

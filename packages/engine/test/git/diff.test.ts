@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFixtureRepo } from '@cs/fixtures-tools';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { parseDiff } from '../../src/git/diff.ts';
+import { parseDiff, patchReader } from '../../src/git/diff.ts';
 import { type ChangedFile, readDiff, resolveRevisions } from '../../src/index.ts';
 import { createRepo, type TestRepo } from '../helpers/git-repo.ts';
 
@@ -213,10 +213,25 @@ describe('patch sections against raw entries', () => {
     ['fewer', ''],
     ['more', section + section],
   ])('stops when there are %s', (_name, patch) => {
-    expect(() => parseDiff(raw, Buffer.from(patch))).toThrow(
-      expect.objectContaining({ code: 'GIT_FAILED' }),
-    );
+    const read = patchReader();
+    read.push(Buffer.from(patch));
+    expect(() => parseDiff(raw, read)).toThrow(expect.objectContaining({ code: 'GIT_FAILED' }));
   });
+});
+
+it('reads a patch that comes in pieces of any size', () => {
+  const raw = Buffer.from(`:100644 100644 ${'1'.repeat(40)} ${'2'.repeat(40)} M\0a.ts\0`);
+  const long = 'x'.repeat(500);
+  const patch = Buffer.from(`diff --git a/a.ts b/a.ts\n@@ -1 +1,2 @@ ${long}\n-${long}\n+b\n+c\n`);
+
+  for (const size of [1, 7, 101, patch.length]) {
+    const read = patchReader();
+    for (let at = 0; at < patch.length; at += size) read.push(patch.subarray(at, at + size));
+
+    expect(parseDiff(raw, read)[0]?.hunks).toEqual([
+      { oldStart: 1, oldCount: 1, newStart: 1, newCount: 2 },
+    ]);
+  }
 });
 
 describe('the temporary repository', { timeout: 60_000 }, () => {

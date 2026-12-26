@@ -60,19 +60,26 @@ function parseRaw(raw: Buffer) {
   return entries;
 }
 
+/** As much of a line as a header needs. The rest is file content, of any length. */
+const headerLength = 100;
+
 /**
- * The sections of `diff-tree -p -U0`, one per `diff --git` line. Every line of file content starts
- * with `+`, `-` or `\`, so content cannot look like a header.
+ * The sections of `diff-tree -p -U0`, one per `diff --git` line, read piece by piece because a patch
+ * can be longer than any string. Every line of file content starts with `+`, `-` or `\`, so content
+ * cannot look like a header.
  */
-function parsePatch(patch: Buffer) {
+export function patchReader() {
   const sections: { binary: boolean; hunks: Hunk[] }[] = [];
-  for (const line of patch.toString('latin1').split('\n')) {
+  /** The start of the line that is being read. */
+  let line = '';
+
+  const readLine = () => {
     if (line.startsWith('diff --git ')) sections.push({ binary: false, hunks: [] });
     const section = sections.at(-1);
-    if (section === undefined) continue;
+    if (section === undefined) return;
     if (line.startsWith('Binary files ')) section.binary = true;
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (hunk === null) continue;
+    if (hunk === null) return;
     // A count of one is left out.
     const [, oldStart, oldCount = '1', newStart, newCount = '1'] = hunk;
     section.hunks.push({
@@ -81,17 +88,36 @@ function parsePatch(patch: Buffer) {
       newStart: Number(newStart),
       newCount: Number(newCount),
     });
-  }
-  return sections;
+  };
+
+  return {
+    sections,
+    /** Reads the next piece. Git ends the last line with a line feed, as it does every line. */
+    push(piece: Buffer): void {
+      for (let from = 0; from < piece.length; ) {
+        const feed = piece.indexOf(10, from);
+        const to = feed === -1 ? piece.length : feed;
+        if (line.length < headerLength) {
+          line += piece.toString('latin1', from, Math.min(to, from + headerLength - line.length));
+        }
+        if (feed === -1) return;
+        readLine();
+        line = '';
+        from = feed + 1;
+      }
+    },
+  };
 }
 
 /**
  * Joins the two answers of Git by position. A different number of sections would give hunks to the
  * wrong file, so it stops the run.
  */
-export function parseDiff(raw: Buffer, patch: Buffer): ChangedFile[] {
+export function parseDiff(
+  raw: Buffer,
+  { sections }: ReturnType<typeof patchReader>,
+): ChangedFile[] {
   const entries = parseRaw(raw);
-  const sections = parsePatch(patch);
   if (sections.length !== entries.reduce((sum, entry) => sum + entry.sections, 0)) throw failed();
 
   let next = 0;
@@ -154,7 +180,7 @@ async function diffTrees(repositoryPath: string, baseSha: string, headSha: strin
     mkdirSync(join(borrower, 'objects', 'info'), { recursive: true });
     writeFileSync(join(borrower, 'objects', 'info', 'alternates'), `${objects}\n`);
 
-    const diffTree = (output: string[]) =>
+    const diffTree = (output: string[], receive?: (piece: Buffer) => void) =>
       readGit(
         borrower,
         [
@@ -172,8 +198,12 @@ async function diffTrees(repositoryPath: string, baseSha: string, headSha: strin
         ],
         '',
         env,
+        receive,
       );
-    return parseDiff(await diffTree(['--raw', '-z']), await diffTree(['-p', '-U0']));
+    const raw = await diffTree(['--raw', '-z']);
+    const patch = patchReader();
+    await diffTree(['-p', '-U0'], patch.push);
+    return parseDiff(raw, patch);
   } finally {
     removeFolder(work);
   }
