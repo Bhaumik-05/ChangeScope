@@ -366,3 +366,52 @@ describe('a function destructured from an imported value', () => {
     expect(unresolved.map((u) => u.split(' | ')[0])).toEqual(['no-entity']);
   });
 });
+
+describe('a type written as `import(…)`', () => {
+  const c = f(
+    'c.ts',
+    'export interface I { a: string }',
+    'export type T = I;',
+    'export class K {}',
+    'export namespace N { export interface J {} }',
+  );
+
+  it('references the type from where it is written', async () => {
+    const { links, unresolved } = await found(
+      c,
+      f('barrel.ts', "export * from './c';"),
+      f(
+        'u.ts',
+        "export function go(x: import('./c').I, y: Array<import('./barrel').T>) {}",
+        "export type Both = Array<import('./c').K> | typeof import('./c').K;",
+      ),
+    );
+
+    expect(links.sort()).toEqual([
+      'REFERENCES u.ts|function|go -> c.ts|interface|I',
+      'REFERENCES u.ts|function|go -> c.ts|type|T',
+      'REFERENCES u.ts|type|Both -> c.ts|class|K',
+      'REFERENCES u.ts|type|Both -> c.ts|class|K',
+    ]);
+    expect(unresolved).toEqual([]);
+  });
+
+  it('is unknown-export for a name that the module does not have', async () => {
+    const { links, unresolved } = await found(
+      c,
+      f('u.ts', "export function go(x: import('./c').Nope) {}"),
+    );
+
+    expect(links).toEqual([]);
+    expect(unresolved).toEqual(["unknown-export | u.ts|function|go @ 1:import('./c').Nope"]);
+  });
+
+  it('says nothing for a package, or for the module itself', async () => {
+    const { unresolved } = await found(
+      c,
+      f('u.ts', "export function go(x: import('redux').Store, y: typeof import('./c')) {}"),
+    );
+
+    expect(unresolved).toEqual([]);
+  });
+});

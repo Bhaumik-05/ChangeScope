@@ -25,17 +25,20 @@ export interface Use {
 /** The entity that a name stands for, as a type or as a value; nothing when there is no one. */
 export type Find = (name: ts.Node, asType: boolean) => string | undefined;
 
-/**
- * Whether a name leads to a module-level or exported declaration that has no entity, when `find`
- * gives nothing for it.
- */
-export type LacksEntity = (name: ts.Node) => boolean;
+/** Why a use is reported as unresolved. */
+export interface Missing {
+  reason: 'no-entity' | 'unknown-export' | 'ambiguous';
+  candidates: string[];
+}
+
+/** What to report for a name that `find` gives nothing for, when there is something. */
+export type Explain = (name: ts.Node) => Missing | undefined;
 
 export interface Uses {
   uses: Use[];
   unlinked: Unlinked[];
-  /** The uses of a declaration that has no entity. */
-  noEntity: Omit<Use, 'targetId'>[];
+  /** The uses that are reported and not linked. */
+  missing: (Omit<Use, 'targetId'> & Missing)[];
 }
 
 /** A call or a component tag that leads to no entity. */
@@ -91,9 +94,9 @@ function lazilyImported(node: ts.CallExpression): ts.StringLiteralLike | undefin
 }
 
 /** Every use of an entity that is written in a file. */
-export function usesIn(file: ts.SourceFile, find: Find, lacksEntity: LacksEntity): Uses {
+export function usesIn(file: ts.SourceFile, find: Find, explain: Explain): Uses {
   const uses: Use[] = [];
-  const noEntity: Uses['noEntity'] = [];
+  const missing: Uses['missing'] = [];
   const unlinked: Unlinked[] = [];
   // A list, not recursion, which a deeply nested file would overflow.
   const pending: ts.Node[] = [file];
@@ -119,11 +122,15 @@ export function usesIn(file: ts.SourceFile, find: Find, lacksEntity: LacksEntity
     if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) name = node;
     else if (ts.isPropertyAccessExpression(node)) name = node.name;
     else if (ts.isQualifiedName(node)) name = node.right;
+    else if (ts.isImportTypeNode(node)) name = node;
     const targetId = name && find(name, asType);
     const found = { kind, at, ...(declaring && { declaring }) };
     if (targetId !== undefined) uses.push({ ...found, targetId });
-    else if (name && lacksEntity(name)) noEntity.push(found);
-    else return false;
+    else {
+      const report = name && explain(name);
+      if (!report) return false;
+      missing.push({ ...found, ...report });
+    }
     // What is read before the name can still run something, such as `make().run`.
     if (ts.isPropertyAccessExpression(node) && !isNameChain(node.expression)) {
       visit(node.expression);
@@ -198,6 +205,10 @@ export function usesIn(file: ts.SourceFile, find: Find, lacksEntity: LacksEntity
     } else if (ts.isTypeReferenceNode(node)) {
       if (!use('reference', node.typeName, node.typeName, true)) visit(node.typeName);
       visit(...(node.typeArguments ?? []));
+    } else if (ts.isImportTypeNode(node)) {
+      // Without a name after it, `import('m')` is the module, which is no entity.
+      if (node.qualifier) use('reference', node, node, true);
+      visit(...(node.typeArguments ?? []));
     } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName;
       // A tag such as `div` is the browser's own.
@@ -220,5 +231,5 @@ export function usesIn(file: ts.SourceFile, find: Find, lacksEntity: LacksEntity
       visitChildren(node);
     }
   }
-  return { uses, unlinked, noEntity };
+  return { uses, unlinked, missing };
 }

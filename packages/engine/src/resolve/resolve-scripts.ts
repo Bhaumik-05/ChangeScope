@@ -17,7 +17,7 @@ import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
 import { importedSpecifier, unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
-import { type UseKind, usesIn } from './uses.ts';
+import { type Missing, type UseKind, usesIn } from './uses.ts';
 
 const scriptGrammars = new Set(['javascript', 'typescript', 'tsx']);
 
@@ -244,11 +244,41 @@ export function resolveScripts({
     if ('module' in value) return undefined;
     const path = sources.pathOf(value.node.getSourceFile());
     if (path === undefined || !reaches(from).has(path)) return undefined;
+    return entityAt(value);
+  }
+
+  function entityAt(value: Value): string | undefined {
+    if ('module' in value) return undefined;
     for (const place of [...(value.at ?? []), value.node]) {
       const target = entityOf(place);
       if (target !== undefined) return target;
     }
     return undefined;
+  }
+
+  /**
+   * What `import('m').a.b` names. It is its own path to the module, so no `import` statement is
+   * asked for.
+   */
+  function importedType(from: string, node: ts.ImportTypeNode): Value[] | Missing {
+    const { argument, qualifier } = node;
+    const literal = ts.isLiteralTypeNode(argument) ? argument.literal : undefined;
+    const target =
+      literal && ts.isStringLiteral(literal) ? scriptOf(from, literal.text) : undefined;
+    if (target === undefined || !qualifier) return [];
+    let values: Value[] = [{ module: target }];
+    for (const name of qualifier.getText().split('.')) {
+      const [value] = values;
+      if (!value) return [];
+      const found = follow.step(value, name);
+      if (found === 'opaque') return [];
+      if (found.conflict) {
+        return { reason: 'ambiguous', candidates: found.values.flatMap((v) => entityAt(v) ?? []) };
+      }
+      if (found.values.length === 0) return { reason: 'unknown-export', candidates: [] };
+      values = found.values;
+    }
+    return values;
   }
 
   /** The one entity of these values; several, as for a union type, are no one target. */
@@ -290,6 +320,17 @@ export function resolveScripts({
   }
 
   /** The values of a name that `find` gives nothing for. */
+  function explainFrom(from: string) {
+    const noEntity: Missing = { reason: 'no-entity', candidates: [] };
+    const lacks = lacksEntityFrom(from);
+    return (name: ts.Node): Missing | undefined => {
+      if (!ts.isImportTypeNode(name)) return lacks(name) ? noEntity : undefined;
+      const found = importedType(from, name);
+      if (!Array.isArray(found)) return found;
+      return found.length > 0 ? noEntity : undefined;
+    };
+  }
+
   function lacksEntityFrom(from: string) {
     return (name: ts.Node): boolean => {
       const ofModule = (module: string, exported: string, asType?: boolean) => {
@@ -381,6 +422,11 @@ export function resolveScripts({
     }
 
     return (name: ts.Node, asType: boolean): string | undefined => {
+      if (ts.isImportTypeNode(name)) {
+        const found = importedType(from, name);
+        const targets = Array.isArray(found) ? found.flatMap((v) => entityAt(v) ?? []) : [];
+        return targets.length === 1 ? targets[0] : undefined;
+      }
       // A module that is named, as in `lazy(() => import('m'))`, stands for its default export.
       if (ts.isStringLiteralLike(name)) {
         const target = scriptOf(from, name.text);
@@ -511,7 +557,7 @@ export function resolveScripts({
     if (!file) continue;
     const entities = entitiesOf.get(path) ?? [];
     const find = findFrom(path);
-    const { uses, unlinked, noEntity } = usesIn(file, find, lacksEntityFrom(path));
+    const { uses, unlinked, missing } = usesIn(file, find, explainFrom(path));
     for (const each of unlinked) {
       const outcome = classify(each, path, find);
       if (!outcome) continue;
@@ -524,7 +570,7 @@ export function resolveScripts({
       }
     }
     /** The range of a use and the entities that are its sources. */
-    const placed = ({ kind, at, declaring }: (typeof noEntity)[number]) => {
+    const placed = ({ kind, at, declaring }: Omit<(typeof uses)[number], 'targetId'>) => {
       const range = rangeOf(at);
       const declared = declaring && entityOf(declaring);
       // A lazy import is a link from its binding only.
@@ -533,9 +579,11 @@ export function resolveScripts({
       return { range, owners: declared ? [declared] : ownersOf(entities, path, range, called) };
     };
 
-    for (const each of noEntity) {
+    for (const each of missing) {
       const { range, owners } = placed(each);
-      for (const owner of owners) report('no-entity', owner, file.text, range, []);
+      for (const owner of owners) {
+        report(each.reason, owner, file.text, range, [...each.candidates]);
+      }
     }
     for (const use of uses) {
       const { range, owners } = placed(use);
