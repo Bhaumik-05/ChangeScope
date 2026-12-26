@@ -6,7 +6,16 @@ import { file, resolve } from './helpers.ts';
 
 const lines = (...text: string[]) => `${text.join('\n')}\n`;
 const manifest = JSON.stringify({
-  dependencies: { axios: '1', express: '5', react: '19', 'react-router-dom': '7' },
+  dependencies: {
+    axios: '1',
+    express: '5',
+    jsonwebtoken: '9',
+    lodash: '4',
+    mongoose: '8',
+    react: '19',
+    'react-router-dom': '7',
+    zod: '3',
+  },
 });
 
 /** A class with a method of each name, which nothing imports. */
@@ -78,6 +87,98 @@ describe('a function or member of a package or of a global', () => {
       expect(found.unresolved).toEqual([]);
       expect(found.external).toBe(4);
     }
+  });
+});
+
+describe('a name that a module of the project passes on from a package', () => {
+  it('is external through `export *`, `export … from` and an export of an import', async () => {
+    const sample = [
+      file(
+        'lib.ts',
+        lines(
+          "import axios from 'axios';",
+          "export * from 'lodash';",
+          "export { z, z as schema } from 'zod';",
+          "export * as router from 'react-router-dom';",
+          'export { axios };',
+          'export default axios;',
+        ),
+      ),
+      file('barrel.ts', "export * from './lib';\n"),
+      file(
+        'u.tsx',
+        lines(
+          "import http, { axios, debounce, router, schema, z } from './barrel';",
+          "import own from './lib';",
+          "import * as all from './barrel';",
+          'debounce(); new debounce(); debounce`x`;', // 3
+          'z.object(); schema.string(); axios.get(); own.post();', // 4
+          'all.debounce(); all.z.object(); all["z"].lazy();', // 2, and `all["z"]`
+          'export const page = <router.Link />;', // 1
+        ),
+      ),
+    ];
+    const names = ['object', 'string', 'get', 'post', 'lazy', 'debounce'];
+
+    for (const found of await bothWays(sample, ...names)) {
+      // `export default` passes nothing through `export *`, so `http` is a name of nothing.
+      expect(found.unresolved).toEqual([
+        "unknown-export | u.tsx|file|u.tsx @ 1:import http, { axios, debounce, router, schema, z } from './barrel'",
+      ]);
+      expect(found.external).toBe(11);
+    }
+  });
+
+  it('is external through CommonJS exports', async () => {
+    const sample = [
+      file('app.js', "module.exports = require('express');\n"),
+      file(
+        'deps.js',
+        lines(
+          "const jwt = require('jsonwebtoken');",
+          "exports.db = require('mongoose');",
+          "exports.Schema = require('mongoose').Schema;",
+          'exports.jwt = jwt;',
+        ),
+      ),
+      file(
+        'u.js',
+        lines(
+          "const express = require('./app');",
+          "const { db, Schema } = require('./deps');",
+          "const deps = require('./deps');",
+          'express(); express.Router();', // 2
+          'db.connect(); new Schema();', // 2
+          "deps.jwt.sign(); require('./deps').db.model();", // 2
+        ),
+      ),
+    ];
+
+    for (const found of await bothWays(sample, 'Router', 'connect', 'sign', 'model')) {
+      expect(found).toEqual({ links: [], unresolved: [], external: 6 });
+    }
+  });
+
+  it('leaves the names that the project declares, and the ones it does not have', async () => {
+    const found = await calls(
+      file('lib.ts', "export * from 'lodash';\nexport function own() {}\n"),
+      file('plain.ts', "export * from './lib';\n"),
+      file('local.ts', 'export const a = 1;\n'),
+      file(
+        'u.ts',
+        lines(
+          "import { own } from './plain';",
+          "import { gone } from './local';",
+          'own(); gone();',
+        ),
+      ),
+    );
+
+    expect(found).toEqual({
+      links: ['CALLS u.ts|file|u.ts -> lib.ts|function|own'],
+      unresolved: ["unknown-export | u.ts|file|u.ts @ 2:import { gone } from './local'"],
+      external: 0,
+    });
   });
 });
 

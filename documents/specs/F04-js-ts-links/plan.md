@@ -46,7 +46,7 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | The nearest `tsconfig.json` or `jsconfig.json` cannot be read | No aliases; a configuration higher up is not used instead |
 | A file nested more than 500 levels, which would overflow the compiler and fail the whole revision | Left out like a file F03 gave no entities, with `PARSE_ERROR`; a chain of operators counts as one level |
 | `handlers['create']()`, a literal in brackets | Treated as computed: `computed-member` |
-| A call of a name that a module of the project passes on from a package, `export * from 'lodash'` | Neither counted as external nor reported |
+| A call of a name that a module of the project passes on from a package, such as through `export * from 'lodash'` | External, as for the package itself: through any number of modules, ES or CommonJS. A name that no module of the project declares is taken to come from the package |
 
 ## Files
 

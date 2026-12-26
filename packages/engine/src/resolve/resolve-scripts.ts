@@ -231,7 +231,11 @@ export function resolveScripts({
   }
   const reaches = reachable(imports);
 
-  const follow = follower({ ...sources, resolve: scriptOf });
+  const follow = follower({
+    ...sources,
+    resolve: scriptOf,
+    isExternal: (from, specifier) => moduleOf(from, specifier).kind === 'external',
+  });
 
   /** The entity of a value, when the file has a path of imports to it. */
   function targetOf(value: Value, from: string): string | undefined {
@@ -414,6 +418,7 @@ export function resolveScripts({
     moduleOf,
     named: (name) => follow.named(name, false),
     evaluate: follow.evaluate,
+    leadsOut: follow.leadsOut,
     targetOf,
     entities: parsed.entities,
   });

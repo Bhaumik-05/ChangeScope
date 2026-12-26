@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { type Exported, type ModuleTable, moduleTable } from './exports.ts';
-import { loadedModule, unwrap, wrappers } from './syntax.ts';
+import { importedSpecifier, loadedModule, unwrap, wrappers } from './syntax.ts';
 
 /** What a binding leads to: a module taken whole, or a declaration or value that is written. */
 export type Value = { module: string } | { node: ts.Node; at?: ts.Node[]; instance?: boolean };
@@ -17,6 +17,8 @@ export interface Following {
   pathOf(file: ts.SourceFile): string | undefined;
   /** The script file that a specifier names, or nothing. */
   resolve(from: string, specifier: string): string | undefined;
+  /** Whether a specifier names a package from outside the repository, or a built-in module. */
+  isExternal(from: string, specifier: string): boolean;
 }
 
 /** A name can stand for a type, a value or both. */
@@ -34,7 +36,7 @@ const absent: Found = { values: [] };
  * Follows imports, exports, `require` and the members of what they lead to, without running
  * anything. The compiler is used only for the names of one file.
  */
-export function follower({ checker, sourceFile, pathOf, resolve }: Following) {
+export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: Following) {
   const tables = new Map<string, ModuleTable>();
   /** The declarations and lookups that are being followed, so that a cycle ends. */
   const open = new Set<unknown>();
@@ -334,5 +336,103 @@ export function follower({ checker, sourceFile, pathOf, resolve }: Following) {
     return undefined;
   }
 
-  return { lookup, step, named, evaluate, member, wholeOf };
+  /*
+   * Whether what is written leads out of the project: to a package that a module of the project
+   * passes on, however many modules there are in between. Nothing is known of what the package
+   * holds, so these are asked only for what has no value in the project.
+   */
+
+  /** What `names`, read in turn from the module that a specifier names, lead to. */
+  function takenLeadsOut(from: string, specifier: string, names: string[]): boolean {
+    if (isExternal(from, specifier)) return true;
+    const target = resolve(from, specifier);
+    return target !== undefined && moduleLeadsOut(target, names);
+  }
+
+  /** The same for a module of the project; with no names, for the module itself. */
+  function moduleLeadsOut(path: string, names: string[]): boolean {
+    return guarded(`out ${path} ${names.join('.')}`, false, () => {
+      const table = tableOf(path);
+      if (!table) return false;
+      const [name, ...rest] = names;
+      const own = name === undefined ? undefined : table.named.get(name);
+      if (own) return own.some((exported) => exportedLeadsOut(path, exported, rest));
+      if (table.whole) return exportedLeadsOut(path, table.whole, names);
+      // Any name that the project does not declare can come from a package's `export *`.
+      if (name === undefined || name === 'default') return false;
+      return table.stars.some((specifier) => takenLeadsOut(path, specifier, names));
+    });
+  }
+
+  function exportedLeadsOut(path: string, exported: Exported, rest: string[]): boolean {
+    if ('local' in exported) return writtenLeadsOut(exported.local, rest);
+    if ('declaration' in exported) return bindingLeadsOut(exported.declaration, rest);
+    if ('value' in exported) return writtenLeadsOut(exported.value, rest);
+    const names = exported.name === undefined ? rest : [exported.name, ...rest];
+    return takenLeadsOut(path, exported.from, names);
+  }
+
+  /** What `names`, read from an expression, lead to. */
+  function writtenLeadsOut(expression: ts.Expression, names: string[] = []): boolean {
+    const written = unwrap(expression);
+    const specifier = loadedModule(written);
+    if (specifier !== undefined) {
+      return takenLeadsOut(pathOf(written.getSourceFile()) ?? '', specifier, names);
+    }
+    if (ts.isPropertyAccessExpression(written)) {
+      return writtenLeadsOut(written.expression, [written.name.text, ...names]);
+    }
+    if (ts.isElementAccessExpression(written)) {
+      const key = written.argumentExpression;
+      return ts.isStringLiteralLike(key)
+        ? writtenLeadsOut(written.expression, [key.text, ...names])
+        : writtenLeadsOut(written.expression);
+    }
+    if (ts.isObjectLiteralExpression(written)) {
+      const [name, ...rest] = names;
+      return written.properties.some((each) => {
+        if (!each.name || !('text' in each.name) || each.name.text !== name) return false;
+        if (ts.isPropertyAssignment(each)) return writtenLeadsOut(each.initializer, rest);
+        return ts.isShorthandPropertyAssignment(each) && writtenLeadsOut(each.name, rest);
+      });
+    }
+    if (!ts.isIdentifier(written)) return false;
+    const { parent } = written;
+    const symbol = ts.isShorthandPropertyAssignment(parent)
+      ? checker.getShorthandAssignmentValueSymbol(parent)
+      : ts.isExportSpecifier(parent)
+        ? checker.getExportSpecifierLocalTargetSymbol(parent)
+        : checker.getSymbolAtLocation(written);
+    const [first] = symbol?.declarations ?? [];
+    return !!first && bindingLeadsOut(first, names);
+  }
+
+  /** The same for a binding that an `import` or a `require` makes; false for any other. */
+  function bindingLeadsOut(declaration: ts.Declaration, names: string[]): boolean {
+    return guarded(declaration, false, () => {
+      const from = pathOf(declaration.getSourceFile()) ?? '';
+      const specifier = importedSpecifier(declaration);
+      if (specifier === undefined) return false;
+      if (ts.isImportSpecifier(declaration)) {
+        const { name, propertyName } = declaration;
+        return takenLeadsOut(from, specifier, [(propertyName ?? name).text, ...names]);
+      }
+      if (ts.isImportClause(declaration)) {
+        return takenLeadsOut(from, specifier, ['default', ...names]);
+      }
+      const keys: string[] = [];
+      let node: ts.Node = declaration;
+      while (ts.isBindingElement(node)) {
+        const key = node.propertyName ?? node.name;
+        if (ts.isIdentifier(key) || ts.isStringLiteral(key)) keys.unshift(key.text);
+        node = node.parent.parent;
+      }
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        return writtenLeadsOut(node.initializer, [...keys, ...names]);
+      }
+      return takenLeadsOut(from, specifier, names);
+    });
+  }
+
+  return { lookup, step, named, evaluate, member, wholeOf, leadsOut: writtenLeadsOut };
 }

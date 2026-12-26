@@ -9,10 +9,12 @@ export type CallOutcome =
   | { external: true }
   | { reason: 'unknown-receiver' | 'ambiguous' | 'computed-member'; candidates: string[] };
 
-export interface Calling extends Following {
+export interface Calling extends Omit<Following, 'isExternal'> {
   moduleOf(from: string, specifier: string): Module;
   named(name: ts.Identifier): Value[];
   evaluate(expression: ts.Expression): Value | undefined;
+  /** Whether what is written is passed on from a package by modules of the project. */
+  leadsOut(expression: ts.Expression): boolean;
   /** The entity of a value, when the file has a path of imports to it. */
   targetOf(value: Value, from: string): string | undefined;
   entities: readonly Entity[];
@@ -31,7 +33,7 @@ const external: CallOutcome = { external: true };
  * target"): external, unresolved, or nothing to report.
  */
 export function callClassifier(calling: Calling) {
-  const { checker, pathOf, moduleOf, named, evaluate, targetOf } = calling;
+  const { checker, pathOf, moduleOf, named, evaluate, leadsOut, targetOf } = calling;
 
   const methods = new Map<string, string[]>();
   for (const entity of calling.entities) {
@@ -52,7 +54,7 @@ export function callClassifier(calling: Calling) {
     const specifier = importedSpecifier(first);
     if (specifier === undefined) return 'project';
     const module = moduleOf(from, specifier);
-    if (module.kind === 'external') return 'external';
+    if (module.kind === 'external' || leadsOut(name)) return 'external';
     return module.kind === 'script' && named(name).length > 0 ? 'project' : 'failed';
   }
 
@@ -96,6 +98,7 @@ export function callClassifier(calling: Calling) {
 
   return ({ callee, tag }: Unlinked, from: string, find: Find): CallOutcome | undefined => {
     const written = unwrap(callee);
+    if (leadsOut(written)) return external;
     let outcome: CallOutcome | undefined;
     if (ts.isIdentifier(written)) {
       outcome = originOfName(written, from) === 'external' ? external : undefined;
