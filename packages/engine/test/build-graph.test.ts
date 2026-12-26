@@ -261,7 +261,14 @@ describe('buildGraph with unresolved references', () => {
 
 describe('buildGraph of an empty index', () => {
   const empty: StageResults = {
-    snapshot: { commitSha: BASE_SHA, files: [], parsable: [], packages: [], limitations: [] },
+    snapshot: {
+      commitSha: BASE_SHA,
+      files: [],
+      parsable: [],
+      packages: [],
+      configFiles: [],
+      limitations: [],
+    },
     parse: { entities: [], limitations: [], records: undefined },
     resolvers: [],
   };

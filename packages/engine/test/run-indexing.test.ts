@@ -82,9 +82,9 @@ function fakes(): Fakes {
 const keyOf = (index: RepositoryIndex, id: string) => id.slice(`${index.commitSha}:`.length);
 
 describe('runIndexing with fake stages (AC13)', () => {
-  it('runs snapshot, parse, then each resolver in order, each given the earlier outputs', () => {
+  it('runs snapshot, parse, then each resolver in order, each given the earlier outputs', async () => {
     const { stages, calls, seen } = fakes();
-    const index = runIndexing(stages, request);
+    const index = await runIndexing(stages, request);
 
     expect(calls).toEqual([
       'snapshot',
@@ -105,15 +105,15 @@ describe('runIndexing with fake stages (AC13)', () => {
     expect(index.commitSha).toBe(BASE_SHA);
   });
 
-  it('needs only a repository path and a ref', () => {
+  it('needs only a repository path and a ref', async () => {
     const { stages, seen } = fakes();
-    runIndexing(stages, request);
+    await runIndexing(stages, request);
     expect(Object.keys(seen.snapshotRequest as object).sort()).toEqual(['ref', 'repositoryPath']);
     expect(seen.snapshotRequest).toEqual(request);
   });
 
-  it('returns an index equal to expected.json, with no unresolved references', () => {
-    const index = runIndexing(fakes().stages, request);
+  it('returns an index equal to expected.json, with no unresolved references', async () => {
+    const index = await runIndexing(fakes().stages, request);
     expect(RepositoryIndexSchema.safeParse(index).success).toBe(true);
     expect(index.entities.map((e) => e.key).sort()).toEqual([...expected.base.entities].sort());
     const rows = index.dependencies.map(
@@ -127,7 +127,7 @@ describe('runIndexing with fake stages (AC13)', () => {
     expect(index.unresolvedReferences).toEqual([]);
   });
 
-  it('stops with the same error from any stage and returns no index', () => {
+  it('stops with the same error from any stage and returns no index', async () => {
     const boom = new ChangeScopeError('GIT_FAILED', 'The tree could not be read.');
     const cases: [string, (f: Fakes) => void, string[]][] = [
       [
@@ -168,7 +168,7 @@ describe('runIndexing with fake stages (AC13)', () => {
       let thrown: unknown;
       let result: unknown;
       try {
-        result = runIndexing(f.stages, request);
+        result = await runIndexing(f.stages, request);
       } catch (error) {
         thrown = error;
       }
@@ -182,11 +182,11 @@ describe('runIndexing with fake stages (AC13)', () => {
 describe('runIndexing with limitations and without files (AC14)', () => {
   const MARKER = 'UNIQUE-MARKER-9f3c1a7e-never-in-an-index';
 
-  it('keeps stage limitations sorted and never lets file text into the index', () => {
+  it('keeps stage limitations sorted and never lets file text into the index', async () => {
     const { stages } = fakes();
     const snapshot = stages.snapshot;
-    stages.snapshot = (req) => {
-      const result = snapshot(req);
+    stages.snapshot = async (req) => {
+      const result = await snapshot(req);
       return {
         ...result,
         parsable: result.parsable.map((f) => ({ ...f, text: `const secret = '${MARKER}';` })),
@@ -207,7 +207,7 @@ describe('runIndexing with limitations and without files (AC14)', () => {
         ],
       };
     };
-    const index = runIndexing(stages, request);
+    const index = await runIndexing(stages, request);
     const json = JSON.stringify(index);
 
     expect(json).not.toContain(MARKER);
@@ -219,7 +219,7 @@ describe('runIndexing with limitations and without files (AC14)', () => {
     expect(index.entities).toHaveLength(30);
   });
 
-  it('gives a valid empty index with the limitation when no file is returned', () => {
+  it('gives a valid empty index with the limitation when no file is returned', async () => {
     const limitation = { code: 'NO_SUPPORTED_FILES', message: 'The tree has no supported file.' };
     const stages: Stages = {
       snapshot: () => ({
@@ -227,6 +227,7 @@ describe('runIndexing with limitations and without files (AC14)', () => {
         files: [],
         parsable: [],
         packages: [],
+        configFiles: [],
         limitations: [limitation],
       }),
       parse: () => ({ entities: [], limitations: [], records: undefined }),
@@ -239,21 +240,65 @@ describe('runIndexing with limitations and without files (AC14)', () => {
         }),
       ],
     };
-    const index = runIndexing(stages, request);
+    const index = await runIndexing(stages, request);
     expect(RepositoryIndexSchema.safeParse(index).success).toBe(true);
     expect(index.files).toEqual([]);
     expect(index.entities).toEqual([]);
     expect(index.diagnostics).toEqual([limitation]);
   });
 
-  it('does not stop for a limitation from any stage', () => {
+  it('does not stop for a limitation from any stage', async () => {
     const { stages, calls } = fakes();
     const note = { code: 'X', message: 'a note' };
     const [js, ...more] = stages.resolvers;
     stages.resolvers = [(input) => ({ ...(js as Resolver)(input), limitations: [note] }), ...more];
-    const index = runIndexing(stages, request);
+    const index = await runIndexing(stages, request);
     expect(calls).toHaveLength(5);
     expect(index.diagnostics).toEqual([note]);
+  });
+});
+
+describe('runIndexing with an awaited snapshot stage (F02 AC18, AC13)', () => {
+  it('gives the same index for a snapshot that is a promise and one that is a value', async () => {
+    const plain = fakes();
+    const promised = fakes();
+    const snapshot = promised.stages.snapshot;
+    promised.stages.snapshot = async (req) => snapshot(req);
+
+    const fromValue = await runIndexing(plain.stages, request);
+    const fromPromise = await runIndexing(promised.stages, request);
+
+    expect(JSON.stringify(fromPromise)).toBe(JSON.stringify(fromValue));
+    expect(promised.calls).toEqual(plain.calls);
+    // Parse and the resolvers are given the snapshot itself, not the promise.
+    expect(promised.seen.parseInput?.commitSha).toBe(BASE_SHA);
+    for (const input of promised.seen.resolverInputs) {
+      expect(input.snapshot).toBe(promised.seen.parseInput);
+    }
+  });
+
+  it('stops with the same error when the snapshot promise is rejected', async () => {
+    const boom = new ChangeScopeError('GIT_FAILED', 'The tree could not be read.');
+    const { stages, calls } = fakes();
+    stages.snapshot = () => Promise.reject(boom);
+
+    await expect(runIndexing(stages, request)).rejects.toBe(boom);
+    expect(calls).toEqual([]);
+  });
+
+  it('never lets the text of a configuration file into the index', async () => {
+    const marker = 'UNIQUE-MARKER-5b2e8d04-configuration-text';
+    const { stages, seen } = fakes();
+    const snapshot = stages.snapshot;
+    stages.snapshot = async (req) => ({
+      ...(await snapshot(req)),
+      configFiles: [{ path: 'client/tsconfig.json', text: `{ "${marker}": true }` }],
+    });
+
+    const index = await runIndexing(stages, request);
+
+    expect(seen.parseInput?.configFiles[0]?.text).toContain(marker);
+    expect(JSON.stringify(index)).not.toContain(marker);
   });
 });
 

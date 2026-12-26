@@ -19,6 +19,7 @@ export { assembleIndex } from './pipelines/assemble-index.ts';
 export { indexRepository } from './pipelines/index-repository.ts';
 export { runIndexing } from './pipelines/run-indexing.ts';
 export type {
+  ConfigFile,
   IndexRequest,
   ParseResult,
   Resolver,
