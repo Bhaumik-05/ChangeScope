@@ -89,6 +89,20 @@ function partsOf(node: Node, source: string, excluded: ReadonlySet<number>): (No
   return parts;
 }
 
+/** A string, or a run of space outside one. */
+const stringOrSpace = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\s+/g;
+
+/**
+ * Text that was hidden from the parser, with its space and quotes written one way. What is inside a
+ * string stays, and so does the quote of a string that holds the other one.
+ */
+function hiddenSpelling(text: string): string {
+  return text.replace(stringOrSpace, (part) => {
+    if (part.startsWith("'")) return part.includes('"') ? part : `"${part.slice(1, -1)}"`;
+    return part.startsWith('"') ? part : ' ';
+  });
+}
+
 /** A leaf of the tree; a number is written one way. */
 function leafToken(node: Node, written: string): Token {
   if (node.type === 'number') return token('number', numberSpelling(written));
@@ -138,7 +152,7 @@ export function contentHash(
         written === node.text
           ? leafToken(node, written)
           : // In what was hidden from the parser, the choice of quote still changes nothing.
-            token(node.type, written.replaceAll("'", '"').replace(/\s+/g, ' ')),
+            token(node.type, hiddenSpelling(written)),
       );
     } else if (node.type === 'integer_value' || node.type === 'float_value') {
       hash.update(token('number', dimensionSpelling(node.text)));

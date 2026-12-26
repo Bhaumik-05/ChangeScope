@@ -46,3 +46,12 @@ Found on 2026-12-26 by running a list of some 280 CSS forms through the parser. 
 ## For F06
 
 Swapping two CSS rules changes no hash, the file's included, as the spec states for moved declarations. It can change what a page shows, since the later rule wins. F06 has the diff ranges, so decide there whether a moved rule marks the file as changed.
+
+## From the limited check of 2026-12-26
+
+These are not in the spec's known limitations.
+
+- `.dark& { }`, with no space before `&`, gives a selector `.darka` that the file does not have, loses `.dark`, and gives no limitation. `.b&:hover` and `.b&.c` do the same. It came with the fix for `.dark &:hover`; hiding `&` only after a space or a combinator would bring the `PARSE_ERROR` back instead. Unlikely to be written, but a false entity: fix it first.
+- `& &`, `.a & &`, `&&`, `[x]&` and `:not(.c)&` give `PARSE_ERROR`.
+- `*& .c` now loses `.c` as well as giving the error.
+- `@tailwind utilities` without its `;` gives `PARSE_ERROR`.

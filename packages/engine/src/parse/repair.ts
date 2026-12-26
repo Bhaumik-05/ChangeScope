@@ -184,6 +184,13 @@ const unreadable = new RegExp(
   'gi',
 );
 
+/** Whether what starts at `at` stands where a declaration can. */
+function followsInRule(text: string, at: number): boolean {
+  let i = at - 1;
+  while (i >= 0 && /\s/.test(text[i] ?? '')) i -= 1;
+  return i >= 0 && '{};'.includes(text[i] ?? '');
+}
+
 /**
  * The copy of a stylesheet that the parser is given: what it cannot read is written as letters, or
  * digits where the grammar wants a number, of the same length, so that every offset stays. Every file is written so, whether or not it has an
@@ -193,6 +200,12 @@ const unreadable = new RegExp(
 export function hiddenFromParser(text: string): string {
   return text.replace(unreadable, (found, ...rest) => {
     const groups = rest.at(-1) as Record<string, string | undefined>;
+    const offset = rest.at(-3) as number;
+    // The grammar wants a `;` after an at-rule, which the last one in a rule may leave out, but
+    // none after a declaration. So an `@apply` in a rule is written as one, with or without.
+    if (/^@apply/i.test(found) && followsInRule(text, offset)) {
+      return `a:${'a'.repeat(found.length - 2)}`;
+    }
     const before =
       groups.address ??
       groups.nth ??

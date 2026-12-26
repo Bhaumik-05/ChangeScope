@@ -138,3 +138,48 @@ describe('what the spec no longer lists as a limitation', () => {
     expect(await names('a.css', `${statement}\n.b { x: y }`)).toEqual(['.b']);
   });
 });
+
+describe('`@apply` without its `;` (AC9, AC11)', () => {
+  it.each([
+    '.a { @apply p-1 }',
+    '.a{@apply p-1}',
+    '.a {\n  color: red;\n  @apply p-4\n}',
+    '.a { @apply [&>li]:mt-2 }',
+    '.a { @apply p-1 !important }',
+    '@media (min-width: 1px) { .a { @apply dark:text-white } }',
+    '@layer components { .a { @apply p-1 } }',
+  ])('keeps the rule in %j', async (text) => {
+    expect(await names('a.css', `${text}\n.b { x: y }`)).toEqual(
+      expect.arrayContaining(['.a', '.b']),
+    );
+  });
+
+  it('hashes it like the same list with its `;`', async () => {
+    expect(await facts('a.css', '.a { @apply p-1 m-2 }')).toEqual(
+      await facts('a.css', '.a {\n  @apply p-1 m-2;\n}'),
+    );
+  });
+
+  it.each([
+    ['.a { @apply mt-2 }', '.a { @apply mt-3 }'],
+    ['.a{@apply mt-2}', '.a{@apply mt-3}'],
+    ['.a { @apply p-1 }', '.a { @apply p-1 underline }'],
+  ])('sees the change from %j to %j', async (before, after) => {
+    expect(await facts('a.css', after)).not.toEqual(await facts('a.css', before));
+  });
+});
+
+describe('quotes inside what the parser does not read (AC9)', () => {
+  it.each([
+    [`.a { @apply before:content-['"']; }`, `.a { @apply before:content-["'"]; }`],
+    ['@source "a  b";', '@source "a b";'],
+  ])('sees the change from %j to %j', async (before, after) => {
+    expect(await facts('a.css', after)).not.toEqual(await facts('a.css', before));
+  });
+
+  it('still hashes the two quotes alike', async () => {
+    expect(await facts('a.css', ".a { @apply before:content-['x']; }")).toEqual(
+      await facts('a.css', '.a { @apply before:content-["x"]; }'),
+    );
+  });
+});
