@@ -190,12 +190,23 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     return { node: member.parent, instance: !isStatic };
   }
 
+  /**
+   * The symbol of what a name refers to. In `{ f }` and in `export { f }` the compiler would give
+   * the property or the export that the name also writes.
+   */
+  function symbolOf(name: ts.Identifier): ts.Symbol | undefined {
+    const { parent } = name;
+    if (ts.isShorthandPropertyAssignment(parent)) {
+      return checker.getShorthandAssignmentValueSymbol(parent);
+    }
+    return ts.isExportSpecifier(parent)
+      ? checker.getExportSpecifierLocalTargetSymbol(parent)
+      : checker.getSymbolAtLocation(name);
+  }
+
   /** The declarations or values that a name of a file stands for. */
   function named(name: ts.Identifier, asType?: boolean): Value[] {
-    const symbol = ts.isShorthandPropertyAssignment(name.parent)
-      ? checker.getShorthandAssignmentValueSymbol(name.parent)
-      : checker.getSymbolAtLocation(name);
-    const declarations = symbol?.declarations ?? [];
+    const declarations = symbolOf(name)?.declarations ?? [];
     const [first] = declarations;
     if (!first) return [];
     return guarded(first, [], () => {
@@ -397,13 +408,7 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
       });
     }
     if (!ts.isIdentifier(written)) return false;
-    const { parent } = written;
-    const symbol = ts.isShorthandPropertyAssignment(parent)
-      ? checker.getShorthandAssignmentValueSymbol(parent)
-      : ts.isExportSpecifier(parent)
-        ? checker.getExportSpecifierLocalTargetSymbol(parent)
-        : checker.getSymbolAtLocation(written);
-    const [first] = symbol?.declarations ?? [];
+    const [first] = symbolOf(written)?.declarations ?? [];
     return !!first && bindingLeadsOut(first, names);
   }
 

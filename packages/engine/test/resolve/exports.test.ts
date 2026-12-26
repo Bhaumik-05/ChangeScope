@@ -235,3 +235,114 @@ describe('a name that the module does not export (AC6)', () => {
     expect(unresolved).toEqual([]);
   });
 });
+
+describe('an export list naming what was declared or imported earlier (AC5)', () => {
+  /** How `lib.ts` comes by `f`, and the file and qualified name of the function it is. */
+  const origins = [
+    ['declared', 'function f() {}', 'lib.ts|function|f'],
+    ['imported by name', "import { f } from './a';", 'a.ts|function|f'],
+    ['imported as default', "import f from './d';", 'd.ts|function|d'],
+    ['imported and renamed', "import { g as f } from './a';", 'a.ts|function|g'],
+    [
+      'taken from a namespace import',
+      "import * as ns from './a'; const f = ns.f;",
+      'lib.ts|variable|f',
+    ],
+  ] as const;
+  /** How `lib.ts` exports `f`, and how a file imports it as `x`. */
+  const styles = [
+    ['export { f };', '{ f as x }'],
+    ['export { f as h };', '{ h as x }'],
+    ['export { f as default };', 'x'],
+    ['export default f;', 'x'],
+  ] as const;
+  /** The files between `lib.ts` and the user. */
+  const routes = [
+    ['directly', undefined],
+    ['through `export … from`', (name: string) => `export { ${name} as p } from './lib';`],
+    [
+      'through an import and a list',
+      (name: string) => `import { ${name} as q } from './lib';\nexport { q as p };`,
+    ],
+  ] as const;
+
+  const cases = origins.flatMap(([origin, declare, target]) =>
+    styles.flatMap(([statement, clause]) =>
+      routes.map(([route, between]) => ({
+        title: `${origin}, \`${statement}\`, ${route}`,
+        declare,
+        statement,
+        clause,
+        between,
+        target,
+      })),
+    ),
+  );
+
+  it.each(cases)('links a name $title', async ({ declare, statement, clause, between, target }) => {
+    const name = statement.includes('default')
+      ? 'default'
+      : statement.includes(' as h')
+        ? 'h'
+        : 'f';
+    const { links, unresolved } = await resolve([
+      file('a.ts', 'export function f() {}\nexport function g() {}\n'),
+      file('d.ts', 'export default function d() {}\n'),
+      file('lib.ts', lines(declare, statement)),
+      ...(between ? [file('mid.ts', `${between(name)}\n`)] : []),
+      file(
+        'u.ts',
+        lines(
+          `import ${between ? '{ p as x }' : clause} from './${between ? 'mid' : 'lib'}';`,
+          'x();',
+        ),
+      ),
+    ]);
+
+    expect(pairs(links).filter((link) => link?.startsWith('CALLS u.ts'))).toEqual([
+      `CALLS u.ts|file|u.ts -> ${target}`,
+    ]);
+    expect(unresolved).toEqual([]);
+  });
+
+  it('links classes, values, types and objects, and through `export *` and `require`', async () => {
+    const { links, unresolved } = await resolve([
+      file(
+        'lib.ts',
+        lines(
+          'class C { static make() {} m() {} }',
+          'const v = 1;',
+          'interface I { a: string }',
+          'type T = I;',
+          'const o = { run() {} };',
+          'export { C, v, o };',
+          'export type { I, T as U };',
+        ),
+      ),
+      file('star.ts', "export * from './lib';\n"),
+      file(
+        'u.ts',
+        lines(
+          "import { C, v, o, I, U } from './star';",
+          "const lib = require('./lib');",
+          'export function go(i: I, u: U) { new C(); C.make(); v; o.run(); lib.C.make(); lib.v; }',
+        ),
+      ),
+    ]);
+
+    const from = 'u.ts|function|go ->';
+    expect(pairs(links).filter((link) => link?.includes('u.ts|function|go'))).toEqual(
+      [
+        `CALLS ${from} lib.ts|class|C`,
+        `CALLS ${from} lib.ts|method|C.make`,
+        `CALLS ${from} lib.ts|method|C.make`,
+        `CALLS ${from} lib.ts|method|o.run`,
+        `REFERENCES ${from} lib.ts|variable|v`,
+        `REFERENCES ${from} lib.ts|variable|v`,
+        `REFERENCES ${from} lib.ts|interface|I`,
+        `REFERENCES ${from} lib.ts|type|T`,
+      ].sort(),
+    );
+    expect(unresolved).toEqual([]);
+  });
+});

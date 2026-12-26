@@ -66,6 +66,12 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | `packages/engine/src/index.ts` | Unchanged: the resolver is not exported here (see "Loading the resolver") |
 | `packages/engine/test/resolve/*.test.ts` | New; samples are inline strings, and `mern-orders` is read from `fixtures/` |
 
+## Fixed after its task
+
+| Found | Fix |
+| --- | --- |
+| After T7: a name in a plain export list, `export { f };`, gave no link and no unresolved entry, whether `f` was declared or imported (T4, AC5). The compiler gives the export itself for such a name, not what it refers to | `follow.ts` asks for the local target. `export { f as h }` and `export default f` were not affected |
+
 ## Contract changes
 
 None.
