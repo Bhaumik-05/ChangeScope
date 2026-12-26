@@ -12,7 +12,7 @@ from cs_intelligence.dataset.blame import blame
 from cs_intelligence.dataset.config import Config, Repository
 from cs_intelligence.dataset.git import Git
 from cs_intelligence.dataset.history import Commit, read_history
-from cs_intelligence.dataset.lines import removed_lines
+from cs_intelligence.dataset.lines import diff_file
 from cs_intelligence.dataset.rules import exclusion, file_types, is_fix_candidate
 from cs_intelligence.dataset.summary import repository_summary
 
@@ -27,8 +27,11 @@ def label_repository(
     commits = read_history(git, repository.head)
     fixes = [commit for commit in commits if is_fix_candidate(commit, config.fix_words)]
     fixes_of: dict[str, set[str]] = {}
+    only_adding = 0
     for fix in fixes:
-        for inducing in _inducing(git, fix):
+        traced_to, only_added = _trace(git, fix)
+        only_adding += only_added
+        for inducing in traced_to:
             fixes_of.setdefault(inducing, set()).add(fix.sha)
 
     version = _rule_version(config)
@@ -59,7 +62,12 @@ def label_repository(
             }
         )
     summary = repository_summary(
-        repository.name, (row["label"] for row in rows), len(fixes), excluded, inducing_excluded
+        repository.name,
+        (row["label"] for row in rows),
+        len(fixes),
+        only_adding,
+        excluded,
+        inducing_excluded,
     )
     return rows, summary
 
@@ -70,15 +78,18 @@ def _rule_version(config: Config) -> str:
     return f"{_RULES}-{hashlib.sha256(values.encode()).hexdigest()[:12]}"
 
 
-def _inducing(git: Git, fix: Commit) -> set[str]:
+def _trace(git: Git, fix: Commit) -> tuple[set[str], bool]:
+    """The commits that wrote the fixed lines, and whether the fix only added lines."""
     found: set[str] = set()
+    removed = added = False
     for change in fix.changes:
-        lines = removed_lines(git, change)
-        if lines == set():
-            continue
-        written_by = blame(git, fix.parents[0], change.old_path)
-        found.update(sha for line, sha in written_by.items() if lines is None or line in lines)
-    return found
+        diff = diff_file(git, change)
+        removed |= diff.removed
+        added |= diff.added
+        if diff.blame:
+            written_by = blame(git, fix.parents[0], change.old_path)
+            found.update(sha for line, sha in written_by.items() if line in diff.blame)
+    return found, added and not removed
 
 
 def write_labels(path: Path, rows: Iterable[dict[str, Any]]) -> None:

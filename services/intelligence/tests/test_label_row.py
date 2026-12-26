@@ -63,6 +63,7 @@ def test_the_row_and_the_summary(tmp_path: Path) -> None:
                 "repository": NAME,
                 "eligible": 2,
                 "fixes": 1,
+                "fixes_only_adding_lines": 0,
                 "defect_inducing": 1,
                 "clean": 1,
                 "class_balance": 0.5,

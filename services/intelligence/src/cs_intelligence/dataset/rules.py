@@ -41,6 +41,12 @@ def is_generated(path: str) -> bool:
     return minified or not _GENERATED_FOLDERS.isdisjoint(file.parts[:-1])
 
 
+def counts_for_szz(path: str) -> bool:
+    """Whether a removed line of this file can point to the commit that brought a bug."""
+    supported = PurePosixPath(path).suffix in _SUPPORTED
+    return supported and not is_test(path) and not is_generated(path)
+
+
 def supported_files(commit: Commit) -> list[str]:
     """One path for each changed supported file. A rename is one file, under its new name."""
     paths = []

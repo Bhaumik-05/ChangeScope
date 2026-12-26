@@ -21,6 +21,7 @@ def repository_summary(
     repository: str,
     labels: Iterable[int],
     fixes: int,
+    fixes_only_adding_lines: int,
     excluded: Counter[str],
     inducing_excluded: Counter[str],
 ) -> dict[str, Any]:
@@ -31,6 +32,7 @@ def repository_summary(
         "repository": repository,
         "eligible": eligible,
         "fixes": fixes,
+        "fixes_only_adding_lines": fixes_only_adding_lines,
         "defect_inducing": inducing,
         "clean": eligible - inducing,
         "class_balance": round(inducing / eligible, 4) if eligible else None,
