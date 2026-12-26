@@ -1,13 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve as resolvePath, sep } from 'node:path';
 import {
   DependencySchema,
   LimitationSchema,
   type SourceFile,
   UnresolvedReferenceSchema,
 } from '@cs/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import ts from 'typescript';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ParseFile, parseSources } from '../../src/index.ts';
 import { assembleIndex } from '../../src/pipelines/assemble-index.ts';
 import { resolveScripts } from '../../src/resolve/resolve-scripts.ts';
@@ -121,6 +122,56 @@ describe('nothing of the repository is executed or read from disk (AC15)', () =>
       'module-not-found',
     ]);
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+/** Every path under the folder that the compiler sees which `run` asks the disk about. */
+async function askedOfDisk(run: () => unknown): Promise<string[]> {
+  // The repository is given this folder in memory; nothing of it is on disk.
+  const repo = `${resolvePath('/repo')}${sep}`;
+  const asked: string[] = [];
+  const spies = (
+    ['existsSync', 'openSync', 'readdirSync', 'readFileSync', 'statSync'] as const
+  ).map((name) => {
+    const original = fs[name] as (...args: unknown[]) => unknown;
+    return vi.spyOn(fs, name).mockImplementation(((...args: unknown[]) => {
+      if (resolvePath(String(args[0])).startsWith(repo)) asked.push(String(args[0]));
+      return original(...args);
+    }) as never);
+  });
+  try {
+    await run();
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+  return asked;
+}
+
+describe('the compiler and the disk (AC15)', () => {
+  it('is watched: what the compiler asks of the disk is seen', async () => {
+    const asked = await askedOfDisk(() => ts.sys.fileExists('/repo/seen.ts'));
+
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  it('asks nothing under `/repo/`, for what is not among the given files', async () => {
+    const files = [
+      file(
+        'main.ts',
+        lines(
+          '/// <reference path="./gone.d.ts" />',
+          '/// <reference types="missing" />',
+          "import { a } from './absent';",
+          "import b from 'unlisted';",
+          "const c = require('./other');",
+          'a(); b(); c();',
+        ),
+      ),
+    ];
+
+    const asked = await askedOfDisk(() => index(files, []));
+
+    expect(asked).toEqual([]);
   });
 });
 
