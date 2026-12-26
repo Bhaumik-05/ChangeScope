@@ -9,15 +9,24 @@ export function resolveCommit(repositoryPath: string, ref: string): string {
     throw new ChangeScopeError('NOT_A_REPOSITORY', 'The path is not a Git repository.');
   }
   const invalid = new ChangeScopeError('INVALID_REVISION', 'The revision does not name a commit.');
-  if (ref.startsWith('-')) throw invalid;
+  // A NUL byte cannot be part of an argument.
+  if (ref.startsWith('-') || ref.includes('\0')) throw invalid;
 
-  const run = runGit(repositoryPath, [
-    'rev-parse',
-    '--verify',
-    '--quiet',
-    '--end-of-options',
-    `${ref}^{commit}`,
-  ]);
+  let run: ReturnType<typeof runGit>;
+  try {
+    run = runGit(repositoryPath, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      '--end-of-options',
+      `${ref}^{commit}`,
+    ]);
+  } catch (error) {
+    // The system refuses a command line this long. Windows and Linux name it differently.
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENAMETOOLONG' || code === 'E2BIG') throw invalid;
+    throw error;
+  }
   const sha = run.stdout.trim();
   if (run.status !== 0 || !commitPattern.test(sha)) throw invalid;
   return sha;

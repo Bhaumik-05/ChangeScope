@@ -70,6 +70,14 @@ describe('resolveCommit (AC1)', { timeout: 60_000 }, () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  // No program can be given such a name, so Git never sees it.
+  it('rejects a ref with a NUL byte, or one too long to pass to Git', () => {
+    for (const ref of ['ma\0in', 'x'.repeat(40_000), 'x'.repeat(200_000)]) {
+      expect(errorOf(() => resolveCommit(repo.path, ref)).code).toBe('INVALID_REVISION');
+      expect(errorOf(() => resolveRevisions(repo.path, 'main', ref)).code).toBe('INVALID_REVISION');
+    }
+  });
+
   it('rejects a folder that is not a repository', () => {
     const plain = join(repo.work, 'plain');
     mkdirSync(plain);
