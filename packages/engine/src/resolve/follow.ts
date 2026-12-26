@@ -216,8 +216,14 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
 
   /** What `this` is at a node: the class around it, or an instance of it. */
   function instanceOf(node: ts.Node): { node: ts.Node; instance: boolean } | undefined {
-    const member = ts.findAncestor(node, (n) => ts.isClassElement(n) && ts.isClassLike(n.parent));
-    if (!member) return undefined;
+    // The nearest function that has a `this` of its own: an arrow function has none.
+    const member = ts.findAncestor(
+      node,
+      (n) =>
+        (ts.isClassElement(n) && ts.isClassLike(n.parent)) ||
+        (ts.isFunctionLike(n) && !ts.isArrowFunction(n)),
+    );
+    if (!member || !ts.isClassLike(member.parent) || !ts.isClassElement(member)) return undefined;
     const isStatic = !!(
       ts.getCombinedModifierFlags(member as ts.ClassElement) & ts.ModifierFlags.Static
     );

@@ -160,3 +160,40 @@ describe('a value that can be either of two things', () => {
     expect(unresolved).toEqual([]);
   });
 });
+
+describe('`this` that is not the instance of the class around it', () => {
+  it.each([
+    ['a method of an object literal', 'make() { return { save() {}, run() { this.save(); } }; }'],
+    ['a plain function', 'make(xs, o) { xs.forEach(function () { this.save(); }, o); }'],
+    ['a function of an object literal', 'make() { return { run: function () { this.save(); } }; }'],
+  ])('is not linked from %s', async (_, method) => {
+    const { links } = await found(
+      f('u.js', 'export class Repo {', '  save() {}', `  ${method}`, '}'),
+    );
+
+    expect(links.filter((link) => link.endsWith('|method|Repo.save'))).toEqual([]);
+  });
+
+  it('is still the class in a method, an arrow function and a field', async () => {
+    const { links, unresolved } = await found(
+      f(
+        'u.js',
+        'export class Repo {',
+        '  save() {}',
+        '  one() { [1].forEach(() => this.save()); }',
+        '  two = () => this.save();',
+        '  static { this.make(); }',
+        '  static make() {}',
+        '}',
+      ),
+    );
+
+    const called = links.filter((link) => link.startsWith('CALLS'));
+    expect(called.map((link) => link.split(' -> ')[1]).sort()).toEqual([
+      'u.js|method|Repo.make',
+      'u.js|method|Repo.save',
+      'u.js|method|Repo.save',
+    ]);
+    expect(unresolved).toEqual([]);
+  });
+});
