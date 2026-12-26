@@ -12,6 +12,9 @@ export type {
 } from './graph/neighbours.ts';
 export { neighbours } from './graph/neighbours.ts';
 export type { GraphStore } from './graph/store.ts';
+export { enclosingEntity, type Position } from './parse/enclosing.ts';
+export { parseSources } from './parse/parse-sources.ts';
+export type * from './parse/types.ts';
 export { assembleIndex } from './pipelines/assemble-index.ts';
 export { indexRepository } from './pipelines/index-repository.ts';
 export { runIndexing } from './pipelines/run-indexing.ts';
