@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Work on parsing (F03) and graph indexing (F05) is at the specification stage.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Parsing and entities (F03) and graph indexing (F05) are being built.
 
 ## Timeline
 
@@ -14,7 +14,15 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
-| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; F03 spec approved, F05 spec drafted | ✅ Done |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; parsing and entities (F03); graph indexing (F05) | ✅ Done |
+
+### Week 3 (18–25 December)
+
+- **Design and planning:** architecture documents, design decisions, roadmap, updated SRS, and UML, ER and class diagrams.
+- **Development setup:** Claude Code skills, hooks, agents and MCP configuration; Tree-sitter concept notes.
+- **F01 Foundation (verified, macOS not tested):** pnpm workspace with import rules and CI, shared index and report contracts, `runner index` command, `mern-orders` fixture with its expected result, and toolchain tests.
+- **F03 Parsing and entities (in progress):** spec and plan approved; all 9 build tasks done, covering JavaScript/TypeScript declarations, React components and hooks, signatures and complexity, content hashes, CSS, HTML, and import/export records, followed by fixes from several rounds of verification. Not yet merged into `main`.
+- **F05 Graph indexing (in progress):** spec, plan and ADR 0003; input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and the `runIndexing` pipeline.
 
 ## Documentation
 
