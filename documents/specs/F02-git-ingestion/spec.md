@@ -1,7 +1,8 @@
 # F02 — Git: revisions, files, snapshots, diffs
 
-**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Bhaumik-05, 2026-12-26
+Approved: plan, dhruvrajsinh9765, 2026-12-26
 **Requirements:** FR-05, FR-06, FR-07 (local repositories). FR-08 is F12's; the remote parts of FR-05 are out of scope (see below). Touches NFR-01, NFR-03, NFR-04, NFR-06.
 **Depends on:** F01 (Verified). F03 (Shipped) fixes the shape of its input. F02's own code needs no other feature. AC18 also needs the F05 revision listed under "Changes to other specs" (an awaited snapshot stage), so that criterion is checked when it has landed.
 **Owner:** Dhruvraj
