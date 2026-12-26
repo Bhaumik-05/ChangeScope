@@ -20,7 +20,7 @@ ChangeScope is an AI-powered code change impact analyzer for **MERN applications
 
 ## Commands
 
-You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinned in `package.json`. The Python service also needs [uv](https://docs.astral.sh/uv/) 0.14, which installs Python 3.14 itself. Run everything from the repository root. No database or queue is needed, and only `pnpm check:py` needs Python.
+You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinned in `package.json`. The Python service also needs [uv](https://docs.astral.sh/uv/) 0.14, which installs Python 3.14 itself. Run everything from the repository root. No database or queue is needed, and only `pnpm check:py` and the dataset builder need Python.
 
 | Command | Use |
 | --- | --- |
@@ -31,6 +31,7 @@ You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinn
 | `pnpm lint` | Biome: lint, format and import rules |
 | `pnpm exec biome check --write` | Apply Biome's safe fixes |
 | `pnpm test` | All tests |
+| `uv run --directory services/intelligence --locked python -m cs_intelligence.dataset.cli label --config datasets/v1/config.toml --clones data/clones --out data/run` | Label the dataset's commits (F13). Needs full clones at `data/clones/<owner>/<name>` and `GITHUB_TOKEN` or a cache of an earlier run |
 | `pnpm test packages/contracts/test/index-types.test.ts` | One test file |
 | `pnpm test -t "turns CRLF into LF"` | Tests whose name matches |
 | `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. For now it prints an empty index with `NOT_IMPLEMENTED`; F05 Part B wires in the real stages. |
@@ -51,7 +52,7 @@ What exists after F01, F03, F05 Part A and F13 T1:
 | `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |
 | `packages/fixtures-tools/` | Builds a fixture into a temporary Git repository; schema of `expected.json` |
 | `apps/runner/` | The `runner index` command |
-| `services/intelligence/` | Python project (`cs_intelligence`). F13 is building `dataset/`; its tests are in `tests/`, with a builder of small Git repositories |
+| `services/intelligence/` | Python project (`cs_intelligence`). `dataset/` labels commits by SZZ (F13 Part A); `datasets/v1/` holds the real configuration; `data/` (clones, caches, label files) is never committed. Tests are in `tests/`, with a builder of small Git repositories and a fake GitHub; no test uses the network |
 | `fixtures/mern-orders/` | The main sample project: `base/`, `head/` and the hand-written `expected.json` |
 
 Tests are in the `test/` folder of each package or app, and in `tests/` of the Python project. `fixtures/` is data: it is not type-checked, linted, installed or run.
