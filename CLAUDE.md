@@ -40,8 +40,7 @@ Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01, F03, F05 Part A and F13 T1:
-What exists after F01, F02, F03 and F05 Part A:
+What exists after F01, F02, F03, F05 Part A and F13 T1–T9:
 
 | Path | Holds |
 | --- | --- |
