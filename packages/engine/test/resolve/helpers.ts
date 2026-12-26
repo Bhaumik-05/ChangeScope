@@ -1,0 +1,42 @@
+import type { Range } from '@cs/contracts';
+import { type ParseFile, parseSources } from '../../src/index.ts';
+import { resolveScripts } from '../../src/resolve/resolve-scripts.ts';
+
+export const commitSha = 'a'.repeat(40);
+
+export function file(path: string, text: string): ParseFile {
+  return { path, package: '.', layer: 'unclassified', fileType: path.split('.').pop() ?? '', text };
+}
+
+/** `line:text` of a range, so an expected range is written by hand as the code it covers. */
+function covered(text: string, { startLine, startColumn, endLine, endColumn }: Range): string {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const picked = lines.slice(startLine - 1, endLine);
+  const last = picked.length - 1;
+  picked[last] = picked[last]?.slice(0, endColumn - 1) ?? '';
+  picked[0] = picked[0]?.slice(startColumn - 1) ?? '';
+  return `${startLine}:${picked.join('\n')}`;
+}
+
+/** Parses and resolves, and writes each dependency as `type source -> target rule @ line:text`. */
+export async function resolve(files: ParseFile[]) {
+  const packages = [{ folder: '.', layer: 'unclassified' as const }];
+  const parsed = await parseSources({ commitSha, packages, files });
+  const output = resolveScripts({
+    commitSha,
+    files: [],
+    parsable: files,
+    packages,
+    configs: [],
+    parsed,
+  });
+  const entities = new Map(parsed.entities.map((e) => [e.id, e]));
+  const key = (id: string) => entities.get(id)?.key.slice('.|'.length);
+  const rows = output.dependencies.map((d) => {
+    const path = entities.get(d.sourceId)?.path;
+    const text = files.find((f) => f.path === path)?.text ?? '';
+    const evidence = d.evidence.map((range) => covered(text, range)).join(',');
+    return `${d.type} ${key(d.sourceId)} -> ${key(d.targetId)} ${d.rule} @ ${evidence}`;
+  });
+  return { rows: rows.sort(), links: rows.filter((r) => !r.startsWith('IMPORTS')).sort(), output };
+}

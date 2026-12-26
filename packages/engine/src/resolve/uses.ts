@@ -1,0 +1,174 @@
+import ts from 'typescript';
+
+/** What is done with a name: it decides the edge type, the rule and the source of the link. */
+export type UseKind = 'call' | 'new' | 'reference' | 'jsx' | 'extends' | 'implements';
+
+export interface Use {
+  kind: UseKind;
+  /** The code that is the evidence. */
+  at: ts.Node;
+  targetId: string;
+  /** For `extends` and `implements`: the class or interface that has the clause. */
+  declaring?: ts.Declaration;
+}
+
+/** The entity that a name stands for, as a type or as a value; nothing when there is no one. */
+export type Find = (name: ts.Node, asType: boolean) => string | undefined;
+
+const wrappers = new Set(['memo', 'forwardRef', 'React.memo', 'React.forwardRef']);
+
+function unwrap(node: ts.Expression): ts.Expression {
+  let inner = node;
+  while (
+    ts.isParenthesizedExpression(inner) ||
+    ts.isAsExpression(inner) ||
+    ts.isSatisfiesExpression(inner) ||
+    ts.isNonNullExpression(inner)
+  ) {
+    inner = inner.expression;
+  }
+  return inner;
+}
+
+/** `module.exports`, `module.exports.x` or `exports.x`. */
+const isExportTarget = (node: ts.Expression) =>
+  ts.isPropertyAccessExpression(node) && /^(module\.exports|exports)(\.|$)/.test(node.getText());
+
+/** A name, or a chain of names such as `a.b.c`: nothing in it is run. */
+function isNameChain(node: ts.Node): boolean {
+  let current = node;
+  while (ts.isPropertyAccessExpression(current)) current = current.expression;
+  return ts.isIdentifier(current) || current.kind === ts.SyntaxKind.ThisKeyword;
+}
+
+/**
+ * What an export statement holds besides the names that it exports: exporting a name is no use of
+ * it (F04 spec, "Which edge").
+ */
+function besidesExported(written: ts.Expression): ts.Node[] {
+  const value = unwrap(written);
+  if (ts.isIdentifier(value)) return [];
+  if (ts.isCallExpression(value) && wrappers.has(value.expression.getText())) {
+    const [first, ...rest] = value.arguments;
+    return first ? [...besidesExported(first), ...rest] : [];
+  }
+  if (!ts.isObjectLiteralExpression(value)) return [value];
+  return value.properties.filter((property) => {
+    if (ts.isShorthandPropertyAssignment(property)) return false;
+    return !(ts.isPropertyAssignment(property) && ts.isIdentifier(unwrap(property.initializer)));
+  });
+}
+
+/** Whether an identifier only names what is declared, or a property of something. */
+function isName(node: ts.Identifier): boolean {
+  const parent = node.parent as { name?: ts.Node; propertyName?: ts.Node };
+  return parent.name === node || parent.propertyName === node;
+}
+
+/** Every use of an entity that is written in a file. */
+export function usesIn(file: ts.SourceFile, find: Find): Use[] {
+  const uses: Use[] = [];
+  // A list, not recursion, which a deeply nested file would overflow.
+  const pending: ts.Node[] = [file];
+  const visit = (...nodes: readonly (ts.Node | undefined)[]) => {
+    for (const node of nodes) if (node) pending.push(node);
+  };
+  const visitChildren = (node: ts.Node) => {
+    ts.forEachChild(node, (child) => visit(child));
+  };
+
+  /** Notes a use of the name that `node` writes; false when it leads to no entity. */
+  function use(
+    kind: UseKind,
+    node: ts.Node,
+    at = node,
+    asType = false,
+    declaring?: ts.Declaration,
+  ) {
+    let name: ts.Node | undefined;
+    if (ts.isIdentifier(node)) name = node;
+    else if (ts.isPropertyAccessExpression(node)) name = node.name;
+    else if (ts.isQualifiedName(node)) name = node.right;
+    const targetId = name && find(name, asType);
+    if (targetId === undefined) return false;
+    uses.push({ kind, at, targetId, ...(declaring && { declaring }) });
+    // What is read before the name can still run something, such as `make().run`.
+    if (ts.isPropertyAccessExpression(node) && !isNameChain(node.expression)) {
+      visit(node.expression);
+    }
+    return true;
+  }
+
+  function call(node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression) {
+    const written = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression;
+    const callee = unwrap(written);
+    const loads =
+      callee.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(callee) && callee.text === 'require');
+    if (ts.isTaggedTemplateExpression(node)) visit(node.template);
+    else visit(...(node.arguments ?? []));
+    visit(...(node.typeArguments ?? []));
+    if (loads) return;
+    if (!use(ts.isNewExpression(node) ? 'new' : 'call', callee, node)) visit(callee);
+  }
+
+  function heritage(clause: ts.HeritageClause) {
+    const declaring = clause.parent as ts.ClassLikeDeclaration | ts.InterfaceDeclaration;
+    const extending = clause.token === ts.SyntaxKind.ExtendsKeyword;
+    const asType = !extending || ts.isInterfaceDeclaration(declaring);
+    for (const type of clause.types) {
+      const kind = extending ? 'extends' : 'implements';
+      if (!use(kind, type.expression, type.expression, asType, declaring)) visit(type.expression);
+      visit(...(type.typeArguments ?? []));
+    }
+  }
+
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (
+      ts.isImportDeclaration(node) ||
+      ts.isImportEqualsDeclaration(node) ||
+      ts.isExportDeclaration(node) ||
+      ts.isJsxClosingElement(node)
+    ) {
+      continue;
+    }
+    if (ts.isExportAssignment(node)) {
+      visit(...besidesExported(node.expression));
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isExportTarget(node.left)
+    ) {
+      visit(...besidesExported(node.right));
+    } else if (
+      ts.isCallExpression(node) ||
+      ts.isNewExpression(node) ||
+      ts.isTaggedTemplateExpression(node)
+    ) {
+      call(node);
+    } else if (ts.isHeritageClause(node)) {
+      heritage(node);
+    } else if (ts.isTypeReferenceNode(node)) {
+      if (!use('reference', node.typeName, node.typeName, true)) visit(node.typeName);
+      visit(...(node.typeArguments ?? []));
+    } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName;
+      // A tag such as `div` is the browser's own.
+      const intrinsic = ts.isIdentifier(tag) && /^[a-z]/.test(tag.text);
+      if (!intrinsic && !use('jsx', tag, node)) visit(tag);
+      visit(node.attributes);
+    } else if (ts.isPropertyAccessExpression(node)) {
+      if (!use('reference', node)) visit(node.expression);
+    } else if (ts.isQualifiedName(node)) {
+      if (!use('reference', node, node, true)) visit(node.left);
+    } else if (ts.isShorthandPropertyAssignment(node)) {
+      use('reference', node.name);
+      visit(node.objectAssignmentInitializer);
+    } else if (ts.isIdentifier(node)) {
+      if (!isName(node)) use('reference', node);
+    } else {
+      visitChildren(node);
+    }
+  }
+  return uses;
+}
