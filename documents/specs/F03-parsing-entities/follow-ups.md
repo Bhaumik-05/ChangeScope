@@ -15,8 +15,26 @@ Findings of verification that do not block F03: only unusual code hits them (the
 | `let Sentry; Sentry = require('@sentry/node')` | No bound name | `*>Sentry` |
 | `<p>a    {n}</p>` against `<p>a {n}</p>` | The component hash differs | The same hash: the page renders both alike |
 | `style="color:red;margin:0"` against `style="color: red; margin: 0"` in HTML | The document hash differs | The same hash |
+| `font: 12px/1.50 Arial` against `12px/1.5` | The selector hash differs: a number right after `/` is not rewritten | The same hash |
 | A `gql` template that is re-indented | The variable's hash differs | No change needed unless GraphQL is compared as GraphQL: the string itself differs |
 
 ## To settle before F10
 
 `app.use('/api/users', require('./routes/users'))` records the specifier and no bound name. This follows the spec: a name with no `local` is recorded only for a member that is read. F10 mounts routers this way, so decide in its spec whether the record should say that the whole module is used (`imported: '*'` with no `local`), or whether F10 reads that from the record's range.
+
+## Valid CSS that is still rejected
+
+Found on 2026-12-26 by running a list of some 280 CSS forms through the parser. None is likely in a MERN project. Each gives a `PARSE_ERROR`, and most lose their rule.
+
+- `[type="x" s]` (with `i` above).
+- `var(--a,)` with an empty fallback; `! important` with a space; `if(style(…))`.
+- `@page :first`; `@custom-media`; an `@container` with a range condition such as `(inline-size > 400px)`.
+- `@container` nested in a rule.
+- An at-rule not handled above whose prelude is a string, such as `@unknown "x";`.
+- Old hacks: `*zoom`, `_height`, `!ie`, `progid:`, `<!-- -->`.
+- `--x: { … }` as a value, and a comment left open at the end of the file.
+- A stray `;` after a rule (the rule is kept).
+
+## For F06
+
+Swapping two CSS rules changes no hash, the file's included, as the spec states for moved declarations. It can change what a page shows, since the later rule wins. F06 has the diff ranges, so decide there whether a moved rule marks the file as changed.

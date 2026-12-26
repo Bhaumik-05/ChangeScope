@@ -12,6 +12,7 @@ Amended: memo around forwardRef and known limitations, Raj Mevawala, 2026-12-25
 Amended: AC9 and AC13 leave out the known limitations, Raj Mevawala, 2026-12-25
 Amended: what a require or import() reads, style rule names, AC9, AC13 and known limitations, Raj Mevawala, 2026-12-25
 Amended: number and colour spelling in the content hash and AC9, Raj Mevawala, 2026-12-26
+Amended: unquoted url() addresses under valid code that the grammars reject, Raj Mevawala, 2026-12-26
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -165,7 +166,7 @@ F03 exposes the function that builds an entity (range, signature, complexity and
 
 ### Valid code that the grammars reject
 
-A plain `&` in JSX text, `&` or `<` followed by a space in HTML text, `export type *` and `export default abstract class` are parsed correctly by giving the parser a copy with that character or word replaced. Ranges, hashes and records are those of the file.
+A plain `&` in JSX text, `&` or `<` followed by a space in HTML text, `export type *` and `export default abstract class` are parsed correctly by giving the parser a copy with that character or word replaced. So is a CSS address in `url()` without quotes, such as `url(../a.png)`. Ranges, hashes and records are those of the file.
 
 Known limitations, each reported as `PARSE_ERROR`:
 

@@ -160,7 +160,11 @@ export function cssEntities(
     }
     // A nested rule without a class or ID is part of the rule around it.
     if (names.length === 0 && !rule.nested) {
-      styleRules.push(entity('style-rule', selectorName(selectors.text), [rule]));
+      styleRules.push(
+        entity('style-rule', selectorName(text.slice(selectors.startIndex, selectors.endIndex)), [
+          rule,
+        ]),
+      );
     }
   }
 

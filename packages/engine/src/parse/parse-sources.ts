@@ -6,7 +6,7 @@ import { loadParsers, type Parsers } from './grammars.ts';
 import { contentHash } from './hash.ts';
 import { htmlDocument } from './html.ts';
 import { lineIndex } from './positions.ts';
-import { blankComments, parseRepaired } from './repair.ts';
+import { blankComments, hiddenFromParser, parseRepaired } from './repair.ts';
 import { scriptEntities } from './script-entities.ts';
 import type {
   ExportRecord,
@@ -68,7 +68,8 @@ function parseFile(
   const written = file.text.replace(/^\uFEFF/, '');
   const text = grammar === 'css' ? blankComments(written) : written;
   const parser = parsers.get(grammar);
-  const tree = parser && parseRepaired(parser, text, grammar);
+  const copy = grammar === 'css' ? hiddenFromParser(text) : text;
+  const tree = parser && parseRepaired(parser, copy, grammar);
   if (!tree) throw new ChangeScopeError('PARSE_FAILED', `${file.path} could not be parsed.`);
 
   try {

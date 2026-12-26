@@ -43,4 +43,4 @@ const hexColour = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
 export const isHexColour = (text: string) => hexColour.test(text);
 
 /** CSS functions whose `#name` is the ID of an element, which has a case. */
-export const takesAnId = (name: string) => /(?:^|-)(?:url|element)$/i.test(name);
+export const takesAnId = (name: string) => /(?:^|-)(?:url|src|element)$/i.test(name);

@@ -152,3 +152,42 @@ export function blankComments(text: string): string {
   }
   return result + text.slice(copied);
 }
+
+/** A CSS string. */
+const cssString = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/.source;
+/** One character of the prelude of an at-rule, or a string in it. */
+const preludePart = `(?:${cssString}|[^;{}"'\\s])`;
+
+/**
+ * What the CSS grammar cannot read, each as what stands before it and then the part to hide. A
+ * string comes first so that nothing is hidden inside one.
+ */
+const unreadable = new RegExp(
+  [
+    cssString,
+    // An address without quotes, such as `url(../a.png)` or `url(#icon-a)`.
+    /(?<address>url\(\s*)[^\s"'()]+(?=\s*\))/.source,
+    // `2n-1` in `:nth-child()` and the like; a plain number parses as it is.
+    /(?<nth>:nth-[a-z-]{1,20}\(\s*)[+-]?\d*n(?:\s*[+-]\s*\d+)?(?=\s*\))/.source,
+    // The preludes of the Tailwind at-rules.
+    `(?<atRule>@(?:source|config|plugin|reference|custom-variant|utility)\\s+)${preludePart}(?:\\s*${preludePart})*`,
+    // `source()`, `prefix()` and `layer()` after `@import`.
+    `(?<modifier>\\b)(?:source|prefix|layer)\\((?:${cssString}|[^;{}"'()])*\\)(?=[^;{}]*;)`,
+  ].join('|'),
+  'gi',
+);
+
+/**
+ * The copy of a stylesheet that the parser is given: what it cannot read is written as letters, or
+ * digits where the grammar wants a number, of the same length, so that every offset stays. Every file is written so, whether or not it has an
+ * error, so that a rule is read the same way whatever else the file holds. Hashes and names read
+ * the file itself.
+ */
+export function hiddenFromParser(text: string): string {
+  return text.replace(unreadable, (found, ...rest) => {
+    const groups = rest.at(-1) as Record<string, string | undefined>;
+    const before = groups.address ?? groups.nth ?? groups.atRule ?? groups.modifier;
+    const filler = groups.nth === undefined ? 'a' : '1';
+    return before === undefined ? found : before + filler.repeat(found.length - before.length);
+  });
+}

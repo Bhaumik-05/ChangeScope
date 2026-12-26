@@ -91,6 +91,14 @@ describe('number and colour spelling (AC9)', () => {
     '.a { background: -moz-element(#Add) }',
     'a[href="#Add"] { x: y }',
     'a[data-x=Add] { x: y }',
+    '.x :global(#Add) { x: y }',
+    '.x :deep(#Add) { x: y }',
+    '.x:deep(#Add) { x: y }',
+    ':global(#Add) .y { x: y }',
+    '.x::slotted(#Add) { x: y }',
+    '.a { div:deep(#Add) { x: y } }',
+    '.a { a:hover #Add { x: y } }',
+    '.a { x: src(#Add) }',
   ])('keeps the case of an ID in %j', async (text) => {
     expect(await facts('a.css', text)).not.toEqual(
       await facts('a.css', text.replace('Add', 'add')),
