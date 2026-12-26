@@ -127,15 +127,25 @@ function destructured(pattern: Node, path: readonly string[]): BoundName[] {
   return names;
 }
 
+/**
+ * A node and those above it. `Node.parent` searches down from the root, so asking for it at each
+ * step up takes the square of the depth.
+ */
+interface Chain {
+  node: Node;
+  up?: Chain;
+}
+
 /** What a `require` or `import()` call reads from its module, and what holds it. */
-function boundByCall(call: Node): BoundName[] {
+function boundByCall({ node: call, up }: Chain): BoundName[] {
   const path: string[] = [];
   /** Without `await`, `import()` gives a promise, whose members are not those of the module. */
   let loaded = call.childForFieldName('function')?.type !== 'import';
   let node = call;
-  let parent = node.parent;
+  let above = up;
   let called = false;
-  while (parent) {
+  while (above) {
+    const parent = above.node;
     const member = memberRead(parent, node);
     if (member === null) return [];
     if (member !== undefined) {
@@ -148,8 +158,9 @@ function boundByCall(call: Node): BoundName[] {
     } else if (parent.type === 'await_expression') loaded = true;
     else if (!passesValueOn.has(parent.type)) break;
     node = parent;
-    parent = node.parent;
+    above = above.up;
   }
+  const parent = above?.node;
   if (!called && parent?.type === 'variable_declarator') {
     const target = parent.childForFieldName('name');
     if (target?.type === 'identifier') return [readAt(path, target.text)];
@@ -161,9 +172,11 @@ function boundByCall(call: Node): BoundName[] {
 /** Every `import`, `export … from`, `import()` and `require`, in source order. */
 export function importsOf(root: Node, rangeAt: RangeAt): ImportRecord[] {
   const records: ImportRecord[] = [];
-  const pending = [root];
-  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-    pushReversed(pending, node.namedChildren);
+  const pending: Chain[] = [{ node: root }];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { node } = next;
+    const children = node.namedChildren.map((child) => ({ node: child, up: next }));
+    pushReversed(pending, children);
 
     if (node.type === 'import_statement' || node.type === 'export_statement') {
       const clause = node.namedChildren.find((c) => c.type === 'import_require_clause');
@@ -190,7 +203,7 @@ export function importsOf(root: Node, rangeAt: RangeAt): ImportRecord[] {
     const specifier = literal(argument);
     records.push({
       ...(specifier !== undefined && { specifier }),
-      names: boundByCall(node),
+      names: boundByCall(next),
       range: rangeAt(node.startIndex, node.endIndex),
     });
   }
