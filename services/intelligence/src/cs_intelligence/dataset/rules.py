@@ -8,6 +8,16 @@ from pathlib import PurePosixPath
 from cs_intelligence.dataset.history import Change, Commit
 
 DEFAULT_FIX_WORDS = ("fix", "fixes", "fixed", "bug", "bugs", "bugfix", "hotfix")
+DEFAULT_BUG_WORDS = ("bug", "bugs")
+DEFAULT_NOT_BUG_LABELS = ("not a bug",)
+
+# GitHub's closing keywords, then `#7`, `GH-7`, `owner/name#7` or the issue's address.
+_CLOSING = re.compile(
+    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b:?\s+"
+    r"(?:(?:https://github\.com/)?(?P<repository>[\w.-]+/[\w.-]+)(?:\#|/issues/)|\#|GH-)"
+    r"(?P<number>\d+)\b",
+    re.IGNORECASE,
+)
 
 _CODE = {".js", ".ts", ".jsx", ".tsx"}
 _SUPPORTED = _CODE | {".html", ".css"}
@@ -77,13 +87,23 @@ def exclusion(commit: Commit, cut_off: datetime) -> str | None:
     return None
 
 
-def is_fix_candidate(commit: Commit, words: tuple[str, ...]) -> bool:
+def closing_references(message: str, names: set[str]) -> set[int]:
+    """The issue numbers the message closes, of the repository that goes by one of `names`."""
+    return {
+        int(match["number"])
+        for match in _CLOSING.finditer(message)
+        if match["repository"] is None or match["repository"].casefold() in names
+    }
+
+
+def is_bug_label(label: str, words: tuple[str, ...], not_bug: tuple[str, ...]) -> bool:
+    negated = {name.casefold() for name in not_bug}
+    return label.casefold() not in negated and has_fix_word(label, words)
+
+
+def can_be_fix(commit: Commit) -> bool:
     """A fix may be young, and need not be eligible itself."""
-    return (
-        len(commit.parents) == 1
-        and len(supported_files(commit)) <= _MAX_SUPPORTED_FILES
-        and has_fix_word(commit.message, words)
-    )
+    return len(commit.parents) == 1 and len(supported_files(commit)) <= _MAX_SUPPORTED_FILES
 
 
 def _changes_code(change: Change) -> bool:

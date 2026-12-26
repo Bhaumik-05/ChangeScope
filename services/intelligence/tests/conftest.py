@@ -1,6 +1,14 @@
-"""The test repositories are a few commits long, far below what SRS §4.6.1 accepts."""
+"""No test uses the network or the developer's token, and test repositories are accepted."""
 
 import pytest
+from fake_github import FakeGitHub
+
+
+@pytest.fixture(autouse=True)
+def github_without_issues(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that needs issues or pull requests replaces this with its own answers."""
+    monkeypatch.setattr("cs_intelligence.dataset.github.post", FakeGitHub())
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
 
 @pytest.fixture(autouse=True)

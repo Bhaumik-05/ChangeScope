@@ -9,11 +9,12 @@ from dataset_run import NAME, builder, run, text
 FAULTY = "export const total = (a: number, b: number) => a - b;"
 FIXED = "export const total = (a: number, b: number) => a + b;"
 CART = "export const cart: string[] = [];"
-# The rules are version 1; the rest names the configured words, in order, and the skipped commits.
+# The rules are version 1; the rest names the configured words, and the skipped commits.
 RULE_VERSION = (
     "1-"
     + hashlib.sha256(
-        b'{"fix_words":["bug","bugfix","bugs","fix","fixed","fixes","hotfix"],"ignore_revs":[]}'
+        b'{"fix_words":["bug","bugfix","bugs","fix","fixed","fixes","hotfix"],"bug_words":["bug","bugs"],'
+        b'"not_bug_labels":["not a bug"],"ignore_revs":[]}'
     ).hexdigest()[:12]
 )
 
