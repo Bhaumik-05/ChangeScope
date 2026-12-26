@@ -8,7 +8,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readDiff, readSnapshot, resolveRevisions } from '../../src/index.ts';
 import { createRepo, type TestRepo } from '../helpers/git-repo.ts';
@@ -182,7 +182,9 @@ describe('a hostile repository (AC17)', { timeout: 60_000 }, () => {
 
     expect(started.length).toBeGreaterThan(0);
     for (const { command, args, options, hooks } of started) {
-      expect(command).toBe('git');
+      // A full path, so no program of the repository can take Git's place.
+      expect(isAbsolute(command)).toBe(true);
+      expect(basename(command)).toMatch(/^git(\.exe)?$/);
       expect(options).not.toHaveProperty('shell');
       expect(args).toContain('core.fsmonitor=false');
       expect(args[args.indexOf('core.fsmonitor=false') - 1]).toBe('-c');
