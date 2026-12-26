@@ -5,8 +5,8 @@ import { join } from 'node:path';
 
 // Test repositories, written with `git fast-import`: nothing is checked out and no hook runs.
 
-/** The text of a plain file, the target of a symlink, or the commit of a submodule. */
-export type TestEntry = string | { symlink: string } | { submodule: string };
+/** The text or bytes of a plain file, the target of a symlink, or the commit of a submodule. */
+export type TestEntry = string | Uint8Array | { symlink: string } | { submodule: string };
 
 export interface TestRepo {
   /** A bare repository. `HEAD` names `main`. */
@@ -38,7 +38,7 @@ export function createRepo(): TestRepo {
   const path = join(work, 'repo.git');
   const env = isolatedEnv(emptyConfig);
 
-  const run = (args: string[], input?: string) => {
+  const run = (args: string[], input?: string | Buffer) => {
     const result = spawnSync('git', args, { encoding: 'utf8', env, input, windowsHide: true });
     if (result.error !== undefined) throw result.error;
     if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
@@ -49,12 +49,19 @@ export function createRepo(): TestRepo {
   run(['init', '--quiet', '--bare', '--initial-branch=main', path]);
 
   let time = 1767225600;
-  const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+  const data = (content: string | Uint8Array) => {
+    const bytes = Buffer.from(content);
+    return Buffer.concat([Buffer.from(`data ${bytes.length}\n`), bytes, Buffer.from('\n')]);
+  };
+  const line = (head: string, content: string | Uint8Array) =>
+    Buffer.concat([Buffer.from(head), data(content)]);
 
   const change = ([file, entry]: [string, TestEntry]) => {
-    if (typeof entry === 'string') return `M 100644 inline ${file}\n${data(entry)}`;
-    if ('symlink' in entry) return `M 120000 inline ${file}\n${data(entry.symlink)}`;
-    return `M 160000 ${entry.submodule} ${file}\n`;
+    if (typeof entry === 'string' || entry instanceof Uint8Array) {
+      return line(`M 100644 inline ${file}\n`, entry);
+    }
+    if ('symlink' in entry) return line(`M 120000 inline ${file}\n`, entry.symlink);
+    return Buffer.from(`M 160000 ${entry.submodule} ${file}\n`);
   };
 
   return {
@@ -66,13 +73,12 @@ export function createRepo(): TestRepo {
       // A new `fast-import` process starts a root commit unless it is told the parent.
       const exists = git('for-each-ref', `refs/heads/${branch}`) !== '';
       const parent = from ?? (exists ? `refs/heads/${branch}^0` : undefined);
-      const stream = [
-        `commit refs/heads/${branch}\n`,
-        `committer T <t@changescope.invalid> ${time} +0000\n`,
-        data(`${branch}\n`),
-        parent === undefined ? '' : `from ${parent}\n`,
+      const stream = Buffer.concat([
+        Buffer.from(`commit refs/heads/${branch}\n`),
+        line(`committer T <t@changescope.invalid> ${time} +0000\n`, `${branch}\n`),
+        Buffer.from(parent === undefined ? '' : `from ${parent}\n`),
         ...Object.entries(files).map(change),
-      ].join('');
+      ]);
       run(['--git-dir', path, 'fast-import', '--quiet'], stream);
       return git('rev-parse', `refs/heads/${branch}`);
     },

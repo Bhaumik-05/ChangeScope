@@ -1,5 +1,7 @@
-import { ChangeScopeError } from '@cs/contracts';
+import { isUtf8 } from 'node:buffer';
+import { ChangeScopeError, type Limitation } from '@cs/contracts';
 import type { SnapshotResult } from '../pipelines/stages.ts';
+import { readManifests } from './manifests.ts';
 import { compare, fileName, fileTypeOf, folderOf, packageOf, parsableTypes } from './paths.ts';
 import { resolveCommit } from './resolve.ts';
 import { readGit } from './run.ts';
@@ -30,11 +32,37 @@ async function readTree(repositoryPath: string, commitSha: string): Promise<Tree
   );
 }
 
+/** File types that hold code or styles which the parser does not read yet. */
+const unsupportedTypes = ['mjs', 'cjs', 'mts', 'cts', 'vue', 'svelte', 'scss', 'sass', 'less'];
+
+/** What the tree as a whole says is not analyzed (NFR-06). */
+function typeLimitations(kept: readonly TreeEntry[]): Limitation[] {
+  const counts = new Map<string, number>();
+  for (const entry of kept) {
+    const type = fileTypeOf(entry.path);
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  const limitations = unsupportedTypes
+    .filter((type) => counts.has(type))
+    .map((type) => ({
+      code: 'UNSUPPORTED_FILE_TYPE',
+      message: `Files of type ${type} are not analyzed: ${counts.get(type)}.`,
+    }));
+  if (![...parsableTypes].some((type) => counts.has(type))) {
+    limitations.push({
+      code: 'NO_SUPPORTED_FILES',
+      message: 'The revision has no JavaScript, TypeScript, HTML or CSS file to analyze.',
+    });
+  }
+  return limitations;
+}
+
 /**
  * The stored bytes of blobs, decoded as UTF-8 and otherwise unchanged: no filter runs, and the
- * byte order mark and line endings stay. One Git process reads them all.
+ * byte order mark and line endings stay. Bytes that are not UTF-8 are replaced, and `valid` says
+ * so. One Git process reads them all.
  */
-async function readTexts(repositoryPath: string, objectIds: string[]): Promise<string[]> {
+async function readTexts(repositoryPath: string, objectIds: string[]) {
   const output = await readGit(
     repositoryPath,
     ['cat-file', '--batch'],
@@ -50,7 +78,8 @@ async function readTexts(repositoryPath: string, objectIds: string[]): Promise<s
     }
     const content = end + 1;
     start = content + Number(size) + 1;
-    return output.toString('utf8', content, content + Number(size));
+    const bytes = output.subarray(content, content + Number(size));
+    return { text: bytes.toString('utf8'), valid: isUtf8(bytes) };
   });
 }
 
@@ -65,10 +94,9 @@ export async function readSnapshot(
 
   const { reasons, limitations } = findSkipped(entries, { ...defaultLimits, ...options });
   const kept = entries.filter((entry) => !reasons.has(entry.path));
+  const isManifest = (path: string) => fileName(path) === 'package.json';
   const packageFolders = new Set(
-    kept
-      .filter((entry) => fileName(entry.path) === 'package.json')
-      .map((entry) => folderOf(entry.path)),
+    kept.filter((entry) => isManifest(entry.path)).map((entry) => folderOf(entry.path)),
   );
   const files = entries.map((entry) => ({
     path: entry.path,
@@ -80,26 +108,44 @@ export async function readSnapshot(
     ...(reasons.has(entry.path) && { skipReason: reasons.get(entry.path) }),
   }));
 
-  const sources = kept.filter((entry) => parsableTypes.has(fileTypeOf(entry.path)));
-  const texts = await readTexts(
+  const isSource = (path: string) => parsableTypes.has(fileTypeOf(path));
+  const read = kept.filter((entry) => isSource(entry.path) || isManifest(entry.path));
+  const blobs = await readTexts(
     repositoryPath,
-    sources.map((entry) => entry.objectId),
+    read.map((entry) => entry.objectId),
   );
+  const texts = read.map((entry, index) => ({
+    path: entry.path,
+    text: blobs[index]?.text ?? '',
+    valid: blobs[index]?.valid ?? true,
+  }));
+  const manifests = readManifests(texts.filter((file) => isManifest(file.path)));
 
   return {
     commitSha: sha,
     files,
-    parsable: sources.map((entry, index) => ({
-      path: entry.path,
-      package: packageOf(entry.path, packageFolders),
-      layer: 'unclassified',
-      fileType: fileTypeOf(entry.path),
-      text: texts[index] ?? '',
-    })),
-    packages: [...packageFolders]
-      .sort(compare)
-      .map((folder) => ({ folder, layer: 'unclassified' })),
+    parsable: texts
+      .filter((file) => isSource(file.path))
+      .map(({ path, text }) => ({
+        path,
+        package: packageOf(path, packageFolders),
+        layer: 'unclassified',
+        fileType: fileTypeOf(path),
+        text,
+      })),
+    packages: manifests.packages,
     configFiles: [],
-    limitations,
+    limitations: [
+      ...limitations,
+      ...manifests.limitations,
+      ...texts
+        .filter((file) => !file.valid)
+        .map(({ path }) => ({
+          code: 'INVALID_UTF8',
+          message: 'The file is not valid UTF-8. Unreadable bytes were replaced.',
+          path,
+        })),
+      ...typeLimitations(kept),
+    ],
   };
 }
