@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Parsing and entities (F03) is complete and verified, and graph indexing (F05) is being built.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02) and parsing and entities (F03) are complete and verified, and graph indexing (F05) is being built.
 
 ## Timeline
 
@@ -14,13 +14,14 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
-| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; parsing and entities (F03); graph indexing (F05) | 🚧 In progress |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); graph indexing (F05) | 🚧 In progress |
 
-### Week 3 (18–25 December)
+### Week 3 (18–26 December)
 
 - **Design and planning:** architecture documents, design decisions, roadmap, updated SRS, and UML, ER and class diagrams.
 - **Development setup:** Claude Code skills, hooks, agents and MCP configuration; Tree-sitter concept notes.
 - **F01 Foundation (verified, macOS not tested):** pnpm workspace with import rules and CI, shared index and report contracts, `runner index` command, `mern-orders` fixture with its expected result, and toolchain tests.
+- **F02 Git ingestion (verified):** revision resolution with the merge base, the files of one commit with their types, packages, roles and skip reasons, and changed files with their hunks, all read from Git without checkout. Remote repositories are not supported yet.
 - **F03 Parsing and entities (verified):** spec and plan approved; all 9 build tasks done, covering JavaScript/TypeScript declarations, React components and hooks, signatures and complexity, content hashes, CSS, HTML, and import/export records, followed by fixes from several rounds of verification.
 - **F05 Graph indexing (in progress):** spec, plan and ADR 0003; input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and the `runIndexing` pipeline.
 
