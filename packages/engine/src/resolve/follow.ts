@@ -315,12 +315,41 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     if (!ts.isVariableDeclaration(node) || !node.initializer) return undefined;
     let loaded = unwrap(node.initializer);
     while (ts.isPropertyAccessExpression(loaded)) loaded = unwrap(loaded.expression);
-    if (loadedModule(loaded) === undefined) return undefined;
+    if (loadedModule(loaded) === undefined) {
+      return path.length > 0 && takesByName(declaration)
+        ? destructured(loaded, node.initializer, path)
+        : undefined;
+    }
     // What a rest or array element holds is not what has its name; `member` reads a rest.
     if (!takesByName(declaration)) return undefined;
     let value = evaluate(node.initializer);
     for (const name of path) value = value && member(value, name);
     return one(value);
+  }
+
+  /**
+   * What `const { a } = api` takes, when `api` is imported and `a` leads to a module or to a
+   * declaration of the project. Otherwise nothing: the binding is what it is.
+   */
+  function destructured(
+    root: ts.Expression,
+    initializer: ts.Expression,
+    path: string[],
+  ): Value[] | undefined {
+    const bound = ts.isIdentifier(root) ? symbolOf(root)?.declarations?.[0] : undefined;
+    if (!bound || importedSpecifier(bound) === undefined) return undefined;
+    let value = evaluate(initializer);
+    for (const name of path) value = value && member(value, name);
+    if (!value) return undefined;
+    if ('module' in value) return [value];
+    const { node } = value;
+    const declared =
+      ts.isVariableDeclaration(node) ||
+      ts.isPropertyAssignment(node) ||
+      ts.isClassElement(node) ||
+      ts.isFunctionLike(node) ||
+      ts.isClassLike(node);
+    return declared ? [value] : undefined;
   }
 
   function baseOf(declaration: ts.ClassLikeDeclaration): { node: ts.Node } | undefined {

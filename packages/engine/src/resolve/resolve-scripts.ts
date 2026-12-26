@@ -270,6 +270,25 @@ export function resolveScripts({
     return declared.some(atModuleLevel) && !declared.some((value) => targetOf(value, from));
   }
 
+  /**
+   * Whether `name` is written only to be destructured, into names that each lead to an entity:
+   * then its members are used, and not the value itself.
+   */
+  function onlyTakenApart(name: ts.Identifier, from: string): boolean {
+    const declaration = name.parent;
+    if (!ts.isVariableDeclaration(declaration) || declaration.initializer !== name) return false;
+    const pattern = declaration.name;
+    return (
+      ts.isObjectBindingPattern(pattern) &&
+      pattern.elements.every(
+        (element) =>
+          !element.dotDotDotToken &&
+          ts.isIdentifier(element.name) &&
+          onlyTarget(follow.named(element.name), from) !== undefined,
+      )
+    );
+  }
+
   /** The values of a name that `find` gives nothing for. */
   function lacksEntityFrom(from: string) {
     return (name: ts.Node): boolean => {
@@ -289,7 +308,9 @@ export function resolveScripts({
           : ts.isQualifiedName(parent) && parent.right === name
             ? parent.left
             : undefined;
-      if (owner === undefined) return noneHasEntity(follow.named(name), from);
+      if (owner === undefined) {
+        return !onlyTakenApart(name, from) && noneHasEntity(follow.named(name), from);
+      }
       // A member of a value links or reports the value itself; a module has only its exports.
       const base = ts.isIdentifier(owner)
         ? follow.named(owner)[0]

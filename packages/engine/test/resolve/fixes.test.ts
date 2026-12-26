@@ -329,3 +329,40 @@ describe('what `module.exports` gets from a spread, or after it is assigned', ()
     expect(links.filter((link) => link.endsWith('|function|h'))).toEqual([]);
   });
 });
+
+describe('a function destructured from an imported value', () => {
+  const s = f('s.js', 'function getOrders() {}', 'export default { getOrders };');
+  const called = 'CALLS u.js|function|run -> s.js|function|getOrders';
+
+  it.each([
+    ['a default object', "import api from './s';"],
+    ['a namespace', "import * as api from './n';"],
+  ])('is linked from %s, in a function and at the top level', async (_, statement) => {
+    const n = f('n.js', "export { getOrders } from './t';");
+    const t = f('t.js', 'export function getOrders() {}');
+    const target = statement.includes('./n') ? called.replace('s.js', 't.js') : called;
+
+    for (const body of [
+      ['export function run() { const { getOrders } = api; getOrders(); }'],
+      ['const { getOrders: load } = api;', 'export function run() { load(); }'],
+    ]) {
+      const { links, unresolved } = await found(s, n, t, f('u.js', statement, ...body));
+
+      expect(links).toContain(target);
+      expect(unresolved).toEqual([]);
+    }
+  });
+
+  it('still reports the value itself, and a name that leads to nothing', async () => {
+    const { unresolved } = await found(
+      s,
+      f(
+        'u.js',
+        "import api from './s';",
+        'export function run(keep) { const { getOrders, gone } = api; keep(getOrders); }',
+      ),
+    );
+
+    expect(unresolved.map((u) => u.split(' | ')[0])).toEqual(['no-entity']);
+  });
+});
