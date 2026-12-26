@@ -57,7 +57,7 @@ Git is called with an argument list, never through a shell, with the `GIT_*` var
 
 | Field | Value |
 | --- | --- |
-| `path` | Slash-separated, relative to the repository root, as Git stores it. Spaces and non-ASCII characters are kept. |
+| `path` | Slash-separated, relative to the repository root, as Git stores it. Spaces and non-ASCII characters are kept. A file whose path is not valid UTF-8 is not a `SourceFile` (see "Paths that are not UTF-8"). |
 | `fileType` | The text after the last dot of the file name, in lower case, **without the dot**: `ts`, not `.ts`. `d.ts` files are `ts`. A name with no dot, or only a leading dot such as `.gitignore`, gives `none`. This is what F03 expects (F03 plan). |
 | `package` | The folder of the nearest ancestor folder that holds a tracked, non-skipped `package.json`, with `.` for the repository root. A file with no such ancestor has the package `.`. This is the folder, never the `name` field. |
 | `role`, `roleEvidence` | See "Roles". |
@@ -68,7 +68,7 @@ Git is called with an argument list, never through a shell, with the `GIT_*` var
 
 `layer` is **not** a field of `SourceFile` (`SourceFileSchema` is strict). It exists on each `ParsableFile` and each entry of `packages`, derived from the role by the table in "Roles".
 
-Every tracked file appears in `files`: the six supported types, other types (`json`, `md`, images), and skipped files. Only files of the six types (`js`, `jsx`, `ts`, `tsx`, `html`, `css`) that are not skipped appear in `parsable`. In this spec the **config names** are `package.json` and any file name that starts with `tsconfig` or `jsconfig` and ends with `.json` (`tsconfig.json`, `tsconfig.app.json`, `jsconfig.json`), matched on the file name in lower case as written; every section uses this one definition.
+Every tracked file whose path is valid UTF-8 appears in `files`: the six supported types, other types (`json`, `md`, images), and skipped files. Only files of the six types (`js`, `jsx`, `ts`, `tsx`, `html`, `css`) that are not skipped appear in `parsable`. In this spec the **config names** are `package.json` and any file name that starts with `tsconfig` or `jsconfig` and ends with `.json` (`tsconfig.json`, `tsconfig.app.json`, `jsconfig.json`), matched on the file name in lower case as written; every section uses this one definition.
 
 ### Skipped files
 
@@ -87,6 +87,10 @@ A skipped file stays in `files` with `skipReason`, is not read for its text, and
 **The file limit.** The limit is 10,000 (SRS §5.1). It counts only files of the six supported types that no other rule has skipped. They are taken in sorted path order. The first 10,000 are read, and every later one is skipped with `file-limit`. Files of other types are never counted. Both limits are options of `readSnapshot` (`maxFiles`, `maxFileBytes`) with these defaults, so a test can lower them.
 
 Limitations for skips (NFR-03, NFR-06): `FILE_TOO_LARGE` for each oversized file, with its `path`; one `FILE_LIMIT_REACHED` when the file limit skipped any file, whose message gives the limit, the number skipped and the first skipped path. An oversized `package.json` or `tsconfig` is skipped like any other, so it is not a package and not carried, and its `FILE_TOO_LARGE` says so. Symlinks, submodules, `node_modules`, build output and minified files are recorded by `skipReason` only and give no limitation.
+
+### Paths that are not UTF-8
+
+Git stores a path as bytes, and the index holds text. A tracked entry whose path is not valid UTF-8 is left out before anything else is decided. It is not in `files`, `parsable`, `packages` or `configFiles`, it has no role and no skip reason, it does not count towards the file limit, and no `extends` or `references` reaches it. The bytes are checked, so a name that really holds U+FFFD is kept. When any entry is left out, there is one limitation `PATH_NOT_UTF8` with no `path`: "Files left out because their path is not valid UTF-8: N."
 
 ### Other limitations of the snapshot
 
@@ -223,10 +227,11 @@ interface DiffResult { files: ChangedFile[]; limitations: Limitation[] }
 - Paths are read with `-z`, so quoting never changes them. No whitespace option is set (`--ignore-space-*` is never used). `fileType` is taken from the head path, or from the base path for a deletion; a rename that changes the extension has the new one.
 - A change of file mode only is `modified` with no hunks. A change of type (file to symlink or back) is `modified`. A symlink or a submodule (modes `120000`, `160000`) has `binary: false`, `linesAdded` 0, `linesDeleted` 0 and no hunks, whatever Git prints for its target.
 - `linesAdded` and `linesDeleted` feed the features of the same name (SRS §4, F12).
-- Every changed path is listed, including skipped and non-source files; the consumer joins it to the snapshot of the matching revision. The comparison is of `effectiveBaseSha` against `headSha`, so changes that exist only on the requested base are not reported (SRS §3.5).
+- Every changed path that is valid UTF-8 is listed, including skipped and non-source files; the consumer joins it to the snapshot of the matching revision. The comparison is of `effectiveBaseSha` against `headSha`, so changes that exist only on the requested base are not reported (SRS §3.5).
 - Git's own rename limit applies (see Known limitations); F02 sets no other.
 - `readDiff` returns file and line differences only. The contents of both revisions come from `readSnapshot` on `effectiveBaseSha` and on `headSha`, which the caller (F05's comparison and F06) runs; together they are FR-07's "base snapshot, head snapshot and source contents". The local repository path is the "local processing location" of FR-05.
 - **Manifests and compiler settings.** A changed (added, modified, deleted or renamed) file with a config name, whose path has no `node_modules` segment, gives a limitation `CONFIG_CHANGED` with its `path`, because their effect on code is not analyzed (SRS FR-07, Modification M6). A rename reports the new path. A file only reached by `extends`, such as `base.json`, is not named here and gives none (Known limitations).
+- A changed file whose path is not valid UTF-8 is not in `DiffResult.files`. A rename between such a path and a valid one is reported for the valid path alone, with no `oldPath`: `added` with all its lines when the new path is valid, `deleted` with all its lines when the old one is. When any change is left out or rewritten this way, there is one limitation `PATH_NOT_UTF8` with no `path`: "Changes left out or rewritten because a path is not valid UTF-8: N." A path that is left out gives no `CONFIG_CHANGED`.
 
 ## `mern-orders` (worked by hand)
 
@@ -297,6 +302,7 @@ These go into revisions of those specs, not into F02.
 | A `references` cycle | Both files carried once; stops |
 | A file in a renamed folder | `renamed` with the old path |
 | A path with spaces, quotes or non-ASCII characters | Exact in `files`, `ChangedFile` and `configFiles` |
+| Two files whose names differ only in bytes that are not UTF-8 | Neither is in `files`; `PATH_NOT_UTF8` with a count of 2 |
 | A binary file changed | `binary: true`, `linesAdded` 0, no hunks |
 | A repository with `core.autocrlf` or `.gitattributes` filters | Text is the stored blob, unconverted |
 
@@ -342,6 +348,7 @@ Each one can be checked by a test. Never renumber them.
 - **AC17** (NFR-01) Given a repository whose `.git/config` sets `diff.external`, a `textconv` driver, a `filter` (`clean` and `smudge`), `core.fsmonitor` and `core.hooksPath` to commands that write a marker, whose `.gitattributes` names them, and whose tracked `package.json` has a `postinstall` script and whose `tsconfig` and `vite.config.js` would write a marker when run, then after `resolveRevisions`, `readSnapshot` and `readDiff` no marker exists. The commands Git runs for these functions are given an argument list, with `-c core.fsmonitor=false` and `-c core.hooksPath` set to an empty folder, and `GIT_*` variables of the caller's environment never reach Git (a `GIT_DIR` that points elsewhere changes nothing). The test sets the Git configuration by writing the repository's own `.git/config`, not through `GIT_CONFIG_*`.
 - **AC18** (FR-06, F03 and F05 contract) Given `mern-orders`, then the `parsable` files and `packages` are accepted as `ParseInput` by `parseSources` with no type conversion, every `fileType` is one of `js`, `jsx`, `ts`, `tsx`, `html` and `css`, and the result has a `file` or `document` entity for each of the 13 files. Once F05's revision has landed: a test double of `Stages.snapshot` that returns a promise, and one that returns a plain value, both run through `runIndexing`.
 - **AC19** (FR-05) Given a shallow clone in which the two commits have no common ancestor within the history, then `NO_MERGE_BASE`, and its message says the repository is shallow.
+- **AC20** (FR-06, FR-07, NFR-06) Given a tree with the files `a\xfe.js` and `a\xff.js` (bytes), a file under a folder with such a name, and `ok.js`, then `files` holds only `ok.js`, and `PATH_NOT_UTF8` counts 3. A name that holds U+FFFD is kept. Given a change to such a file, a rename from such a name to a valid one and the reverse, then the diff holds only the `added` and `deleted` entries for the valid paths, with their line counts and hunks, and `PATH_NOT_UTF8`.
 
 ## Known limitations
 

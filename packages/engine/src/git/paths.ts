@@ -3,6 +3,21 @@
 /** Plain code-unit order, so the order does not depend on the machine's locale. */
 export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * The NUL-separated fields of a `-z` answer, still as bytes: a path that is not UTF-8 must be seen
+ * before it is decoded, because decoding can give two paths one name.
+ */
+export function nulFields(output: Buffer): Buffer[] {
+  const fields: Buffer[] = [];
+  for (let from = 0; from < output.length; ) {
+    const end = output.indexOf(0, from);
+    const to = end === -1 ? output.length : end;
+    fields.push(output.subarray(from, to));
+    from = to + 1;
+  }
+  return fields;
+}
+
 /** The last segment of a path. */
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 

@@ -10,6 +10,7 @@ import {
   fileTypeOf,
   folderOf,
   isConfigName,
+  nulFields,
   packageOf,
   parsableTypes,
 } from './paths.ts';
@@ -19,8 +20,11 @@ import { readGit } from './run.ts';
 import { scanScript } from './signals.ts';
 import { defaultLimits, findSkipped, type Limits, type TreeEntry } from './skip.ts';
 
-/** Every entry of the commit's tree, so only tracked files, sorted by path. */
-async function readTree(repositoryPath: string, commitSha: string): Promise<TreeEntry[]> {
+/**
+ * Every entry of the commit's tree, so only tracked files, sorted by path. An entry whose path is
+ * not UTF-8 is left out and counted.
+ */
+async function readTree(repositoryPath: string, commitSha: string) {
   const output = await readGit(repositoryPath, [
     'ls-tree',
     '-r',
@@ -29,19 +33,19 @@ async function readTree(repositoryPath: string, commitSha: string): Promise<Tree
     '--full-tree',
     commitSha,
   ]);
-  return (
-    output
-      .toString('utf8')
-      .split('\0')
-      .filter((record) => record !== '')
-      // `<mode> <type> <object ID> <size, padded>\t<path>`
-      .map((record) => {
-        const tab = record.indexOf('\t');
-        const [mode = '', , objectId = '', size] = record.slice(0, tab).split(/ +/);
-        return { path: record.slice(tab + 1), mode, objectId, size: Number(size) };
-      })
-      .sort((a, b) => compare(a.path, b.path))
-  );
+  const records = nulFields(output);
+  // What comes before the path is ASCII, so the record is UTF-8 exactly when the path is.
+  const readable = records.filter((record) => isUtf8(record));
+  const entries: TreeEntry[] = readable
+    // `<mode> <type> <object ID> <size, padded>\t<path>`
+    .map((bytes) => {
+      const record = bytes.toString('utf8');
+      const tab = record.indexOf('\t');
+      const [mode = '', , objectId = '', size] = record.slice(0, tab).split(/ +/);
+      return { path: record.slice(tab + 1), mode, objectId, size: Number(size) };
+    })
+    .sort((a, b) => compare(a.path, b.path));
+  return { entries, leftOut: records.length - readable.length };
 }
 
 /** File types that hold code or styles which the parser does not read yet. */
@@ -102,7 +106,7 @@ export async function readSnapshot(
   options: Partial<Limits> = {},
 ): Promise<SnapshotResult> {
   const sha = resolveCommit(repositoryPath, commitSha);
-  const entries = await readTree(repositoryPath, sha);
+  const { entries, leftOut } = await readTree(repositoryPath, sha);
 
   const limits = { ...defaultLimits, ...options };
   const { reasons, limitations } = findSkipped(entries, limits);
@@ -179,6 +183,14 @@ export async function readSnapshot(
     packages: manifests.packages,
     configFiles: config.files.map(({ path, text }) => ({ path, text })),
     limitations: [
+      ...(leftOut > 0
+        ? [
+            {
+              code: 'PATH_NOT_UTF8',
+              message: `Files left out because their path is not valid UTF-8: ${leftOut}.`,
+            },
+          ]
+        : []),
       ...limitations,
       ...manifests.limitations,
       ...config.limitations,

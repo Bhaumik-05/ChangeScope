@@ -258,7 +258,7 @@ it('reads a patch that comes in pieces of any size', () => {
     const read = patchReader();
     for (let at = 0; at < patch.length; at += size) read.push(patch.subarray(at, at + size));
 
-    expect(parseDiff(raw, read)[0]?.hunks).toEqual([
+    expect(parseDiff(raw, read)[0]?.file.hunks).toEqual([
       { oldStart: 1, oldCount: 1, newStart: 1, newCount: 2 },
     ]);
   }

@@ -1,8 +1,9 @@
+import { isUtf8 } from 'node:buffer';
 import { mkdirSync, mkdtempSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChangeScopeError, type Limitation } from '@cs/contracts';
-import { compare, fileName, fileTypeOf, isConfigName } from './paths.ts';
+import { compare, fileName, fileTypeOf, isConfigName, nulFields } from './paths.ts';
 import { resolveCommit } from './resolve.ts';
 import { readGit, runGit } from './run.ts';
 
@@ -43,19 +44,30 @@ const statuses: Record<string, ChangedFile['status']> = {
 
 /** The entries of `diff-tree --raw -z`: `:<modes> <IDs> <status>`, then one path or, renamed, two. */
 function parseRaw(raw: Buffer) {
-  const fields = raw.toString('utf8').split('\0');
+  const fields = nulFields(raw);
   const entries = [];
-  for (let at = 0; at < fields.length && fields[at] !== ''; ) {
-    const [oldMode = '', newMode = '', , , letters = ''] = (fields[at++] ?? '').slice(1).split(' ');
+  for (let at = 0; at < fields.length; ) {
+    const header = fields[at++]?.toString('utf8') ?? '';
+    const [oldMode = '', newMode = '', , , letters = ''] = header.slice(1).split(' ');
     const letter = letters.charAt(0);
     const status = statuses[letter];
     if (status === undefined) throw failed();
-    const oldPath = status === 'renamed' ? fields[at++] : undefined;
-    const path = fields[at++] ?? '';
+    const oldBytes = status === 'renamed' ? fields[at++] : undefined;
+    const bytes = fields[at++] ?? Buffer.alloc(0);
+    const oldPath = oldBytes?.toString('utf8');
+    const path = bytes.toString('utf8');
     // A symlink (120000) or a submodule (160000) holds a target, not lines of the project.
     const link = [oldMode, newMode].some((mode) => mode === '120000' || mode === '160000');
     // A change of type is written as a deletion and a creation.
-    entries.push({ path, oldPath, status, link, sections: letter === 'T' ? 2 : 1 });
+    entries.push({
+      path,
+      oldPath,
+      status,
+      link,
+      sections: letter === 'T' ? 2 : 1,
+      readable: isUtf8(bytes),
+      oldReadable: isUtf8(oldBytes ?? bytes),
+    });
   }
   return entries;
 }
@@ -109,24 +121,25 @@ export function patchReader() {
   };
 }
 
+/** A file of the diff, with which of its paths are UTF-8. Without a rename the two are one. */
+type ReadFile = { file: ChangedFile; readable: boolean; oldReadable: boolean };
+
 /**
  * Joins the two answers of Git by position. A different number of sections would give hunks to the
  * wrong file, so it stops the run.
  */
-export function parseDiff(
-  raw: Buffer,
-  { sections }: ReturnType<typeof patchReader>,
-): ChangedFile[] {
+export function parseDiff(raw: Buffer, { sections }: ReturnType<typeof patchReader>): ReadFile[] {
   const entries = parseRaw(raw);
   if (sections.length !== entries.reduce((sum, entry) => sum + entry.sections, 0)) throw failed();
 
   let next = 0;
-  return entries.map(({ path, oldPath, status, link, sections: count }) => {
+  return entries.map((entry) => {
+    const { path, oldPath, status, link, sections: count } = entry;
     const section = sections[next];
     next += count;
     const binary = !link && section?.binary === true;
     const hunks = link ? [] : (section?.hunks ?? []);
-    return {
+    const file: ChangedFile = {
       path,
       ...(oldPath !== undefined && { oldPath }),
       status,
@@ -137,6 +150,7 @@ export function parseDiff(
       linesDeleted: hunks.reduce((sum, hunk) => sum + hunk.oldCount, 0),
       hunks,
     };
+    return { file, readable: entry.readable, oldReadable: entry.oldReadable };
   });
 }
 
@@ -148,6 +162,32 @@ export function removeFolder(folder: string): void {
     else unlinkSync(path);
   }
   rmdirSync(folder);
+}
+
+/**
+ * The files whose paths are UTF-8, and the number of changes left out or rewritten. A rename between
+ * such a path and another becomes an addition or a deletion of the readable one. Its lines are not
+ * those of the rename, so they come from a second comparison without renames.
+ */
+async function readableFiles(all: ReadFile[], withoutRenames: () => Promise<ReadFile[]>) {
+  const files: ChangedFile[] = [];
+  const wanted = new Map<string, ChangedFile['status']>();
+  let notUtf8 = 0;
+  for (const { file, readable, oldReadable } of all) {
+    if (readable && oldReadable) {
+      files.push(file);
+      continue;
+    }
+    notUtf8 += 1;
+    if (readable) wanted.set(file.path, 'added');
+    else if (oldReadable && file.oldPath !== undefined) wanted.set(file.oldPath, 'deleted');
+  }
+  if (wanted.size > 0) {
+    for (const { file, readable } of await withoutRenames()) {
+      if (readable && wanted.get(file.path) === file.status) files.push(file);
+    }
+  }
+  return { files, notUtf8 };
 }
 
 /**
@@ -180,7 +220,7 @@ async function diffTrees(repositoryPath: string, baseSha: string, headSha: strin
     mkdirSync(join(borrower, 'objects', 'info'), { recursive: true });
     writeFileSync(join(borrower, 'objects', 'info', 'alternates'), `${objects}\n`);
 
-    const diffTree = (output: string[], receive?: (piece: Buffer) => void) =>
+    const diffTree = (renames: string, output: string[], receive?: (piece: Buffer) => void) =>
       readGit(
         borrower,
         [
@@ -188,7 +228,7 @@ async function diffTrees(repositoryPath: string, baseSha: string, headSha: strin
           `core.attributesFile=${empty}`,
           'diff-tree',
           '-r',
-          '-M50%',
+          renames,
           '--no-ext-diff',
           '--no-textconv',
           '--no-color',
@@ -200,10 +240,13 @@ async function diffTrees(repositoryPath: string, baseSha: string, headSha: strin
         env,
         receive,
       );
-    const raw = await diffTree(['--raw', '-z']);
-    const patch = patchReader();
-    await diffTree(['-p', '-U0'], patch.push);
-    return parseDiff(raw, patch);
+    const compareTrees = async (renames: string) => {
+      const raw = await diffTree(renames, ['--raw', '-z']);
+      const patch = patchReader();
+      await diffTree(renames, ['-p', '-U0'], patch.push);
+      return parseDiff(raw, patch);
+    };
+    return await readableFiles(await compareTrees('-M50%'), () => compareTrees('--no-renames'));
   } finally {
     removeFolder(work);
   }
@@ -221,15 +264,20 @@ export async function readDiff(
 ): Promise<DiffResult> {
   const base = resolveCommit(repositoryPath, effectiveBaseSha);
   const head = resolveCommit(repositoryPath, headSha);
-  const files = (await diffTrees(repositoryPath, base, head)).sort((a, b) =>
-    compare(a.path, b.path),
-  );
-  const limitations = files
+  const { files, notUtf8 } = await diffTrees(repositoryPath, base, head);
+  files.sort((a, b) => compare(a.path, b.path));
+  const limitations: Limitation[] = files
     .filter((file) => [file.path, file.oldPath ?? file.path].some(isProjectConfig))
     .map((file) => ({
       code: 'CONFIG_CHANGED',
       message: 'A manifest or compiler setting changed. Its effect on the code is not analyzed.',
       path: file.path,
     }));
+  if (notUtf8 > 0) {
+    limitations.unshift({
+      code: 'PATH_NOT_UTF8',
+      message: `Changes left out or rewritten because a path is not valid UTF-8: ${notUtf8}.`,
+    });
+  }
   return { files, limitations };
 }
