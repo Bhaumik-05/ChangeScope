@@ -1,0 +1,224 @@
+# F04 — JS/TS links with evidence
+
+**Status:** Draft <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
+**Depends on:** F03 (Shipped). F02 supplies the input in a real run but has no spec yet; F04 is built and tested on inputs given by the test.
+**Owner:** Bhaumik
+
+## Goal
+
+Given the files of one revision and F03's result, the engine returns the dependencies between JavaScript and TypeScript entities, each with the source ranges that prove it, the references it cannot resolve, and the number of external calls.
+
+## In scope
+
+- `IMPORTS`, `CALLS`, `REFERENCES`, `RENDERS` and `USES_HOOK` between entities of `.js`, `.jsx`, `.ts` and `.tsx` files (FR-11, SRS §3.3)
+- Module resolution: relative paths, `tsconfig.json` and `jsconfig.json` aliases, packages of the same repository, re-exports and CommonJS
+- Unresolved references, the external call count and limitations (FR-13, NFR-06)
+
+## Out of scope
+
+- HTML scripts and stylesheets, CSS imports, CSS modules, classes and IDs (F10)
+- Endpoints, request matching, middleware and handlers, schemas, models and database access (F11)
+- `TESTS` links and test discovery (F09). F04 treats a test file like any other file.
+- Impact traversal and which edges it follows (F07)
+- New entities. F04 adds none.
+- Changes to `packages/contracts`
+
+## Behaviour
+
+### Input and output
+
+F04 is a resolver of `pipelines/stages.ts`, the first in the order. It is synchronous.
+
+| Input | Source |
+| --- | --- |
+| Commit SHA; every file of the tree with its `skipReason`; the path, package and text of each parsable file; the package folders | F02, through `SnapshotResult` |
+| The path and text of each `package.json`, `tsconfig*.json` and `jsconfig*.json`, and of each file that one of these reaches by `extends` or `references` | F02. **`SnapshotResult` does not carry these yet** (see "Changes F05 needs"). |
+| `ParsedSources`: `entities`, `limitations` and, for each file, its `grammar`, `imports`, `exports` and `names` | F03 |
+
+The output is a `ResolverOutput`: `dependencies`, `unresolvedReferences`, `externalCallCount` and `limitations`. F04 reads the files whose grammar is `javascript`, `typescript` or `tsx`.
+
+Nothing of the repository is executed, installed or read from disk. The TypeScript 6 compiler sees only the supplied texts and its own library files (SRS FR-11, NFR-01). Compiler calls stay in `packages/engine/src/resolve/`.
+
+### Joining a binding to an entity
+
+A target is found by following the binding, then matching the **position** of its declared name to F03's `NameRecord`. It is never found by name alone (SRS §3.3, FR-13). Positions are counted as F01 counts them (byte order mark and CRLF). For overloads, the target is the one entity of the implementation. A declaration with no written name, such as `module.exports = (req, res, next) => {}`, is joined by where its statement starts, which is what its `NameRecord` holds.
+
+A link to another file needs a chain of `import`, `require` or `export` from the use to the declaration. The compiler treats files with neither as one global script, so it could otherwise link them by name. A name with no binding in its file is external.
+
+| The binding leads to | Result |
+| --- | --- |
+| An entity | A dependency |
+| A parameter, a local variable, or a property that is not an entity | Nothing |
+| A module-level or exported declaration that has no entity (a syntax error inside it, or a form F03 does not make) | Unresolved, `no-entity` |
+| A library, the runtime or the browser | External |
+
+### Modules and `IMPORTS`
+
+Each `ImportRecord` of a script file that resolves to a script file of the repository gives `IMPORTS` from the importing `file` entity to the imported one, with the rule `import` and the record's range as evidence. Type-only imports count. `export … from` counts.
+
+A specifier is resolved in this order:
+
+1. **Relative:** the path as written, then with `.ts`, `.tsx`, `.js`, `.jsx`, then `index` with those, in that order. A written `.js` or `.jsx` also matches the `.ts` or `.tsx` file.
+2. **Alias:** `paths` and `baseUrl` of the nearest `tsconfig.json` or `jsconfig.json` above the importing file, with `extends` and `references` followed inside the repository. With `references`, as in the Vite React template, the settings used are those of the referenced configuration whose `include` or `files` covers the importing file.
+3. **Package of the repository:** the `name` in its `package.json`, with `exports` or `main` read as data.
+4. **External:** a Node.js built-in module, or a package listed in a dependency field of a `package.json` above the importing file.
+5. Otherwise unresolved, `module-not-found`.
+
+Aliases set only in a bundler configuration, such as `vite.config.js`, are not read, because that file would have to be executed. They end at step 4 or 5.
+
+| Target | Result |
+| --- | --- |
+| A file that F02 skipped | Unresolved, `skipped-target` |
+| A file of the tree that is not a script, such as `.json`, `.css` or an image | Nothing. `.css` belongs to F10. |
+| No string specifier, as in `require(name)` | Unresolved, `computed-module` |
+
+A configuration that cannot be parsed, or that extends a file outside the repository, gives a `CONFIG_NOT_READ` limitation with its path. The rest is used.
+
+### Names taken from a module
+
+The names bound by `import`, `require` and `import()` are followed through export lists, `export … from`, `export * from`, `module.exports` and `exports.x`, to the declaration. A link points to the declaration, never to the file that only re-exports it. A cycle of re-exports ends.
+
+For each name, `imported` is looked up in the module and then each of `members` in what that gives (F03). If a step fails, the reference is unresolved (`unknown-export`) and no other export of the same name is used. A failed import is reported once, at the import; the later uses of its binding report nothing.
+
+Two `export * from` that give the same name, and two packages of the repository with the same `name`, are unresolved `ambiguous` with the candidates.
+
+**An export with no entity of its own** is still followed into. With `export default { createOrder, getOrders }`, `export default new OrderService()` or `export default { list() {} }`, a member used by the importer links to the function or method it leads to. Only when the value itself is used, or a member leads to no entity, is it `no-entity`, as with `export default connect(mapState)(Page)`.
+
+F03 records no name for `module.exports = require('./x')` or `module.exports = { User: require('./User') }`. F04 reads these two forms itself and follows them like other re-exports.
+
+### Which edge
+
+One use gives one type.
+
+| Use | Type | Rule |
+| --- | --- | --- |
+| Call, `new` or tagged template of an entity | `CALLS` | `call`, `new` |
+| A component, or a method of a class component, calls a custom hook (a `hook` entity, or a `variable` named like one). A hook that calls a hook gives `CALLS`. | `USES_HOOK` | `hook` |
+| A component, or a method of a class component, uses an entity as a JSX tag or gives it to `createElement` | `RENDERS` | `jsx` |
+| A JSX tag anywhere else, such as in `main.jsx` | `REFERENCES` | `jsx` |
+| Any other use: a value passed or read, or a type | `REFERENCES` | `reference` |
+| A class or interface `extends` or `implements` another | `REFERENCES` | `extends`, `implements` |
+| `lazy(() => import('m'))` or `React.lazy(…)`: from that binding to the default export of `m` | `REFERENCES` | `lazy-import` |
+
+These are not uses and give no edge: the name in its own declaration, import and export clauses, `export default x`, and `module.exports` or `exports.x` assignments. A function that calls itself has a `CALLS` edge to itself.
+
+**Members.** When `a.b` leads to an entity (a method, a static method, a member of a namespace import), the link goes to that entity only. When `b` is no entity and `a` is, `a` gets a `REFERENCES` link, as `app` does in `app.use(…)`. If `a.b` is also called, the call follows "Calls with no proven target".
+
+### The source of a link (FR-10)
+
+| Where the use is written | Source |
+| --- | --- |
+| A call or `new` | The innermost named function, component, hook or method, else the file (`enclosingEntity`) |
+| Any other use, including a JSX tag, inside a named callable | That callable |
+| Any other use outside a callable, in the declaration of a module-level `variable`, `type`, `interface`, `class` or class component | That declaration. For a destructuring, each of its variables. |
+| Anywhere else | The file |
+| `extends` and `implements` | The class or interface |
+
+So in `export const Order = model('Order', OrderSchema)` the variable `Order` references `OrderSchema`, while a call of a project function there would belong to the file. Anonymous callbacks, including inline route handlers and test callbacks, belong to what encloses them.
+
+### Calls with no proven target
+
+All F04 dependencies have the status `resolved`. F04 makes no inferred link.
+
+| Call | Result |
+| --- | --- |
+| A function or member of a package import or a global, such as `express.json()` or `console.log()` | External, even if the project has a method of that name |
+| A member of a value that a package returned, such as `api.get()` after `const api = axios.create()` | A value of unknown type: the next two rows. `api`, being an entity, also gets `REFERENCES`. |
+| A member of a project entity that is no entity, such as `Order.create()` or `ordersRouter.post()` | `REFERENCES` the object, and the call follows the next two rows |
+| A member of a value whose type is unknown, such as `items.reduce()` or `res.status()`, and no `method` entity has that name | External |
+| The same, and one or more `method` entities have that name | Unresolved, `unknown-receiver`, with all of them as candidates, also when there is only one |
+| A member of a value that can be of more than one project type | Unresolved, `ambiguous`, with the candidates |
+| A computed member of a project entity, `handlers[type]()` | `REFERENCES` the entity, and unresolved `computed-member` |
+| A parameter or local value called directly, `callback()` | Nothing |
+
+A member of unknown type that is read and not called reports nothing.
+
+`externalCallCount` counts each call, `new`, tagged template and component JSX tag whose target is external. Intrinsic tags such as `div` and the `require` and `import()` calls themselves do not count.
+
+### Evidence and unresolved references
+
+Every dependency has at least one evidence range: the use, or the import statement. An `UnresolvedReference` has its source (as above; the file for a module), the expression cut with `shorten`, one of the reasons named here, its range and its candidates, sorted. It holds no other source text (NFR-02).
+
+The same input in any order gives the same output (NFR-04).
+
+### `mern-orders` (checked by hand against the fixture)
+
+Base and head give the same F04 rows: the 19 `IMPORTS`, `CALLS` and `REFERENCES` rows of `expected.json`, and three more that exist only until F11.
+
+| Extra row | Why it is there | F05 AC16 today | What F11 does |
+| --- | --- | --- | --- |
+| `server/src/routes/orders.ts` file `REFERENCES` `createOrder` | `createOrder` is passed as a value in `ordersRouter.post('/', createOrder)` | **Not allowed. AC16 needs it.** | Moves it: `HANDLED_BY` from the endpoint replaces it |
+| `createOrder` `REFERENCES` `Order` (variable) | `Order.create(…)`; `create` is no entity | Allowed, a link to `Order` | `WRITES` to the model replaces it |
+| `Order` `REFERENCES` `OrderSchema` (variables) | An argument in `Order`'s declaration | Allowed, a link between the two | `USES_SCHEMA` replaces it |
+
+The unresolved list is empty, as `expected.json` states.
+
+## Changes F05 needs
+
+F05 was written before F03. These go into a revision of the F05 spec, not into F04.
+
+| # | Today | Needed |
+| --- | --- | --- |
+| 1 | `Stages.parse` is synchronous; `parseSources` returns a `Promise` | `parse` returns a `Promise`, so `runIndexing` and `indexRepository` become async, the runner awaits, and the fake stages and tests of AC13 follow |
+| 2 | `SnapshotResult.packages` has `{ path, layer }`; `ParseInput.packages` has `{ folder, layer }` | One name. Recommended: `folder`, as F02 is not written yet |
+| 3 | `ParseResult.records` is `unknown`; `ParsedSources` has `files: ParsedFile[]` | `ParseResult` is `ParsedSources`, so resolvers can read the records |
+| 4 | No default parse stage | It passes `commitSha`, `packages` and `parsable` to `parseSources`. `ParsableFile` already matches `ParseFile`. |
+| 5 | `SnapshotResult` holds no configuration files | Add the path and text of each `package.json`, `tsconfig*.json` and `jsconfig*.json`, and of each file reached from them by `extends` or `references`, from F02. Their text must not reach the index (extend AC14). |
+| 6 | AC16 allows only missing rows and links to or from `OrderSchema` and `Order` | Also allow the file `REFERENCES createOrder` row, until F11 ships |
+| 7 | Resolvers can only add; `assembleIndex` keeps every entity and link | F11 must be able to remove or replace a link, as well as an entity (F05 open question 2). Without it, AC16's full equality cannot hold after F11. |
+
+## Edge cases
+
+| Case | Expected result |
+| --- | --- |
+| Two packages each have `placeOrder`; only one is imported | A link to the imported one only |
+| A binding shadows an imported name | No link to the import from inside that scope |
+| Files that import each other | Both `IMPORTS` edges; resolution ends |
+| A syntax error in the imported file, outside the target | Linked as usual |
+| A syntax error inside the target | Unresolved, `no-entity` |
+| A file F03 gave no entities (nested too deeply) | No link from or to it; an import of it is `no-entity` |
+| A dependency is not installed and there is no `node_modules` | Its imports are external if the manifest lists it |
+| No `package.json` or `tsconfig.json` at all | Relative imports resolve; other packages are `module-not-found` |
+
+## Acceptance criteria
+
+Each one can be checked by a test. Never renumber them.
+
+- **AC1** (FR-11, FR-13) Given `mern-orders` base and head, then F04's `source, target, type, status` rows are exactly the 19 rows of `expected.json` named above and the three extra rows, the unresolved list is empty, every dependency has a non-empty evidence range checked by hand, and `warehouse` has no link in or out.
+- **AC2** (FR-11, SRS §3.5) Given a JSX component that imports a TypeScript helper through an alias in `tsconfig.json`, and the same with `jsconfig.json`, then the component `CALLS` the helper with the call's range, and its file `IMPORTS` the helper's file.
+- **AC3** (FR-11, SRS §3.5) Given two components that import a shared module, of which one calls one of its functions, then only that one has a link to the function; both files `IMPORTS` the module.
+- **AC4** (FR-11) Given each step of module resolution (each extension, `index`, `.js` for `.ts`, `extends`, `references`, two packages with one name, a repository package with `main` and with `exports`, a built-in, a listed dependency), then the result is as listed. Given an alias set only in `vite.config.js`, a missing relative file and a `require(name)`, then each is unresolved with its reason and nothing is linked.
+- **AC5** (FR-11) Given ES and CommonJS exports, a barrel with `export * from` and `export { a as b } from`, a namespace import, `require('m').x`, both `module.exports = require(…)` forms, a default-exported object, object with methods and `new` instance, an unnamed default function and a cycle of re-exports, then each use links to the declaration. Given two `export * from` with one name, then it is `ambiguous` and there is no link.
+- **AC6** (FR-13) Given an import of a name the module does not export, while another module does, then it is `unknown-export`, there is no link, and its uses add no entry.
+- **AC7** (FR-11, FR-13) Given two functions with one name in two files and a shadowing parameter, then only the bound one is linked. Given two files with no `import` or `export`, where one calls a name declared only in the other, then there is no edge.
+- **AC8** (FR-11) Given JSX and hooks: a component rendering a component, the same tag in a file that is no component, `createElement`, a class component's `render`, a component using a custom hook, a hook using a hook, and a `lazy` import, then each gives the type and rule in the table.
+- **AC9** (FR-11) Given `extends` on a class and an interface and `implements`, then each is a `REFERENCES` from the class or interface with that rule. Given types in parameters, returns, annotations and another type, then each is a `REFERENCES` from the source in the table.
+- **AC10** (FR-11) Given uses in an anonymous callback, a named nested function, a module-level variable (plain and destructured), a class field, a JSX tag in a module-level variable and module top level, then each link has the source in the table.
+- **AC11** (FR-11) Given export statements and `module.exports = { a, b }`, then they give no edge. Given a function passed as a value, then there is a `REFERENCES`, not a `CALLS`.
+- **AC12** (FR-13) Given each row of "Calls with no proven target", each with and without a `method` of the same name in the project, then the edge, the unresolved entry and the change to `externalCallCount` are as listed, no edge goes to a candidate, and candidates are sorted.
+- **AC13** (FR-13, NFR-06) Given a sample with a hand-counted number of external calls, then `externalCallCount` equals it and no external reference is listed as unresolved.
+- **AC14** (NFR-06) Given a skipped target, a default export with no entity, a declaration with a syntax error and an unreadable `tsconfig.json`, then each gives the reason or limitation named here and the other links are unaffected.
+- **AC15** (NFR-01) Given a repository whose configuration and source files would write a marker when run, and a working directory whose `node_modules` holds a package that the source imports, then no marker is written and the output is the same as from an empty directory.
+- **AC16** (NFR-02, NFR-04) Given the same input twice with files in another order, then the output is byte-identical once assembled; dependencies and unresolved references pass their contract schemas, and hold no source text beyond the cut expression.
+
+## Known limitations
+
+- What F03 does not record or make cannot be linked: functions of an object assigned to `exports.x`, exports inside a block, comma-joined export assignments, and a name assigned after its declaration (`let x; x = require(…)`). A use of such a target is `no-entity` or unresolved, never a link to something else. F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
+- A project function called in a variable's declaration, `const total = compute()`, is called by the file, not by `total`, so users of `total` do not reach `compute` through calls.
+- `export default mongoose.model(…)` and `module.exports = mongoose.model(…)` have no entity, so until F11 makes the model entity, a schema change reaches no user of such a file through a symbol link. F11 must cover both forms.
+- Files that share names without `import` or `require`, such as classic scripts or ambient global types in a `.d.ts`, are not linked.
+- `const p = import('./x')` without `await` is a promise, whatever F03's record says: `p.foo` is not linked to `foo` of the module.
+- Values passed through parameters, props or dependency injection are not followed. A function reached only that way has a link from where it is named, not from where it is called.
+- A function exported by CommonJS and called on a value of unknown type is counted as external: only `method` entities are candidates.
+
+## Open questions
+
+None is BLOCKING.
+
+1. **Unknown receivers. Decided by the owner on 2026-12-26:** unresolved only when a `method` entity has that name, otherwise external.
+2. **References in a variable's declaration. Decided by the owner on 2026-12-26:** they belong to the variable; calls stay with the function or file.
+3. Not blocking: the same rule is applied to `type`, `interface` and `class` declarations, so a change to a type reaches the types built on it. Recommended: keep.
+4. Not blocking: a default export wrapped by a call, such as `connect(…)(Page)`, loses the link to `Page`. Recommended: keep as `no-entity`, and revisit if the accuracy check at G2 finds it often.
+5. Not blocking (for F07): nothing links a class component to its own methods, so a change in `render` does not reach those who render the class. F07 or F06 has to treat it.
+6. Not blocking (for F10): `app.use(require('./routes'))` and CSS module imports. F04 gives only `IMPORTS` for the first.
