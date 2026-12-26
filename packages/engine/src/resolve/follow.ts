@@ -3,7 +3,10 @@ import { type Exported, type ModuleTable, moduleTable } from './exports.ts';
 import { importedSpecifier, loadedModule, takesByName, unwrap, wrappers } from './syntax.ts';
 
 /** What a binding leads to: a module taken whole, or a declaration or value that is written. */
-export type Value = { module: string } | { node: ts.Node; at?: ts.Node[]; instance?: boolean };
+export type Value =
+  | { module: string }
+  /** `assignedIn`: the module whose `module.exports` this is, which can be given more names. */
+  | { node: ts.Node; at?: ts.Node[]; instance?: boolean; assignedIn?: string };
 
 /**
  * What a module has under a name. No values: the module does not export it. `opaque`: it may,
@@ -92,7 +95,22 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
   function wholeOf(path: string): Value | undefined {
     const whole = tableOf(path)?.whole;
     if (!whole) return { module: path };
-    return guarded(whole, undefined, () => exportedValues(path, whole, false)[0]);
+    return guarded(whole, undefined, () => {
+      const [value] = exportedValues(path, whole, false);
+      return value && 'node' in value ? { ...value, assignedIn: path } : value;
+    });
+  }
+
+  /** What `module.exports.x = …` adds, after it is assigned, to what `module.exports` is. */
+  function added(path: string, name: string): Value | undefined {
+    const table = tableOf(path);
+    const whole = table?.whole;
+    if (!table || !whole || !('value' in whole)) return undefined;
+    const start = (at: ts.Node[]) => at.at(-1)?.pos ?? 0;
+    const later = (table.named.get(name) ?? []).filter(
+      (each) => 'value' in each && start(each.at) > start(whole.at),
+    );
+    return later.flatMap((each) => exportedValues(path, each, false))[0];
   }
 
   function exportedValues(path: string, exported: Exported, asType?: boolean): Value[] {
@@ -349,7 +367,9 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
       const found = lookup(value.module, name, false);
       return found === 'opaque' || found.conflict ? undefined : found.values[0];
     }
-    const { node } = value;
+    const { node, assignedIn } = value;
+    const more = assignedIn === undefined ? undefined : added(assignedIn, name);
+    if (more) return more;
     return guarded(node, undefined, () => {
       if (ts.isClassLike(node)) return classMember(node, name, !value.instance);
       if (ts.isObjectLiteralExpression(node)) return property(node, name);
@@ -401,6 +421,12 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
         return { node: each, at: [each.name] };
       }
       return value;
+    }
+    for (const each of object.properties) {
+      if (!ts.isSpreadAssignment(each)) continue;
+      const spread = evaluate(each.expression);
+      const found = spread && member(spread, name);
+      if (found) return found;
     }
     return undefined;
   }

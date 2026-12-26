@@ -275,3 +275,57 @@ describe('a member that a module taken whole does not have', () => {
     expect(unresolved).toEqual(["unknown-export | u.tsx|file|u.tsx @ 1:import * as ui from './a'"]);
   });
 });
+
+describe('what `module.exports` gets from a spread, or after it is assigned', () => {
+  const a = f('a.js', 'exports.one = function one() {};');
+  const called = 'CALLS u.js|function|run -> a.js|function|one';
+
+  it.each([
+    ['a spread `require`', ["module.exports = { ...require('./a') };"]],
+    ['a spread binding', ["const a = require('./a');", 'module.exports = { ...a };']],
+  ])('follows %s', async (_, index) => {
+    for (const taking of ["const { one } = require('./i');", "import { one } from './i';"]) {
+      const { links, unresolved } = await found(
+        a,
+        f('i.js', ...index),
+        f('u.js', taking, 'export function run() { one(); }'),
+      );
+
+      expect(links).toEqual([called]);
+      expect(unresolved).toEqual([]);
+    }
+  });
+
+  const m = f(
+    'm.js',
+    'function a() {} function h() {}',
+    'module.exports = a; module.exports.helper = h;',
+  );
+
+  it.each([
+    ['a destructuring', "const { helper } = require('./m');", 'helper();'],
+    ['a member', "const a = require('./m');", 'a.helper();'],
+    ['an import', "import { helper } from './m';", 'helper();'],
+  ])('follows a property added to it, through %s', async (_, taking, use) => {
+    const { links, external } = await found(
+      m,
+      f('u.js', taking, `export function run() { ${use} }`),
+    );
+
+    expect(links).toEqual(['CALLS u.js|function|run -> m.js|function|h']);
+    expect(external).toBe(0);
+  });
+
+  it('does not follow a property of what it was before', async () => {
+    const { links } = await found(
+      f(
+        'm.js',
+        'function a() {} function h() {}',
+        'module.exports.helper = h; module.exports = a;',
+      ),
+      f('u.js', "const { helper } = require('./m');", 'export function run() { helper(); }'),
+    );
+
+    expect(links.filter((link) => link.endsWith('|function|h'))).toEqual([]);
+  });
+});
