@@ -65,6 +65,7 @@ describe('CSS nesting with `&` after another selector (AC11)', () => {
     '.b &:not(.c)',
     ':hover &',
     '.b > &',
+    '.b &',
   ])('keeps the rules of %j', async (selector) => {
     const found = await names('a.css', `.a { c: d; ${selector} { x: y } }\n.z { x: y }`);
 
@@ -124,5 +125,16 @@ describe('Tailwind (AC11)', () => {
     expect(await facts('a.css', '.a {\n  @apply p-1\n    m-2;\n}')).toEqual(
       await facts('a.css', '.a { @apply p-1 m-2; }'),
     );
+  });
+});
+
+describe('what the spec no longer lists as a limitation', () => {
+  it.each([
+    '@import "a.css" layer(base);',
+    '@import url(https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap);',
+    '@import url(https://fonts.googleapis.com/css?family=Roboto:400,700&display=swap);',
+    '@import url(~bootstrap/dist/css/bootstrap.css);',
+  ])('reads %j', async (statement) => {
+    expect(await names('a.css', `${statement}\n.b { x: y }`)).toEqual(['.b']);
   });
 });

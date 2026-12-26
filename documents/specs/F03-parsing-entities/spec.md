@@ -13,6 +13,7 @@ Amended: AC9 and AC13 leave out the known limitations, Raj Mevawala, 2026-12-25
 Amended: what a require or import() reads, style rule names, AC9, AC13 and known limitations, Raj Mevawala, 2026-12-25
 Amended: number and colour spelling in the content hash and AC9, Raj Mevawala, 2026-12-26
 Amended: unquoted url() addresses under valid code that the grammars reject, Raj Mevawala, 2026-12-26
+Amended: known limitations from verification added and three outdated ones removed, AC4 leaves them out, Raj Mevawala, 2026-12-26
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -172,7 +173,11 @@ Known limitations, each reported as `PARSE_ERROR`:
 
 - HTML: an element left open at the end of the file, such as a last `<p>`; `<=` in text; an unquoted attribute value with `&` in it, such as `href=?a=1&b=2`.
 - TypeScript: variance annotations (`class B<in out T>`), and a property with all of `abstract override readonly`.
-- CSS: `@import … layer(…)`, a decimal keyframe step such as `33.3%`, an empty custom property (`--x:;`) and range media queries (`width >= 400px`).
+- CSS: `@import` with both `layer()` and `prefix()`, as in `@import "a" layer(x) prefix(y)`; a decimal keyframe step such as `33.3%`; an empty custom property (`--x:;`); a range condition, as in `@media (width >= 400px)` or `@container (inline-size > 400px)`.
+- CSS: the attribute flags `i` and `s`, as in `a[type="x" i]`; an empty fallback, `var(--a,)`; `! important` with a space; `if(style(…))`; `@page :first`; `@custom-media --m (min-width: 1px)`; `@container` nested in a rule; `@value primary: #BF4040;`; `@unknown "x";`.
+- CSS: `*zoom: 1`; `b: c !ie`; `filter: progid:…(startColorstr="#000", GradientType=0)`; `<!-- … -->` around rules; a value in braces, `--x: { y: z }`; a comment left open at the end of the file; a `;` after a rule, as in `.a { b: c };`, where the rule is kept.
+- CSS: in a string continued with `\` at the end of a line, a change of a `url(…)` address changes no hash.
+- TypeScript: a comment between `?` and `:` of an optional parameter, as in `function f(a? /* c */ : number) {}`, which loses the function.
 - A file nested too deeply to analyze, such as CSS rules more than 256 deep. It gives no entities, and the other files are still analyzed.
 
 Known limitations that give no `PARSE_ERROR`:
@@ -192,8 +197,17 @@ Known limitations that give no `PARSE_ERROR`:
 - Line breaks between elements inside an inline `<svg>` change the document hash.
 - A template that contains its own closing mark, such as `${ {a:1}.a }`, leaves some of its text as class names.
 - Thousands of nested `require` calls or blocks take several seconds or more.
+- `const p = import('./x')` and `const { a } = import('m')`, without `await`, record the bound names as if they held what the module holds.
+- `const { Component: C } = require('react'); class X extends C {}` gives a `class`, not a `component`.
+- `export * from './a'` records a bound name whose `local` is `*`.
+- A name assigned after its declaration, as in `let Sentry; Sentry = require('@sentry/node')`, is not recorded as bound.
+- Some layout that renders alike changes a hash: moving the text of `<button type=button>Save</button>` to its own line; several spaces in one line of JSX text, `<p>a    {n}</p>` against `<p>a {n}</p>`; spacing in an HTML `style` attribute, `style="color:red;margin:0"`; a number right after `/`, `12px/1.50` against `12px/1.5`.
+- Re-indenting a template literal, such as a `gql` query, changes the hash, because the string differs.
+- Swapping two CSS rules changes no hash, the file's included, although the later rule wins.
+- `layer(x)`, `source(x)` or `prefix(x)` as a declaration value hashes differently with and without the `;` after it.
+- Some broken or contrived stylesheets take the square of their size in time: 200 KB of `layer(a)` with no `;` takes about 2 s, and 200 KB of `\"` in a string left open about 7 s.
 
-Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a CSS selector that ends in `&`, such as `.b & { }` inside another rule, a `;` after a nested CSS rule, and an unquoted `@import url(…)` whose address contains `~`, or `&` together with `,` or `;` (the address is still recorded).
+Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a `;` after a nested CSS rule.
 
 ## Edge cases
 
@@ -213,7 +227,7 @@ Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a CSS
 - **AC1** (FR-09) Given one file of each of the six types, when they are parsed, then each records the grammar in the table above and none has a limitation.
 - **AC2** (FR-09) Given a broken `.ts` file with two intact functions and one with a syntax error inside it, next to a valid file, then the result holds the file entity, the two intact functions, a `PARSE_ERROR` with path and range, no entity for the broken function, and the valid file's entities.
 - **AC3** (FR-10) Given `mern-orders` base and head, then the entity keys equal those in `expected.json`, except that there is no `endpoint` entity, and `OrderSchema` and `Order` are `variable` entities in place of `schema` and `model`.
-- **AC4** (FR-10) Given a hand-written sample with each row of "Which entities", then each has the listed kind and qualified name. This includes a wrapped function, the exported object forms, and a component for each way of returning JSX.
+- **AC4** (FR-10) Except for the cases under "Known limitations": given a hand-written sample with each row of "Which entities", then each has the listed kind and qualified name. This includes a wrapped function, the exported object forms, and a component for each way of returning JSX.
 - **AC5** (FR-10) Given these inputs, then: a capitalised function that returns no JSX, or only passes JSX to another call, is a `function`; a function named `user` is a `function`, not a `hook`; `const ids = items.map(i => i.id)` is a `variable`; a local non-function variable, an anonymous callback, a `require` binding and a computed method give no entity; `router.post('/x', (req, res) => {})` gives no `endpoint` and no handler entity.
 - **AC6** (FR-10) Given each row of the names table, overload signatures and two same-named functions in one file, then the keys are as described.
 - **AC7** (FR-10) Given each export form, including the `module.exports` object forms, then `exported` is true for the exported binding and false for a method, a nested function and an unexported binding.

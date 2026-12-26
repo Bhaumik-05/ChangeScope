@@ -1,6 +1,6 @@
 # F03 — follow-ups
 
-Findings of verification that do not block F03: only unusual code hits them (the owner's rule of 2026-12-26: only a wrong result on ordinary MERN code blocks). They are not in the spec's known limitations, so AC9 and AC13 still cover them. Each was reproduced on 2026-12-26.
+Findings of verification that do not block F03: only unusual code hits them (the owner's rule of 2026-12-26: only a wrong result on ordinary MERN code blocks). Each was reproduced on 2026-12-26, and the spec now lists them under "Known limitations" (amended that day), except the question for F10.
 
 ## Findings
 
