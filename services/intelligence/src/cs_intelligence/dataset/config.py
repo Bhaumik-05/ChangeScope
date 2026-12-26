@@ -3,6 +3,7 @@
 import re
 import tomllib
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -24,11 +25,16 @@ class Repository:
 class Config:
     repositories: tuple[Repository, ...]
     fix_words: tuple[str, ...]
+    cut_off: datetime
+    """The date of the snapshot: a commit must be 180 days older than this."""
 
 
 def load_config(path: Path) -> Config:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    _only(data, {"repositories", "fix_words"})
+    _only(data, {"repositories", "fix_words", "cut_off"})
+    cut_off = data.get("cut_off")
+    if not isinstance(cut_off, datetime) or cut_off.tzinfo is None:
+        raise ValueError("cut_off must be a date and time with a zone, as 2026-12-26T00:00:00Z")
     words = data.get("fix_words", list(DEFAULT_FIX_WORDS))
     if not isinstance(words, list) or not all(isinstance(w, str) and w for w in words):
         raise ValueError("fix_words must be a list of words")
@@ -41,7 +47,7 @@ def load_config(path: Path) -> Config:
         if not _SHA.fullmatch(head):
             raise ValueError(f"The head of {name} must be a full SHA of 40 hex digits")
         repositories.append(Repository(name, head))
-    return Config(tuple(repositories), tuple(words))
+    return Config(tuple(repositories), tuple(words), cut_off)
 
 
 def _only(table: dict[str, Any], keys: set[str]) -> None:

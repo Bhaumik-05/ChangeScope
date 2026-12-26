@@ -3,44 +3,23 @@
 Which commit wrote which line is worked out by hand from the file texts below.
 """
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from repo_builder import RepoBuilder
-
-from cs_intelligence.dataset.cli import main
-
-NAME = "acme/shop"
+from dataset_run import NAME, builder, run, text
 
 
 def when(day: int) -> datetime:
     return datetime(2025, 1, day, tzinfo=UTC)
 
 
-def text(*lines: str) -> str:
-    return "".join(f"{line}\n" for line in lines)
-
-
-def builder(folder: Path) -> RepoBuilder:
-    path = folder / "clones" / NAME
-    path.parent.mkdir(parents=True)
-    return RepoBuilder(path)
-
-
 def label(folder: Path, head: str) -> list[dict[str, Any]]:
-    config = folder / "config.toml"
-    config.write_text(f'[[repositories]]\nname = "{NAME}"\nhead = "{head}"\n', encoding="utf-8")
-    out = folder / "out"
-    status = main(
-        ["label", "--config", str(config), "--clones", str(folder / "clones"), "--out", str(out)]
-    )
-    assert status == 0
-    written = (out / "labels.jsonl").read_bytes()
-    assert b"\r" not in written
-    return [json.loads(line) for line in written.decode().splitlines()]
+    """The rows, without the columns that test_label_row.py checks."""
+    columns = ("repository", "parent_sha", "head_sha", "label", "fix_shas", "label_source")
+    rows, _ = run(folder, head)
+    return [{column: row[column] for column in columns} for row in rows]
 
 
 def row(parent: str, head: str, *fixes: str) -> dict[str, Any]:

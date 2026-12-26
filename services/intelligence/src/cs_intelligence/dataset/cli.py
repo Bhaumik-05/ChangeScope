@@ -7,7 +7,8 @@ from pathlib import Path
 
 from cs_intelligence.dataset.config import load_config
 from cs_intelligence.dataset.git import open_git
-from cs_intelligence.dataset.labels import label_rows, write_labels
+from cs_intelligence.dataset.labels import label_repository, write_labels
+from cs_intelligence.dataset.summary import write_summary
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -18,15 +19,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     label.add_argument(
         "--clones", type=Path, required=True, help="folder holding a full clone at <owner>/<name>"
     )
-    label.add_argument("--out", type=Path, required=True, help="folder for labels.jsonl")
+    label.add_argument(
+        "--out", type=Path, required=True, help="folder for labels.jsonl and summary.json"
+    )
     args = parser.parse_args(argv)
 
     config = load_config(args.config)
-    rows = []
+    rows, summaries = [], []
     for repository in config.repositories:
         with open_git(args.clones / repository.name) as git:
-            rows += label_rows(git, repository, config.fix_words)
+            labelled, summary = label_repository(git, repository, config)
+        rows += labelled
+        summaries.append(summary)
     write_labels(args.out / "labels.jsonl", rows)
+    write_summary(args.out / "summary.json", summaries)
     return 0
 
 

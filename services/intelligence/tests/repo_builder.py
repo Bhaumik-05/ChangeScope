@@ -28,10 +28,17 @@ class RepoBuilder:
             "init", "--quiet", "--bare", "--object-format=sha1", "--initial-branch=main", str(path)
         )
 
-    def commit(self, message: str, files: dict[str, str | None], when: datetime) -> str:
+    def commit(
+        self,
+        message: str,
+        files: dict[str, str | None],
+        when: datetime,
+        merge: str | None = None,
+    ) -> str:
         """Commits `files` on top of the last commit and returns the new SHA.
 
         A text writes the file, `None` deletes it, and every other file stays as it was.
+        `merge` is a second parent.
         """
         if when.tzinfo is None:
             raise ValueError(f"The commit time needs a time zone: {when.isoformat()}")
@@ -40,6 +47,8 @@ class RepoBuilder:
         stream.append(_data(f"{message}\n"))
         if self._head is not None:
             stream.append(f"from {self._head}\n".encode())
+        if merge is not None:
+            stream.append(f"merge {merge}\n".encode())
         for name, text in files.items():
             if text is None:
                 stream.append(f"D {name}\n".encode())
