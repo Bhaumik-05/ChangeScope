@@ -1,0 +1,16 @@
+// Type-position import('...') in packages/engine/src/graph. Biome's noRestrictedImports does not see it.
+// The graph imports only the contracts and its own files: no node module, no network or database
+// package, nothing outside its folder. (@cs and apps are covered by the engine-wide plugin.)
+TsImportType() as $node where {
+    or {
+        $node <: r"import.*['\"]node:.*",
+        $node <: r"import.*['\"](fs|path|child_process|http|https|net|os|worker_threads)['\"/].*",
+        $node <: r"import.*['\"](pg|neo4j-driver|ioredis|redis|bullmq|mongoose|mongodb|axios|undici|node-fetch)['\"/].*",
+        $node <: r"import.*\.\..*"
+    },
+    register_diagnostic(
+        span = $node,
+        severity = "error",
+        message = "The graph imports only the contracts and its own files (no-forbidden-import-type-graph)."
+    )
+}

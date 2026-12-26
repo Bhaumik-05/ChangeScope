@@ -32,18 +32,21 @@ You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinn
 | `pnpm test` | All tests |
 | `pnpm test packages/contracts/test/index-types.test.ts` | One test file |
 | `pnpm test -t "turns CRLF into LF"` | Tests whose name matches |
-| `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. For now it prints an empty index with `NOT_IMPLEMENTED`. |
+| `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. For now it prints an empty index with `NOT_IMPLEMENTED`; F05 Part B wires in the real stages. |
 
 Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01:
+What exists after F01 and F05 Part A:
 
 | Path | Holds |
 | --- | --- |
 | `packages/contracts/` | Zod schemas and types: index, report, positions, keys and errors |
-| `packages/engine/` | The analysis engine. So far: revision resolution and the empty index |
+| `packages/engine/` | The analysis engine. `src/git/`: revision resolution. `indexRepository` still returns the empty index until F05 Part B |
+| `packages/engine/src/pipelines/` | Stage types, `assembleIndex` (checks, drops bad edges, merges, sorts) and `runIndexing`, which take their stages as arguments |
+| `packages/engine/src/graph/` | `buildGraph` and `DependencyGraph`, `neighbours`, `GraphStore` and the in-memory store. It may not import `node:`, network or database packages, `apps` or other engine folders |
+| `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |
 | `packages/fixtures-tools/` | Builds a fixture into a temporary Git repository; schema of `expected.json` |
 | `apps/runner/` | The `runner index` command |
 | `fixtures/mern-orders/` | The main sample project: `base/`, `head/` and the hand-written `expected.json` |
