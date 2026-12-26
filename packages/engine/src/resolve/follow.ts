@@ -399,6 +399,86 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     return undefined;
   }
 
+  /** What each variable or field of a file is set to after its declaration. */
+  const assigned = new Map<ts.SourceFile, Map<ts.Symbol, ts.Expression[]>>();
+
+  /** The symbol of a variable or of a field written as `this.x`. */
+  function holderOf(written: ts.Expression): ts.Symbol | undefined {
+    if (ts.isIdentifier(written)) return symbolOf(written);
+    const field =
+      ts.isPropertyAccessExpression(written) &&
+      written.expression.kind === ts.SyntaxKind.ThisKeyword;
+    return field ? checker.getSymbolAtLocation(written.name) : undefined;
+  }
+
+  function assignmentsIn(file: ts.SourceFile): Map<ts.Symbol, ts.Expression[]> {
+    const held = assigned.get(file);
+    if (held) return held;
+    const found = new Map<ts.Symbol, ts.Expression[]>();
+    const pending: ts.Node[] = [file];
+    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+      ts.forEachChild(node, (child) => {
+        pending.push(child);
+      });
+      if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.EqualsToken) {
+        continue;
+      }
+      const symbol = holderOf(node.left);
+      if (symbol) found.set(symbol, [...(found.get(symbol) ?? []), node.right]);
+    }
+    assigned.set(file, found);
+    return found;
+  }
+
+  /**
+   * The expressions that a value can have been written as: the branches of a choice, and all that
+   * an untyped variable or field is set to.
+   */
+  function writtenAs(expression: ts.Expression, seen: Set<ts.Symbol>): ts.Expression[] {
+    const written = unwrap(expression);
+    const each = (...all: ts.Expression[]) => all.flatMap((one) => writtenAs(one, seen));
+    if (ts.isConditionalExpression(written)) return each(written.whenTrue, written.whenFalse);
+    if (ts.isBinaryExpression(written)) {
+      const { kind } = written.operatorToken;
+      const either =
+        kind === ts.SyntaxKind.BarBarToken || kind === ts.SyntaxKind.QuestionQuestionToken;
+      if (either) return each(written.left, written.right);
+      if (kind === ts.SyntaxKind.AmpersandAmpersandToken) return each(written.right);
+    }
+    const symbol = holderOf(written);
+    if (!symbol) return [written];
+    if (seen.has(symbol)) return [];
+    const declarations = symbol.declarations ?? [];
+    const set: ts.Expression[] = [];
+    for (const declaration of declarations) {
+      // In JavaScript, `this.x = …` declares the field.
+      if (ts.isBinaryExpression(declaration) || ts.isPropertyAccessExpression(declaration)) {
+        continue;
+      }
+      const holds = ts.isVariableDeclaration(declaration) || ts.isPropertyDeclaration(declaration);
+      // A declared type says what the value can be: that is left to the compiler.
+      if (!holds || declaration.type) return [written];
+      if (declaration.initializer) set.push(declaration.initializer);
+    }
+    const file = declarations[0]?.getSourceFile();
+    if (file) set.push(...(assignmentsIn(file).get(symbol) ?? []));
+    if (set.length === 0) return [written];
+    seen.add(symbol);
+    const values = each(...set);
+    seen.delete(symbol);
+    return values;
+  }
+
+  /** The member of each value that an expression can have; empty when it has only one. */
+  function choices(expression: ts.Expression, name: string): Value[] {
+    const values = writtenAs(expression, new Set());
+    if (values.length < 2) return [];
+    return values.flatMap((written) => {
+      const value = evaluate(written);
+      return one(value && member(value, name));
+    });
+  }
+
   /**
    * Whether what is written rests on an import of a module of the project that leads to nothing,
    * such as a name that two `export *` give. The compiler picks one of them, so what it says of
@@ -540,6 +620,7 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     member,
     wholeOf,
     leadsNowhere,
+    choices,
     leadsOut: writtenLeadsOut,
   };
 }

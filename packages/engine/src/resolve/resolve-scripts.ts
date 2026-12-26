@@ -300,6 +300,12 @@ export function resolveScripts({
     };
   }
 
+  /** The entities that `owner.name` can be, when the value of `owner` can be of several types. */
+  function eitherOf(owner: ts.Expression, name: string, from: string): string[] {
+    const found = follow.choices(owner, name).flatMap((value) => targetOf(value, from) ?? []);
+    return [...new Set(found)];
+  }
+
   /** Whether `a` of `a.b.c` is a name with no binding in its file. */
   function startsAtGlobal(owner: ts.Node): boolean {
     let root = owner;
@@ -347,6 +353,7 @@ export function resolveScripts({
       }
       // Nothing that is read from a global is linked, whatever type the compiler gives it.
       if (startsAtGlobal(owner) || follow.leadsNowhere(owner)) return undefined;
+      if (ts.isExpression(owner) && eitherOf(owner, name.text, from).length > 1) return undefined;
       const base = ts.isIdentifier(owner)
         ? follow.named(owner, asType ? undefined : false)[0]
         : ts.isQualifiedName(owner)
@@ -438,6 +445,7 @@ export function resolveScripts({
     evaluate: follow.evaluate,
     leadsOut: follow.leadsOut,
     targetOf,
+    eitherOf,
     entities: parsed.entities,
   });
   let externalCallCount = 0;

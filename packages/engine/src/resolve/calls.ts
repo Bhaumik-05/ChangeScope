@@ -18,6 +18,8 @@ export interface Calling extends Omit<Following, 'isExternal'> {
   /** The entity of a value, when the file has a path of imports to it. */
   targetOf(value: Value, from: string): string | undefined;
   entities: readonly Entity[];
+  /** The entities that `owner.name` can be, when `owner` can be of several types. */
+  eitherOf(owner: ts.Expression, name: string, from: string): string[];
 }
 
 /**
@@ -81,6 +83,9 @@ export function callClassifier(calling: Calling) {
     // A name that a module of the project does not export is reported at the import.
     const base = evaluate(access.expression);
     if (base && 'module' in base) return undefined;
+
+    const either = calling.eitherOf(access.expression, access.name.text, from);
+    if (either.length > 1) return { reason: 'ambiguous', candidates: either };
 
     const declarations = checker.getSymbolAtLocation(access.name)?.declarations ?? [];
     if (declarations.length > 0 && declarations.every((d) => !pathOf(d.getSourceFile()))) {
