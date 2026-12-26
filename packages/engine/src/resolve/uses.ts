@@ -25,6 +25,13 @@ export interface Use {
 /** The entity that a name stands for, as a type or as a value; nothing when there is no one. */
 export type Find = (name: ts.Node, asType: boolean) => string | undefined;
 
+/** A call or a component tag that leads to no entity. */
+export interface Unlinked {
+  callee: ts.Expression;
+  at: ts.Node;
+  tag?: boolean;
+}
+
 /** A name, or a chain of names such as `a.b.c`: nothing in it is run. */
 function isNameChain(node: ts.Node): boolean {
   let current = node;
@@ -71,8 +78,9 @@ function lazilyImported(node: ts.CallExpression): ts.StringLiteralLike | undefin
 }
 
 /** Every use of an entity that is written in a file. */
-export function usesIn(file: ts.SourceFile, find: Find): Use[] {
+export function usesIn(file: ts.SourceFile, find: Find): { uses: Use[]; unlinked: Unlinked[] } {
   const uses: Use[] = [];
+  const unlinked: Unlinked[] = [];
   // A list, not recursion, which a deeply nested file would overflow.
   const pending: ts.Node[] = [file];
   const visit = (...nodes: readonly (ts.Node | undefined)[]) => {
@@ -129,7 +137,10 @@ export function usesIn(file: ts.SourceFile, find: Find): Use[] {
       }
     }
     visit(...args);
-    if (!known && !loads) visit(callee);
+    if (!known && !loads) {
+      unlinked.push({ callee, at: node });
+      visit(callee);
+    }
   }
 
   function heritage(clause: ts.HeritageClause) {
@@ -175,7 +186,10 @@ export function usesIn(file: ts.SourceFile, find: Find): Use[] {
       const tag = node.tagName;
       // A tag such as `div` is the browser's own.
       const intrinsic = ts.isIdentifier(tag) && /^[a-z]/.test(tag.text);
-      if (!intrinsic && !use('jsx', tag, node)) visit(tag);
+      if (!intrinsic && !use('jsx', tag, node)) {
+        unlinked.push({ callee: tag as ts.Expression, at: node, tag: true });
+        visit(tag);
+      }
       visit(node.attributes);
     } else if (ts.isPropertyAccessExpression(node)) {
       if (!use('reference', node)) visit(node.expression);
@@ -190,5 +204,5 @@ export function usesIn(file: ts.SourceFile, find: Find): Use[] {
       visitChildren(node);
     }
   }
-  return uses;
+  return { uses, unlinked };
 }

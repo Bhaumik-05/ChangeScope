@@ -26,6 +26,29 @@ export function loadedModule(node: ts.Expression): string | undefined {
   return loads && specifier && ts.isStringLiteralLike(specifier) ? specifier.text : undefined;
 }
 
+/** The specifier that a declaration takes its value from: an `import`, or a `require`. */
+export function importedSpecifier(declaration: ts.Declaration): string | undefined {
+  const written = (specifier: ts.Expression) =>
+    ts.isStringLiteralLike(specifier) ? specifier.text : undefined;
+  if (ts.isImportSpecifier(declaration)) {
+    return written(declaration.parent.parent.parent.moduleSpecifier);
+  }
+  if (ts.isImportClause(declaration)) return written(declaration.parent.moduleSpecifier);
+  if (ts.isNamespaceImport(declaration)) {
+    return written(declaration.parent.parent.moduleSpecifier);
+  }
+  if (ts.isImportEqualsDeclaration(declaration)) {
+    const reference = declaration.moduleReference;
+    return ts.isExternalModuleReference(reference) ? written(reference.expression) : undefined;
+  }
+  let node: ts.Node = declaration;
+  while (ts.isBindingElement(node)) node = node.parent.parent;
+  if (!ts.isVariableDeclaration(node) || !node.initializer) return undefined;
+  let loaded = unwrap(node.initializer);
+  while (ts.isPropertyAccessExpression(loaded)) loaded = unwrap(loaded.expression);
+  return loadedModule(loaded);
+}
+
 /** `module.exports`, `module.exports.x` or `exports.x`. */
 export const isExportTarget = (node: ts.Expression): node is ts.PropertyAccessExpression =>
   ts.isPropertyAccessExpression(node) && /^(module\.exports|exports)(\.|$)/.test(node.getText());

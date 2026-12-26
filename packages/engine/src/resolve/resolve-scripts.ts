@@ -8,6 +8,7 @@ import {
 import ts from 'typescript';
 import { enclosingEntity } from '../parse/enclosing.ts';
 import type { ResolverOutput } from '../pipelines/stages.ts';
+import { callClassifier } from './calls.ts';
 import { readConfigs } from './config.ts';
 import { type Found, follower, means, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
@@ -325,11 +326,35 @@ export function resolveScripts({
 
   for (const file of files) checkImports(file);
 
+  const classify = callClassifier({
+    ...sources,
+    resolve: scriptOf,
+    moduleOf,
+    named: (name) => follow.named(name, false),
+    evaluate: follow.evaluate,
+    targetOf,
+    entities: parsed.entities,
+  });
+  let externalCallCount = 0;
+
   for (const { path } of files) {
     const file = sources.sourceFile(path);
     if (!file) continue;
     const entities = entitiesOf.get(path) ?? [];
-    for (const use of usesIn(file, findFrom(path))) {
+    const find = findFrom(path);
+    const { uses, unlinked } = usesIn(file, find);
+    for (const each of unlinked) {
+      const outcome = classify(each, path, find);
+      if (!outcome) continue;
+      if ('external' in outcome) externalCallCount += 1;
+      else {
+        const range = rangeOf(each.at);
+        for (const owner of ownersOf(entities, path, range, true)) {
+          report(outcome.reason, owner, file.text, range, outcome.candidates);
+        }
+      }
+    }
+    for (const use of uses) {
       const range = rangeOf(use.at);
       const called = use.kind === 'call' || use.kind === 'new';
       const declared = use.declaring && entityOf(use.declaring);
@@ -346,7 +371,7 @@ export function resolveScripts({
   return {
     dependencies,
     unresolvedReferences: [...unresolved.values()],
-    externalCallCount: 0,
+    externalCallCount,
     limitations: read.limitations,
   };
 }
