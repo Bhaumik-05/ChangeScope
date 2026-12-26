@@ -32,13 +32,20 @@ export async function resolve(
   files: ParseFile[],
   folders: string[] = ['.'],
   /** Configuration files by path, and the other files of the tree that are not scripts. */
-  { configs = {}, others = [] }: { configs?: Record<string, string>; others?: string[] } = {},
+  {
+    configs = {},
+    others = [],
+    skipped = [],
+  }: { configs?: Record<string, string>; others?: string[]; skipped?: string[] } = {},
 ) {
   const packages = folders.map((folder) => ({ folder, layer: 'unclassified' as const }));
   const parsed = await parseSources({ commitSha, packages, files });
   const output = resolveScripts({
     commitSha,
-    files: [...files.map((f) => f.path), ...Object.keys(configs), ...others].map(sourceFile),
+    files: [
+      ...[...files.map((f) => f.path), ...Object.keys(configs), ...others].map(sourceFile),
+      ...skipped.map((path) => ({ ...sourceFile(path), skipReason: 'too-large' })),
+    ],
     parsable: files,
     packages,
     configs: Object.entries(configs).map(([path, text]) => ({ path, text })),

@@ -1,6 +1,7 @@
 import {
   type Dependency,
   type Entity,
+  type Limitation,
   type Range,
   shorten,
   type UnresolvedReference,
@@ -13,7 +14,7 @@ import { readConfigs } from './config.ts';
 import { type Found, follower, means, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
-import { createSources } from './program.ts';
+import { createSources, nestedTooDeeply } from './program.ts';
 import type { ScriptInput } from './types.ts';
 import { type UseKind, usesIn } from './uses.ts';
 
@@ -57,6 +58,23 @@ function inComponent(source: Entity, ofFile: readonly Entity[]): boolean {
   if (source.kind !== 'method') return false;
   const owner = source.qualifiedName.slice(0, source.qualifiedName.lastIndexOf('.'));
   return ofFile.some((e) => e.kind === 'component' && e.qualifiedName === owner);
+}
+
+/**
+ * Whether a declaration or value is written at the top level of its module, where it has an entity
+ * of its own if F03 makes one: not a parameter, a local value or a property.
+ */
+function atModuleLevel({ node, at = [] }: Extract<Value, { node: ts.Node }>): boolean {
+  const topLevel = (each: ts.Node) => ts.isSourceFile(each.parent);
+  // The places of an exported value are those of its statement.
+  if (at.some(topLevel)) return true;
+  let declared = node;
+  while (ts.isBindingElement(declared)) declared = declared.parent.parent;
+  if (ts.isVariableDeclaration(declared)) {
+    const statement = declared.parent.parent;
+    return ts.isVariableStatement(statement) && topLevel(statement);
+  }
+  return ts.isDeclarationStatement(declared) && topLevel(declared);
 }
 
 /** The type and the rule of a use (F04 spec, "Which edge"). */
@@ -126,19 +144,40 @@ export function resolveScripts({
   configs,
   parsed,
 }: ScriptInput): ResolverOutput {
+  const written = new Map(
+    parsable.map((file) => [file.path, file.text.replace(/^\uFEFF/, '')] as const),
+  );
+  const limitations: Limitation[] = [];
   const files = parsed.files
     .filter((file) => scriptGrammars.has(file.grammar))
-    .sort((a, b) => (a.path < b.path ? -1 : 1));
+    .sort((a, b) => (a.path < b.path ? -1 : 1))
+    .filter(({ path }) => {
+      if (!nestedTooDeeply(path, written.get(path) ?? '')) return true;
+      limitations.push({
+        code: 'PARSE_ERROR',
+        message: 'The file is nested too deeply to be analyzed.',
+        path,
+      });
+      return false;
+    });
   const scripts = new Set(files.map((file) => file.path));
-  const texts = new Map(
-    parsable
-      .filter((file) => scripts.has(file.path))
-      .map((file) => [file.path, file.text.replace(/^\uFEFF/, '')]),
-  );
+  const texts = new Map([...written].filter(([path]) => scripts.has(path)));
+
+  // A script that F03 gave no entities, or that is too deep, is still a target of imports.
+  const blocked = new Map<string, 'skipped-target' | 'no-entity'>();
+  for (const file of parsable) {
+    if (/^(js|jsx|ts|tsx)$/.test(file.fileType) && !scripts.has(file.path)) {
+      blocked.set(file.path, 'no-entity');
+    }
+  }
+  for (const file of tree) {
+    if (file.skipReason !== undefined) blocked.set(file.path, 'skipped-target');
+  }
   const read = readConfigs(configs);
   const moduleOf = moduleResolver({
     scripts,
     files: new Set(tree.map((file) => file.path)),
+    blocked,
     configs: read,
   });
   /** The script file that a specifier names, or nothing. */
@@ -210,6 +249,49 @@ export function resolveScripts({
   function onlyTarget(values: readonly Value[], from: string): string | undefined {
     const found = new Set(values.flatMap((value) => targetOf(value, from) ?? []));
     return found.size === 1 ? [...found][0] : undefined;
+  }
+
+  /**
+   * Whether the values of a name are declarations of the project, one of them at the top level of
+   * its module, and none has an entity.
+   */
+  function noneHasEntity(values: readonly Value[], from: string): boolean {
+    const declared = values.flatMap((value) => {
+      if ('module' in value) return [];
+      const path = sources.pathOf(value.node.getSourceFile());
+      return path !== undefined && reaches(from).has(path) ? [value] : [];
+    });
+    return declared.some(atModuleLevel) && !declared.some((value) => targetOf(value, from));
+  }
+
+  /** The values of a name that `find` gives nothing for. */
+  function lacksEntityFrom(from: string) {
+    return (name: ts.Node): boolean => {
+      const ofModule = (module: string, exported: string, asType?: boolean) => {
+        const found = follow.lookup(module, exported, asType);
+        return found !== 'opaque' && !found.conflict && noneHasEntity(found.values, from);
+      };
+      if (ts.isStringLiteralLike(name)) {
+        const target = scriptOf(from, name.text);
+        return target !== undefined && ofModule(target, 'default', false);
+      }
+      if (!ts.isIdentifier(name)) return false;
+      const parent = name.parent;
+      const owner =
+        ts.isPropertyAccessExpression(parent) && parent.name === name
+          ? parent.expression
+          : ts.isQualifiedName(parent) && parent.right === name
+            ? parent.left
+            : undefined;
+      if (owner === undefined) return noneHasEntity(follow.named(name), from);
+      // A member of a value links or reports the value itself; a module has only its exports.
+      const base = ts.isIdentifier(owner)
+        ? follow.named(owner)[0]
+        : ts.isQualifiedName(owner)
+          ? undefined
+          : follow.evaluate(owner as ts.Expression);
+      return !!base && 'module' in base && ofModule(base.module, name.text);
+    };
   }
 
   /** The entity that a name stands for. */
@@ -342,7 +424,7 @@ export function resolveScripts({
     if (!file) continue;
     const entities = entitiesOf.get(path) ?? [];
     const find = findFrom(path);
-    const { uses, unlinked } = usesIn(file, find);
+    const { uses, unlinked, noEntity } = usesIn(file, find, lacksEntityFrom(path));
     for (const each of unlinked) {
       const outcome = classify(each, path, find);
       if (!outcome) continue;
@@ -354,13 +436,22 @@ export function resolveScripts({
         }
       }
     }
-    for (const use of uses) {
-      const range = rangeOf(use.at);
-      const called = use.kind === 'call' || use.kind === 'new';
-      const declared = use.declaring && entityOf(use.declaring);
+    /** The range of a use and the entities that are its sources. */
+    const placed = ({ kind, at, declaring }: (typeof noEntity)[number]) => {
+      const range = rangeOf(at);
+      const declared = declaring && entityOf(declaring);
       // A lazy import is a link from its binding only.
-      if (use.kind === 'lazy-import' && !declared) continue;
-      const owners = declared ? [declared] : ownersOf(entities, path, range, called);
+      if (kind === 'lazy-import' && !declared) return { range, owners: [] };
+      const called = kind === 'call' || kind === 'new';
+      return { range, owners: declared ? [declared] : ownersOf(entities, path, range, called) };
+    };
+
+    for (const each of noEntity) {
+      const { range, owners } = placed(each);
+      for (const owner of owners) report('no-entity', owner, file.text, range, []);
+    }
+    for (const use of uses) {
+      const { range, owners } = placed(use);
       for (const owner of owners) {
         const [type, rule] = edgeOf(use.kind, byId.get(owner), byId.get(use.targetId), entities);
         link(type, rule, owner, use.targetId, range);
@@ -372,6 +463,6 @@ export function resolveScripts({
     dependencies,
     unresolvedReferences: [...unresolved.values()],
     externalCallCount,
-    limitations: read.limitations,
+    limitations: [...read.limitations, ...limitations],
   };
 }

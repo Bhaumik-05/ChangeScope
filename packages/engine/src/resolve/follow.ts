@@ -149,18 +149,33 @@ export function follower({ checker, sourceFile, pathOf, resolve }: Following) {
     }
     if (ts.isCallExpression(written)) {
       const [first] = written.arguments;
-      // `memo(Page)` is `Page`, and so is a wrapper of one class or function of the file.
+      // `memo(Page)` is `Page`, and so is a plain name around one class or function of the file.
       if (first && ts.isIdentifier(first)) {
-        const wraps =
-          wrappers.has(written.expression.getText()) ||
-          (written.arguments.length === 1 && /^\p{Lu}/u.test(first.text));
-        const wrapped = wraps ? named(first, false)[0] : undefined;
-        if (wrapped) return wrapped;
+        if (wrappers.has(written.expression.getText())) {
+          const wrapped = named(first, false)[0];
+          if (wrapped) return wrapped;
+        } else if (
+          ts.isIdentifier(written.expression) &&
+          written.arguments.length === 1 &&
+          /^\p{Lu}/u.test(first.text)
+        ) {
+          const wrapped = named(first, false)[0];
+          if (wrapped && declaresCallable(wrapped, written)) return wrapped;
+        }
       }
     }
     const own =
       ts.isFunctionExpression(written) || ts.isClassExpression(written) ? written.name : undefined;
     return { node: written, at: own ? [...at, own] : at };
+  }
+
+  /** Whether a value is a function or a class that the file of `at` declares. */
+  function declaresCallable(value: Value, at: ts.Node): boolean {
+    if ('module' in value || value.node.getSourceFile() !== at.getSourceFile()) return false;
+    const { node } = value;
+    const held = ts.isVariableDeclaration(node) && node.initializer;
+    const written = held ? unwrap(held) : node;
+    return ts.isFunctionLike(written) || ts.isClassLike(written);
   }
 
   /** What `this` is at a node: the class around it, or an instance of it. */

@@ -17,6 +17,34 @@ export interface Sources {
   pathOf(file: ts.SourceFile): string | undefined;
 }
 
+/** Deeper than any code that is written by hand; the compiler overflows at a few thousand. */
+const maxDepth = 500;
+
+/**
+ * Whether a file is nested too deeply for the compiler, which walks a tree by recursion and would
+ * fail for the whole program.
+ */
+export function nestedTooDeeply(path: string, text: string): boolean {
+  let file: ts.SourceFile;
+  try {
+    file = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext);
+  } catch (error) {
+    if (error instanceof RangeError) return true;
+    throw error;
+  }
+  const pending: [ts.Node, number][] = [[file, 0]];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const [node, depth] = next;
+    if (depth > maxDepth) return true;
+    // The compiler takes a chain of operators, such as `a + b + c`, without recursion.
+    const chained = ts.isBinaryExpression(node) ? node.left : undefined;
+    ts.forEachChild(node, (child) => {
+      pending.push([child, child === chained ? depth : depth + 1]);
+    });
+  }
+  return false;
+}
+
 /**
  * A compiler program over the given texts. It reads nothing from disk but its own library files.
  * `resolve` gives the file that a specifier names, or nothing.

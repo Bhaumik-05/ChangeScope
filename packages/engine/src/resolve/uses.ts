@@ -25,6 +25,19 @@ export interface Use {
 /** The entity that a name stands for, as a type or as a value; nothing when there is no one. */
 export type Find = (name: ts.Node, asType: boolean) => string | undefined;
 
+/**
+ * Whether a name leads to a module-level or exported declaration that has no entity, when `find`
+ * gives nothing for it.
+ */
+export type LacksEntity = (name: ts.Node) => boolean;
+
+export interface Uses {
+  uses: Use[];
+  unlinked: Unlinked[];
+  /** The uses of a declaration that has no entity. */
+  noEntity: Omit<Use, 'targetId'>[];
+}
+
 /** A call or a component tag that leads to no entity. */
 export interface Unlinked {
   callee: ts.Expression;
@@ -78,8 +91,9 @@ function lazilyImported(node: ts.CallExpression): ts.StringLiteralLike | undefin
 }
 
 /** Every use of an entity that is written in a file. */
-export function usesIn(file: ts.SourceFile, find: Find): { uses: Use[]; unlinked: Unlinked[] } {
+export function usesIn(file: ts.SourceFile, find: Find, lacksEntity: LacksEntity): Uses {
   const uses: Use[] = [];
+  const noEntity: Uses['noEntity'] = [];
   const unlinked: Unlinked[] = [];
   // A list, not recursion, which a deeply nested file would overflow.
   const pending: ts.Node[] = [file];
@@ -92,7 +106,7 @@ export function usesIn(file: ts.SourceFile, find: Find): { uses: Use[]; unlinked
 
   /**
    * Notes a use of the name that `node` writes, or of the default export of the module that it
-   * names; false when it leads to no entity.
+   * names; false when it leads to no declaration that a link or a report is made of.
    */
   function use(
     kind: UseKind,
@@ -106,8 +120,10 @@ export function usesIn(file: ts.SourceFile, find: Find): { uses: Use[]; unlinked
     else if (ts.isPropertyAccessExpression(node)) name = node.name;
     else if (ts.isQualifiedName(node)) name = node.right;
     const targetId = name && find(name, asType);
-    if (targetId === undefined) return false;
-    uses.push({ kind, at, targetId, ...(declaring && { declaring }) });
+    const found = { kind, at, ...(declaring && { declaring }) };
+    if (targetId !== undefined) uses.push({ ...found, targetId });
+    else if (name && lacksEntity(name)) noEntity.push(found);
+    else return false;
     // What is read before the name can still run something, such as `make().run`.
     if (ts.isPropertyAccessExpression(node) && !isNameChain(node.expression)) {
       visit(node.expression);
@@ -204,5 +220,5 @@ export function usesIn(file: ts.SourceFile, find: Find): { uses: Use[]; unlinked
       visitChildren(node);
     }
   }
-  return { uses, unlinked };
+  return { uses, unlinked, noEntity };
 }

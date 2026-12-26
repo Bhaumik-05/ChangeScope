@@ -15,6 +15,8 @@ export interface Tree {
   scripts: ReadonlySet<string>;
   /** Every file of the tree. */
   files: ReadonlySet<string>;
+  /** The files that are not read, and why nothing is linked to them. */
+  blocked: ReadonlyMap<string, 'skipped-target' | 'no-entity'>;
   configs: Configs;
 }
 
@@ -66,21 +68,26 @@ function targetsOf(value: unknown): string[] {
  * The file that a specifier names, resolved in the order of the F04 spec: relative path, alias,
  * package of the repository, external. Nothing is read but what is given.
  */
-export function moduleResolver({ scripts, files, configs }: Tree) {
+export function moduleResolver({ scripts, files, blocked, configs }: Tree) {
   const found = new Map<string, Module>();
 
   /** A path as written, then with each extension, then the `index` of the folder. */
   function fileAt(path: string): Module | undefined {
     const written = path.replace(/\/$/, '');
     const stem = written.replace(/\.jsx?$/, '');
-    const script = [
+    const file = [
       written,
       ...extensions.map((extension) => written + extension),
       ...extensions.map((extension) => posix.join(written, `index${extension}`)),
       // A written `.js` or `.jsx` also matches the TypeScript file.
       ...(stem === written ? [] : [`${stem}.ts`, `${stem}.tsx`]),
-    ].find((candidate) => scripts.has(candidate));
-    if (script !== undefined) return { kind: 'script', path: script };
+    ].find((candidate) => scripts.has(candidate) || blocked.has(candidate));
+    if (file !== undefined) {
+      const reason = blocked.get(file);
+      return reason
+        ? { kind: 'unresolved', reason, candidates: [] }
+        : { kind: 'script', path: file };
+    }
     return files.has(written) ? { kind: 'other' } : undefined;
   }
 

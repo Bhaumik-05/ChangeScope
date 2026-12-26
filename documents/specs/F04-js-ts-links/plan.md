@@ -44,6 +44,7 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | Conditions in `exports`, such as `import` and `types` | The first target, in written order, that is a file of the repository |
 | `extends` with the name of a package | Followed for a package of the repository; any other is `CONFIG_NOT_READ` |
 | The nearest `tsconfig.json` or `jsconfig.json` cannot be read | No aliases; a configuration higher up is not used instead |
+| A file nested more than 500 levels, which would overflow the compiler and fail the whole revision | Left out like a file F03 gave no entities, with `PARSE_ERROR`; a chain of operators counts as one level |
 | `handlers['create']()`, a literal in brackets | Treated as computed: `computed-member` |
 | A call of a name that a module of the project passes on from a package, `export * from 'lodash'` | Neither counted as external nor reported |
 
@@ -79,5 +80,5 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 - [x] **T4** Own following of exports and members: re-exports, CommonJS, default objects and instances, `new` and `extends` through `require` in `.ts` files with inherited members and `{ f, inst: new C() }`, ambiguity and `unknown-export`. Test: `exports.test.ts`. Covers: AC5, AC6
 - [x] **T5** Aliases, `extends`, `references`, repository packages, external packages and `CONFIG_NOT_READ` for a bad configuration. Test: `modules.test.ts`. Covers: AC2, AC3, AC4
 - [x] **T6** Unknown receivers, computed members and the external count. Includes `svc.run()` through an interface, with and without a `method` named `run`. Test: `calls.test.ts`. Covers: AC12, AC13
-- [ ] **T7** Skipped targets, missing entities, syntax errors and an unreadable configuration. Test: `incomplete.test.ts`. Covers: AC14
+- [x] **T7** Skipped targets, missing entities, syntax errors and an unreadable configuration. Test: `incomplete.test.ts`. Covers: AC14
 - [ ] **T8** Nothing executed or read from disk; order independence and contract schemas. Test: `safety.test.ts`. Covers: AC15, AC16
