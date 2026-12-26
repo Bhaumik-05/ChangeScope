@@ -9,11 +9,11 @@ from dataset_run import NAME, builder, run, text
 FAULTY = "export const total = (a: number, b: number) => a - b;"
 FIXED = "export const total = (a: number, b: number) => a + b;"
 CART = "export const cart: string[] = [];"
-# The rules are version 1; the rest names the configured words, in order.
+# The rules are version 1; the rest names the configured words, in order, and the skipped commits.
 RULE_VERSION = (
     "1-"
     + hashlib.sha256(
-        b'{"fix_words":["bug","bugfix","bugs","fix","fixed","fixes","hotfix"]}'
+        b'{"fix_words":["bug","bugfix","bugs","fix","fixed","fixes","hotfix"],"ignore_revs":[]}'
     ).hexdigest()[:12]
 )
 
@@ -57,6 +57,10 @@ def test_the_row_and_the_summary(tmp_path: Path) -> None:
                 "A label of 0 means that no fix was traced to the commit, not that the commit has no "
                 "defect. A fix can be missed, so a commit that introduced a bug can be labelled 0."
             ),
+            (
+                "A line moved in a block of fewer than 40 letters and digits is traced to the "
+                "commit that moved it, not to the one that wrote it."
+            ),
         ],
         "repositories": [
             {
@@ -64,6 +68,9 @@ def test_the_row_and_the_summary(tmp_path: Path) -> None:
                 "eligible": 2,
                 "fixes": 1,
                 "fixes_only_adding_lines": 0,
+                "blame_failures": 0,
+                "blame_failed": [],
+                "dropped_listed_commits": 0,
                 "defect_inducing": 1,
                 "clean": 1,
                 "class_balance": 0.5,

@@ -2,15 +2,17 @@
 
 import hashlib
 import json
+import tempfile
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from cs_intelligence.dataset.blame import blame
+from cs_intelligence.dataset.blame import blame, ignored_revisions
 from cs_intelligence.dataset.config import Config, Repository
-from cs_intelligence.dataset.git import Git
+from cs_intelligence.dataset.git import Git, GitError
 from cs_intelligence.dataset.history import Commit, read_history
 from cs_intelligence.dataset.lines import diff_file
 from cs_intelligence.dataset.rules import exclusion, file_types, is_fix_candidate
@@ -24,17 +26,25 @@ def label_repository(
     git: Git, repository: Repository, config: Config
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The rows of the eligible commits, and the repository's part of the summary."""
+    ignored = ignored_revisions(git, repository.head, repository.ignore_revs)
     commits = read_history(git, repository.head)
     fixes = [commit for commit in commits if is_fix_candidate(commit, config.fix_words)]
     fixes_of: dict[str, set[str]] = {}
-    only_adding = 0
-    for fix in fixes:
-        traced_to, only_added = _trace(git, fix)
-        only_adding += only_added
-        for inducing in traced_to:
-            fixes_of.setdefault(inducing, set()).add(fix.sha)
+    only_adding = dropped = 0
+    failed: list[dict[str, str]] = []
+    with tempfile.TemporaryDirectory() as folder:
+        ignore_file = Path(folder) / "ignore-revs"
+        ignore_file.write_bytes("".join(f"{sha}\n" for sha in sorted(ignored)).encode())
+        for fix in fixes:
+            trace = _trace(git, fix, ignore_file)
+            only_adding += trace.only_added
+            failed += [{"fix_sha": fix.sha, "path": path} for path in trace.failed]
+            # Blame still names a listed commit for a line that commit itself added.
+            dropped += len(trace.commits & ignored)
+            for inducing in trace.commits - ignored:
+                fixes_of.setdefault(inducing, set()).add(fix.sha)
 
-    version = _rule_version(config)
+    version = _rule_version(config, ignored)
     rows: list[dict[str, Any]] = []
     excluded: Counter[str] = Counter()
     inducing_excluded: Counter[str] = Counter()
@@ -64,32 +74,49 @@ def label_repository(
     summary = repository_summary(
         repository.name,
         (row["label"] for row in rows),
-        len(fixes),
-        only_adding,
-        excluded,
-        inducing_excluded,
+        fixes=len(fixes),
+        fixes_only_adding_lines=only_adding,
+        excluded=excluded,
+        inducing_excluded=inducing_excluded,
+        blame_failed=failed,
+        dropped_listed_commits=dropped,
     )
     return rows, summary
 
 
-def _rule_version(config: Config) -> str:
-    """The version of the rules, and a digest of the configured values that change a label."""
-    values = json.dumps({"fix_words": sorted(config.fix_words)}, separators=(",", ":"))
-    return f"{_RULES}-{hashlib.sha256(values.encode()).hexdigest()[:12]}"
+def _rule_version(config: Config, ignored: frozenset[str]) -> str:
+    """The version of the rules, and a digest of the listed values that change a label."""
+    values = {"fix_words": sorted(config.fix_words), "ignore_revs": sorted(ignored)}
+    listed = json.dumps(values, separators=(",", ":"))
+    return f"{_RULES}-{hashlib.sha256(listed.encode()).hexdigest()[:12]}"
 
 
-def _trace(git: Git, fix: Commit) -> tuple[set[str], bool]:
-    """The commits that wrote the fixed lines, and whether the fix only added lines."""
+@dataclass(frozen=True)
+class _Trace:
+    commits: set[str]
+    """The commits that wrote the fixed lines."""
+    only_added: bool
+    failed: list[str]
+    """The paths that could not be blamed."""
+
+
+def _trace(git: Git, fix: Commit, ignore_file: Path) -> _Trace:
     found: set[str] = set()
+    failed: list[str] = []
     removed = added = False
     for change in fix.changes:
         diff = diff_file(git, change)
         removed |= diff.removed
         added |= diff.added
-        if diff.blame:
-            written_by = blame(git, fix.parents[0], change.old_path)
-            found.update(sha for line, sha in written_by.items() if line in diff.blame)
-    return found, added and not removed
+        if not diff.blame:
+            continue
+        try:
+            written_by = blame(git, fix.parents[0], change.old_path, ignore_file)
+        except GitError:
+            failed.append(change.old_path)
+            continue
+        found.update(sha for line, sha in written_by.items() if line in diff.blame)
+    return _Trace(found, added and not removed, sorted(failed))
 
 
 def write_labels(path: Path, rows: Iterable[dict[str, Any]]) -> None:
