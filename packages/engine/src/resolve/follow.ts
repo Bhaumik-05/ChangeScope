@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { type Exported, type ModuleTable, moduleTable } from './exports.ts';
-import { importedSpecifier, loadedModule, unwrap, wrappers } from './syntax.ts';
+import { importedSpecifier, loadedModule, takesByName, unwrap, wrappers } from './syntax.ts';
 
 /** What a binding leads to: a module taken whole, or a declaration or value that is written. */
 export type Value = { module: string } | { node: ts.Node; at?: ts.Node[]; instance?: boolean };
@@ -292,6 +292,8 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     let loaded = unwrap(node.initializer);
     while (ts.isPropertyAccessExpression(loaded)) loaded = unwrap(loaded.expression);
     if (loadedModule(loaded) === undefined) return undefined;
+    // What a rest or array element holds is not what has its name; `member` reads a rest.
+    if (!takesByName(declaration)) return undefined;
     let value = evaluate(node.initializer);
     for (const name of path) value = value && member(value, name);
     return one(value);
@@ -350,6 +352,21 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
         return made && 'node' in made && ts.isClassLike(made.node)
           ? classMember(made.node, name, false)
           : undefined;
+      }
+      // `...rest` has what the pattern does not take by name.
+      if (ts.isBindingElement(node)) {
+        const pattern = node.parent;
+        const declared = pattern.parent;
+        if (!node.dotDotDotToken || !ts.isObjectBindingPattern(pattern)) return undefined;
+        const taken = pattern.elements.some((element) => {
+          const key = element.propertyName ?? element.name;
+          return element !== node && ts.isIdentifier(key) && key.text === name;
+        });
+        if (taken || !ts.isVariableDeclaration(declared) || !declared.initializer) {
+          return undefined;
+        }
+        const whole = evaluate(declared.initializer);
+        return whole && member(whole, name);
       }
       // What a declared type says is left to the compiler, which knows what the type allows.
       if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) {

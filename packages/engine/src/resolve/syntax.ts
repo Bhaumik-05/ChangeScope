@@ -49,6 +49,19 @@ export function importedSpecifier(declaration: ts.Declaration): string | undefin
   return loadedModule(loaded);
 }
 
+/**
+ * Whether a binding takes what has its name. A rest element and an element of an array take
+ * something else, so the name they give says nothing about a module.
+ */
+export function takesByName(declaration: ts.Declaration): boolean {
+  let node: ts.Node = declaration;
+  while (ts.isBindingElement(node)) {
+    if (node.dotDotDotToken || ts.isArrayBindingPattern(node.parent)) return false;
+    node = node.parent.parent;
+  }
+  return true;
+}
+
 /** `module.exports`, `module.exports.x` or `exports.x`. */
 export const isExportTarget = (node: ts.Expression): node is ts.PropertyAccessExpression =>
   ts.isPropertyAccessExpression(node) && /^(module\.exports|exports)(\.|$)/.test(node.getText());

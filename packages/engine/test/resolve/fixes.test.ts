@@ -46,3 +46,41 @@ describe('two `export *` with one name, passed on by name', () => {
     expect(links).toEqual([]);
   });
 });
+
+describe('a rest or array element of a required module', () => {
+  const m = f(
+    'm.js',
+    'exports.a = function a() {};',
+    'exports.format = function format() {};',
+    'exports.rest = function rest() {};',
+    'exports.first = function first() {};',
+  );
+
+  it('is not the export that happens to have its name', async () => {
+    const { links } = await found(
+      m,
+      f(
+        'u.js',
+        "const { a, ...rest } = require('./m');",
+        "const [first] = require('./m');",
+        'export function run() { rest(); first(); }',
+      ),
+    );
+
+    expect(links.filter((link) => /\|function\|(rest|first|a)$/.test(link))).toEqual([]);
+  });
+
+  it('leaves a member of the rest to the export that it names', async () => {
+    const { links, external } = await found(
+      m,
+      f(
+        'u.js',
+        "const { a, ...rest } = require('./m');",
+        'export function run() { rest.format(); }',
+      ),
+    );
+
+    expect(links).toEqual(['CALLS u.js|function|run -> m.js|function|format']);
+    expect(external).toBe(0);
+  });
+});
