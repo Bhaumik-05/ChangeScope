@@ -1,4 +1,7 @@
+export { type ChangedFile, type DiffResult, type Hunk, readDiff } from './git/diff.ts';
 export { resolveCommit } from './git/resolve.ts';
+export { type Revisions, resolveRevisions } from './git/revisions.ts';
+export { readSnapshot } from './git/snapshot.ts';
 export { buildGraph } from './graph/build-graph.ts';
 export type { DependencyGraph, GraphNode } from './graph/graph.ts';
 export { createMemoryStore } from './graph/memory-store.ts';
