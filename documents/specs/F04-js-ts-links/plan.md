@@ -70,7 +70,7 @@ Each task fits in one session and one commit, and leaves the build passing. All 
 
 - [x] **T1** The compiler dependency, the input type, the in-memory program, relative imports, the position join, `IMPORTS` and direct calls of named imports, end to end. Test: `program.test.ts`. Covers: AC7
 - [x] **T2** The source of each link, `REFERENCES`, types, `extends` and `implements`, and no edge from export statements. Test: `uses.test.ts`. Covers: AC9, AC10, AC11
-- [ ] **T3** `RENDERS`, `USES_HOOK` and `lazy`, then the exact `mern-orders` rows with their evidence ranges written by hand. Test: `jsx.test.ts`, `mern-orders.test.ts`. Covers: AC1, AC8
+- [x] **T3** `RENDERS`, `USES_HOOK` and `lazy`, then the exact `mern-orders` rows with their evidence ranges written by hand. Test: `jsx.test.ts`, `mern-orders.test.ts`. Covers: AC1, AC8
 - [ ] **T4** Own following of exports and members: re-exports, CommonJS, default objects and instances, `new` and `extends` through `require` in `.ts` files with inherited members and `{ f, inst: new C() }`, ambiguity and `unknown-export`. Test: `exports.test.ts`. Covers: AC5, AC6
 - [ ] **T5** Aliases, `extends`, `references`, repository packages, external packages and `CONFIG_NOT_READ` for a bad configuration. Test: `modules.test.ts`. Covers: AC2, AC3, AC4
 - [ ] **T6** Unknown receivers, computed members and the external count. Includes `svc.run()` through an interface, with and without a `method` named `run`. Test: `calls.test.ts`. Covers: AC12, AC13

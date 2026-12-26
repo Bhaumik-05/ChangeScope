@@ -1,14 +1,23 @@
 import ts from 'typescript';
 
 /** What is done with a name: it decides the edge type, the rule and the source of the link. */
-export type UseKind = 'call' | 'new' | 'reference' | 'jsx' | 'extends' | 'implements';
+export type UseKind =
+  | 'call'
+  | 'new'
+  | 'reference'
+  | 'jsx'
+  /** A name given to `createElement`, which is a JSX tag written as a call. */
+  | 'element'
+  | 'lazy-import'
+  | 'extends'
+  | 'implements';
 
 export interface Use {
   kind: UseKind;
   /** The code that is the evidence. */
   at: ts.Node;
   targetId: string;
-  /** For `extends` and `implements`: the class or interface that has the clause. */
+  /** The declaration that is the source, wherever the use is written. */
   declaring?: ts.Declaration;
 }
 
@@ -65,6 +74,20 @@ function isName(node: ts.Identifier): boolean {
   return parent.name === node || parent.propertyName === node;
 }
 
+const elementCalls = new Set(['createElement', 'React.createElement']);
+const lazyCalls = new Set(['lazy', 'React.lazy']);
+
+/** The `m` of `lazy(() => import('m'))`. */
+function lazilyImported(node: ts.CallExpression): ts.StringLiteralLike | undefined {
+  const [load] = node.arguments;
+  if (!load || !ts.isArrowFunction(load) || ts.isBlock(load.body)) return undefined;
+  const loaded = unwrap(load.body);
+  if (!ts.isCallExpression(loaded)) return undefined;
+  if (loaded.expression.kind !== ts.SyntaxKind.ImportKeyword) return undefined;
+  const [specifier] = loaded.arguments;
+  return specifier && ts.isStringLiteralLike(specifier) ? specifier : undefined;
+}
+
 /** Every use of an entity that is written in a file. */
 export function usesIn(file: ts.SourceFile, find: Find): Use[] {
   const uses: Use[] = [];
@@ -77,7 +100,10 @@ export function usesIn(file: ts.SourceFile, find: Find): Use[] {
     ts.forEachChild(node, (child) => visit(child));
   };
 
-  /** Notes a use of the name that `node` writes; false when it leads to no entity. */
+  /**
+   * Notes a use of the name that `node` writes, or of the default export of the module that it
+   * names; false when it leads to no entity.
+   */
   function use(
     kind: UseKind,
     node: ts.Node,
@@ -86,7 +112,7 @@ export function usesIn(file: ts.SourceFile, find: Find): Use[] {
     declaring?: ts.Declaration,
   ) {
     let name: ts.Node | undefined;
-    if (ts.isIdentifier(node)) name = node;
+    if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) name = node;
     else if (ts.isPropertyAccessExpression(node)) name = node.name;
     else if (ts.isQualifiedName(node)) name = node.right;
     const targetId = name && find(name, asType);
@@ -105,11 +131,23 @@ export function usesIn(file: ts.SourceFile, find: Find): Use[] {
     const loads =
       callee.kind === ts.SyntaxKind.ImportKeyword ||
       (ts.isIdentifier(callee) && callee.text === 'require');
-    if (ts.isTaggedTemplateExpression(node)) visit(node.template);
-    else visit(...(node.arguments ?? []));
+    let args: readonly ts.Node[] = ts.isTaggedTemplateExpression(node)
+      ? [node.template]
+      : (node.arguments ?? []);
     visit(...(node.typeArguments ?? []));
-    if (loads) return;
-    if (!use(ts.isNewExpression(node) ? 'new' : 'call', callee, node)) visit(callee);
+    const known = !loads && use(ts.isNewExpression(node) ? 'new' : 'call', callee, node);
+    // A function of the project with one of these names is only what it is: a function.
+    if (!known && ts.isCallExpression(node)) {
+      const [first, ...rest] = args;
+      if (elementCalls.has(callee.getText()) && first && use('element', first)) args = rest;
+      const lazy = lazyCalls.has(callee.getText()) ? lazilyImported(node) : undefined;
+      const binding = node.parent;
+      if (lazy && ts.isVariableDeclaration(binding)) {
+        use('lazy-import', lazy, node, false, binding);
+      }
+    }
+    visit(...args);
+    if (!known && !loads) visit(callee);
   }
 
   function heritage(clause: ts.HeritageClause) {

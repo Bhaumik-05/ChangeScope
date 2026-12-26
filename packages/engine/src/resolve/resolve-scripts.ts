@@ -6,7 +6,7 @@ import { entityJoin, rangesOf } from './join.ts';
 import { relativeModule } from './modules.ts';
 import { createSources } from './program.ts';
 import type { ScriptInput } from './types.ts';
-import { usesIn } from './uses.ts';
+import { type UseKind, usesIn } from './uses.ts';
 
 const scriptGrammars = new Set(['javascript', 'typescript', 'tsx']);
 
@@ -44,6 +44,33 @@ function declarationsFor(all: readonly ts.Declaration[], name: ts.Node, asType: 
     access.parent.left === access &&
     access.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
   return usable.filter(written ? ts.isSetAccessorDeclaration : ts.isGetAccessorDeclaration);
+}
+
+const hookName = /^use[A-Z0-9]/;
+
+/** A component, or a method of a class component. */
+function inComponent(source: Entity, ofFile: readonly Entity[]): boolean {
+  if (source.kind === 'component') return true;
+  if (source.kind !== 'method') return false;
+  const owner = source.qualifiedName.slice(0, source.qualifiedName.lastIndexOf('.'));
+  return ofFile.some((e) => e.kind === 'component' && e.qualifiedName === owner);
+}
+
+/** The type and the rule of a use (F04 spec, "Which edge"). */
+function edgeOf(
+  kind: UseKind,
+  source: Entity | undefined,
+  target: Entity | undefined,
+  ofFile: readonly Entity[],
+): [Dependency['type'], string] {
+  const component = source !== undefined && inComponent(source, ofFile);
+  const hook =
+    target?.kind === 'hook' || (target?.kind === 'variable' && hookName.test(target.name));
+  if (kind === 'call') return component && hook ? ['USES_HOOK', 'hook'] : ['CALLS', 'call'];
+  if (kind === 'new') return ['CALLS', 'new'];
+  if (kind === 'jsx') return component ? ['RENDERS', 'jsx'] : ['REFERENCES', 'jsx'];
+  if (kind === 'element') return component ? ['RENDERS', 'jsx'] : ['REFERENCES', 'reference'];
+  return ['REFERENCES', kind];
 }
 
 /** The kinds that own what is written in them outside a callable. */
@@ -104,6 +131,7 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
     if (held) held.push(entity);
     else entitiesOf.set(entity.path, [entity]);
   }
+  const byId = new Map(parsed.entities.map((entity) => [entity.id, entity]));
   const fileEntity = (path: string) => entitiesOf.get(path)?.find((e) => e.kind === 'file');
 
   const dependencies: Dependency[] = [];
@@ -146,6 +174,10 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
       let symbol = ts.isShorthandPropertyAssignment(name.parent)
         ? checker.getShorthandAssignmentValueSymbol(name.parent)
         : checker.getSymbolAtLocation(name);
+      // A module that is named, as in `lazy(() => import('m'))`, stands for its default export.
+      if (symbol && ts.isStringLiteralLike(name)) {
+        symbol = checker.tryGetMemberInModuleExports('default', symbol);
+      }
       if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
 
       const found = new Set<string>();
@@ -168,9 +200,12 @@ export function resolveScripts({ parsable, parsed }: ScriptInput): ResolverOutpu
       const range = rangeOf(use.at);
       const called = use.kind === 'call' || use.kind === 'new';
       const declared = use.declaring && entityOf(use.declaring);
+      // A lazy import is a link from its binding only.
+      if (use.kind === 'lazy-import' && !declared) continue;
       const owners = declared ? [declared] : ownersOf(entities, path, range, called);
       for (const owner of owners) {
-        link(called ? 'CALLS' : 'REFERENCES', use.kind, owner, use.targetId, range);
+        const [type, rule] = edgeOf(use.kind, byId.get(owner), byId.get(use.targetId), entities);
+        link(type, rule, owner, use.targetId, range);
       }
     }
   }

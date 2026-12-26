@@ -19,8 +19,8 @@ function covered(text: string, { startLine, startColumn, endLine, endColumn }: R
 }
 
 /** Parses and resolves, and writes each dependency as `type source -> target rule @ line:text`. */
-export async function resolve(files: ParseFile[]) {
-  const packages = [{ folder: '.', layer: 'unclassified' as const }];
+export async function resolve(files: ParseFile[], folders: string[] = ['.']) {
+  const packages = folders.map((folder) => ({ folder, layer: 'unclassified' as const }));
   const parsed = await parseSources({ commitSha, packages, files });
   const output = resolveScripts({
     commitSha,
@@ -31,12 +31,14 @@ export async function resolve(files: ParseFile[]) {
     parsed,
   });
   const entities = new Map(parsed.entities.map((e) => [e.id, e]));
-  const key = (id: string) => entities.get(id)?.key.slice('.|'.length);
+  // A key of the root package is written without it.
+  const key = (id: string) => entities.get(id)?.key.replace(/^\.\|/, '');
   const rows = output.dependencies.map((d) => {
     const path = entities.get(d.sourceId)?.path;
     const text = files.find((f) => f.path === path)?.text ?? '';
     const evidence = d.evidence.map((range) => covered(text, range)).join(',');
     return `${d.type} ${key(d.sourceId)} -> ${key(d.targetId)} ${d.rule} @ ${evidence}`;
   });
-  return { rows: rows.sort(), links: rows.filter((r) => !r.startsWith('IMPORTS')).sort(), output };
+  const links = rows.filter((r) => !r.startsWith('IMPORTS')).sort();
+  return { rows: [...rows].sort(), links, output, entities };
 }
