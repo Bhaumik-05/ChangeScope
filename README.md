@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. Requirements and architecture are approved, and implementation of the analysis engine is starting.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Work on parsing (F03) and graph indexing (F05) is at the specification stage.
 
 ## Timeline
 
@@ -14,6 +14,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; F03 spec approved, F05 spec drafted | ✅ Done |
 
 ## Documentation
 

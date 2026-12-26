@@ -1,0 +1,265 @@
+import {
+  ChangeScopeError,
+  type Dependency,
+  type RepositoryIndex,
+  RepositoryIndexSchema,
+} from '@cs/contracts';
+import { describe, expect, it } from 'vitest';
+import * as engine from '../src/index.ts';
+import { runIndexing } from '../src/pipelines/run-indexing.ts';
+import type {
+  ParseResult,
+  Resolver,
+  ResolverOutput,
+  SnapshotResult,
+  Stages,
+} from '../src/pipelines/stages.ts';
+import { BASE_SHA, readExpected, stagesFromExpected } from './helpers/from-expected.ts';
+
+// F05 T7: runIndexing with injected fake stages built from the hand-written base data.
+// AC13 and AC14.
+
+const expected = readExpected();
+const request = { repositoryPath: 'a-repository', ref: 'main' };
+
+const groups: Record<string, Dependency['type'][]> = {
+  js: ['IMPORTS', 'CALLS', 'REFERENCES', 'RENDERS', 'USES_HOOK'],
+  styles: ['LOADS_SCRIPT', 'LOADS_STYLE', 'USES_STYLE'],
+  server: ['REQUESTS', 'HANDLED_BY', 'USES_MIDDLEWARE', 'READS', 'WRITES', 'USES_SCHEMA'],
+};
+
+interface Fakes {
+  stages: Stages;
+  calls: string[];
+  seen: {
+    snapshotRequest?: unknown;
+    parseInput?: SnapshotResult;
+    resolverInputs: { snapshot: SnapshotResult; parse: ParseResult; earlier: ResolverOutput[] }[];
+    outputs: ResolverOutput[];
+  };
+}
+
+/** Fake stages that hand out the hand-written base data and record how they were called. */
+function fakes(): Fakes {
+  const data = stagesFromExpected('base');
+  const [all] = data.resolvers;
+  if (all === undefined) throw new Error('The helper makes one resolver.');
+  const calls: string[] = [];
+  const seen: Fakes['seen'] = { resolverInputs: [], outputs: [] };
+  const resolver =
+    (name: string, types: Dependency['type'][]): Resolver =>
+    (input) => {
+      calls.push(`resolver:${name}`);
+      seen.resolverInputs.push({ ...input, earlier: [...input.earlier] });
+      const output: ResolverOutput = {
+        dependencies: all.dependencies.filter((d) => types.includes(d.type)),
+        unresolvedReferences: [],
+        externalCallCount: 0,
+        limitations: [],
+      };
+      seen.outputs.push(output);
+      return output;
+    };
+  return {
+    calls,
+    seen,
+    stages: {
+      snapshot: (req) => {
+        calls.push('snapshot');
+        seen.snapshotRequest = req;
+        return data.snapshot;
+      },
+      parse: (snapshot) => {
+        calls.push('parse');
+        seen.parseInput = snapshot;
+        return data.parse;
+      },
+      resolvers: Object.entries(groups).map(([name, types]) => resolver(name, types)),
+    },
+  };
+}
+
+const keyOf = (index: RepositoryIndex, id: string) => id.slice(`${index.commitSha}:`.length);
+
+describe('runIndexing with fake stages (AC13)', () => {
+  it('runs snapshot, parse, then each resolver in order, each given the earlier outputs', () => {
+    const { stages, calls, seen } = fakes();
+    const index = runIndexing(stages, request);
+
+    expect(calls).toEqual([
+      'snapshot',
+      'parse',
+      'resolver:js',
+      'resolver:styles',
+      'resolver:server',
+    ]);
+    expect(seen.parseInput?.commitSha).toBe(BASE_SHA);
+    const snapshot = seen.parseInput as SnapshotResult;
+    for (const input of seen.resolverInputs) {
+      expect(input.snapshot).toBe(snapshot);
+      expect(input.parse.entities).toHaveLength(30);
+    }
+    expect(seen.resolverInputs.map((i) => i.earlier.length)).toEqual([0, 1, 2]);
+    expect(seen.resolverInputs[1]?.earlier[0]).toBe(seen.outputs[0]);
+    expect(seen.resolverInputs[2]?.earlier).toEqual([seen.outputs[0], seen.outputs[1]]);
+    expect(index.commitSha).toBe(BASE_SHA);
+  });
+
+  it('needs only a repository path and a ref', () => {
+    const { stages, seen } = fakes();
+    runIndexing(stages, request);
+    expect(Object.keys(seen.snapshotRequest as object).sort()).toEqual(['ref', 'repositoryPath']);
+    expect(seen.snapshotRequest).toEqual(request);
+  });
+
+  it('returns an index equal to expected.json, with no unresolved references', () => {
+    const index = runIndexing(fakes().stages, request);
+    expect(RepositoryIndexSchema.safeParse(index).success).toBe(true);
+    expect(index.entities.map((e) => e.key).sort()).toEqual([...expected.base.entities].sort());
+    const rows = index.dependencies.map(
+      (d) => `${keyOf(index, d.sourceId)}|${d.type}|${keyOf(index, d.targetId)}|${d.status}`,
+    );
+    const want = expected.base.dependencies.map(
+      (d) => `${d.source}|${d.type}|${d.target}|${d.status}`,
+    );
+    expect(index.dependencies).toHaveLength(26);
+    expect(rows.sort()).toEqual(want.sort());
+    expect(index.unresolvedReferences).toEqual([]);
+  });
+
+  it('stops with the same error from any stage and returns no index', () => {
+    const boom = new ChangeScopeError('GIT_FAILED', 'The tree could not be read.');
+    const cases: [string, (f: Fakes) => void, string[]][] = [
+      [
+        'snapshot',
+        (f) => {
+          f.stages.snapshot = () => {
+            throw boom;
+          };
+        },
+        [],
+      ],
+      [
+        'parse',
+        (f) => {
+          f.stages.parse = () => {
+            throw boom;
+          };
+        },
+        ['snapshot'],
+      ],
+      [
+        'resolver',
+        (f) => {
+          f.stages.resolvers = [
+            f.stages.resolvers[0] as Resolver,
+            () => {
+              throw boom;
+            },
+            f.stages.resolvers[2] as Resolver,
+          ];
+        },
+        ['snapshot', 'parse', 'resolver:js'],
+      ],
+    ];
+    for (const [name, change, ran] of cases) {
+      const f = fakes();
+      change(f);
+      let thrown: unknown;
+      let result: unknown;
+      try {
+        result = runIndexing(f.stages, request);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown, name).toBe(boom);
+      expect(result, name).toBeUndefined();
+      expect(f.calls, name).toEqual(ran);
+    }
+  });
+});
+
+describe('runIndexing with limitations and without files (AC14)', () => {
+  const MARKER = 'UNIQUE-MARKER-9f3c1a7e-never-in-an-index';
+
+  it('keeps stage limitations sorted and never lets file text into the index', () => {
+    const { stages } = fakes();
+    const snapshot = stages.snapshot;
+    stages.snapshot = (req) => {
+      const result = snapshot(req);
+      return {
+        ...result,
+        parsable: result.parsable.map((f) => ({ ...f, text: `const secret = '${MARKER}';` })),
+      };
+    };
+    const parse = stages.parse;
+    stages.parse = (given) => {
+      expect(given.parsable.every((f) => f.text.includes(MARKER))).toBe(true);
+      return {
+        ...parse(given),
+        limitations: [
+          { code: 'PARSE_ERROR', message: 'Syntax error.', path: 'client/src/b.ts' },
+          {
+            code: 'INLINE_CODE_NOT_ANALYZED',
+            message: 'Inline script.',
+            path: 'client/index.html',
+          },
+        ],
+      };
+    };
+    const index = runIndexing(stages, request);
+    const json = JSON.stringify(index);
+
+    expect(json).not.toContain(MARKER);
+    expect(json).not.toContain('const secret');
+    expect(index.diagnostics).toEqual([
+      { code: 'INLINE_CODE_NOT_ANALYZED', message: 'Inline script.', path: 'client/index.html' },
+      { code: 'PARSE_ERROR', message: 'Syntax error.', path: 'client/src/b.ts' },
+    ]);
+    expect(index.entities).toHaveLength(30);
+  });
+
+  it('gives a valid empty index with the limitation when no file is returned', () => {
+    const limitation = { code: 'NO_SUPPORTED_FILES', message: 'The tree has no supported file.' };
+    const stages: Stages = {
+      snapshot: () => ({
+        commitSha: BASE_SHA,
+        files: [],
+        parsable: [],
+        packages: [],
+        limitations: [limitation],
+      }),
+      parse: () => ({ entities: [], limitations: [], records: undefined }),
+      resolvers: [
+        () => ({
+          dependencies: [],
+          unresolvedReferences: [],
+          externalCallCount: 0,
+          limitations: [],
+        }),
+      ],
+    };
+    const index = runIndexing(stages, request);
+    expect(RepositoryIndexSchema.safeParse(index).success).toBe(true);
+    expect(index.files).toEqual([]);
+    expect(index.entities).toEqual([]);
+    expect(index.diagnostics).toEqual([limitation]);
+  });
+
+  it('does not stop for a limitation from any stage', () => {
+    const { stages, calls } = fakes();
+    const note = { code: 'X', message: 'a note' };
+    const [js, ...more] = stages.resolvers;
+    stages.resolvers = [(input) => ({ ...(js as Resolver)(input), limitations: [note] }), ...more];
+    const index = runIndexing(stages, request);
+    expect(calls).toHaveLength(5);
+    expect(index.diagnostics).toEqual([note]);
+  });
+});
+
+describe('the engine entry point', () => {
+  it('exports runIndexing and leaves indexRepository as F01 made it', () => {
+    expect(typeof engine.runIndexing).toBe('function');
+    expect(typeof engine.indexRepository).toBe('function');
+  });
+});

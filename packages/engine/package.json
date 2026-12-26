@@ -3,7 +3,10 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
   "dependencies": {
     "@cs/contracts": "workspace:*",
     "tree-sitter-css": "^0.25.0",
@@ -11,5 +14,8 @@
     "tree-sitter-javascript": "^0.25.0",
     "tree-sitter-typescript": "^0.23.2",
     "web-tree-sitter": "0.27.3"
+  },
+  "devDependencies": {
+    "@cs/fixtures-tools": "workspace:*"
   }
 }

@@ -1,0 +1,84 @@
+import type {
+  Dependency,
+  Entity,
+  Layer,
+  Limitation,
+  SourceFile,
+  UnresolvedReference,
+} from '@cs/contracts';
+
+/*
+ * What the stages of indexing hand to each other (F05 spec, "What F05 expects from other features").
+ * These are engine-internal types, not contracts. F02, F03 and F04 must match them.
+ */
+
+/** Codes of the stages. `ENTITY_NOT_FOUND` and `GRAPH_NOT_FOUND` are in `graph/graph.ts`. */
+export const INVALID_STAGE_OUTPUT = 'INVALID_STAGE_OUTPUT';
+export const DANGLING_DEPENDENCY = 'DANGLING_DEPENDENCY';
+
+/** A file the parser will read. Its text is given to the parser and never reaches the index. */
+export interface ParsableFile {
+  path: string;
+  package: string;
+  layer: Layer;
+  fileType: string;
+  text: string;
+}
+
+/** The result of F02 for one revision. */
+export interface SnapshotResult {
+  commitSha: string;
+  /** Every file of the tree; skipped ones carry `skipReason`. */
+  files: SourceFile[];
+  parsable: ParsableFile[];
+  packages: { path: string; layer: Layer }[];
+  limitations: Limitation[];
+}
+
+/** The result of F03. `records` is passed on to the resolvers and never read by F05. */
+export interface ParseResult {
+  entities: Entity[];
+  limitations: Limitation[];
+  records: unknown;
+}
+
+/** The result of one resolver. A resolver that adds entities lists them in `entities`. */
+export interface ResolverOutput {
+  entities?: Entity[];
+  dependencies: Dependency[];
+  unresolvedReferences: UnresolvedReference[];
+  externalCallCount: number;
+  limitations: Limitation[];
+}
+
+/** What `assembleIndex` takes: the outputs of the stages for one revision. */
+export interface StageResults {
+  snapshot: SnapshotResult;
+  parse: ParseResult;
+  resolvers: readonly ResolverOutput[];
+}
+
+/** What a run is asked for: a repository and a ref (or commit SHA). Nothing else (FR-16). */
+export interface IndexRequest {
+  repositoryPath: string;
+  ref: string;
+}
+
+/** What a resolver is given: the snapshot, the parse result and the outputs of earlier resolvers. */
+export interface ResolverInput {
+  snapshot: SnapshotResult;
+  parse: ParseResult;
+  earlier: readonly ResolverOutput[];
+}
+
+export type Resolver = (input: ResolverInput) => ResolverOutput;
+
+/**
+ * The stages of indexing, passed in so a run is tested without Git or a parser. The resolvers are
+ * in the fixed order of `pipeline.md`: JS/TS, styles, Express, HTTP clients, MongoDB.
+ */
+export interface Stages {
+  snapshot: (request: IndexRequest) => SnapshotResult;
+  parse: (snapshot: SnapshotResult) => ParseResult;
+  resolvers: Resolver[];
+}
