@@ -490,3 +490,29 @@ describe('modules that add each other’s names', () => {
     expect(links).toContain('CALLS u.js|function|go -> u.js|function|ok');
   });
 });
+
+describe('two spreads that give one name', () => {
+  it.each([
+    ['a default object', ['export default { ...base, ...admin };'], "import api from './o';"],
+    [
+      '`module.exports`',
+      ['module.exports = { ...base, ...admin };'],
+      "const api = require('./o');",
+    ],
+    ['a local object', ['export const api = { ...base, ...admin };'], "import { api } from './o';"],
+  ])('links to the later one, in %s', async (_, exported, taking) => {
+    const { links } = await found(
+      f(
+        'o.js',
+        'export const base = { list() {} };',
+        'export const admin = { list() {} };',
+        ...exported,
+      ),
+      f('u.js', taking, 'export function go() { api.list(); }'),
+    );
+
+    expect(links.filter((link) => link.endsWith('.list'))).toEqual([
+      'CALLS u.js|function|go -> o.js|method|admin.list',
+    ]);
+  });
+});

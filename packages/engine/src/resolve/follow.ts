@@ -440,7 +440,8 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
       }
       return value;
     }
-    for (const each of object.properties) {
+    // Of two spreads that have the name, the later one gives it.
+    for (const each of [...object.properties].reverse()) {
       if (!ts.isSpreadAssignment(each)) continue;
       const spread = evaluate(each.expression);
       const found = spread && member(spread, name);
