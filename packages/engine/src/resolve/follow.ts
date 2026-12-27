@@ -6,7 +6,14 @@ import { importedSpecifier, loadedModule, takesByName, unwrap, wrappers } from '
 export type Value =
   | { module: string }
   /** `assignedIn`: the module whose `module.exports` this is, which can be given more names. */
-  | { node: ts.Node; at?: ts.Node[]; instance?: boolean; assignedIn?: string };
+  | {
+      node: ts.Node;
+      at?: ts.Node[];
+      instance?: boolean;
+      assignedIn?: string;
+      /** For an exported member, what it is read from, nearest first. */
+      readFrom?: Value[];
+    };
 
 /**
  * What a module has under a name. No values: the module does not export it. `opaque`: it may,
@@ -124,12 +131,30 @@ export function follower(following: Following) {
     if ('declaration' in exported) {
       return means(exported.declaration, asType) ? [{ node: exported.declaration }] : [];
     }
-    if ('value' in exported) return one(evaluate(exported.value, exported.at));
+    if ('value' in exported) return one(exportedValue(exported.value, exported.at));
     const target = resolve(path, exported.from);
     if (target === undefined) return [];
     if (exported.name === undefined) return one({ module: target });
     const found = lookup(target, exported.name, asType);
     return found === 'opaque' ? [] : found.values;
+  }
+
+  /**
+   * The value of an export. A member, as in `export default slice.reducer`, also carries what it is
+   * read from, which the export stands for when the member leads to no entity.
+   */
+  function exportedValue(expression: ts.Expression, at: ts.Node[]): Value | undefined {
+    const value = evaluate(expression, at);
+    const written = unwrap(expression);
+    const readFrom: Value[] = [];
+    let owner: ts.Expression = written;
+    while (ts.isPropertyAccessExpression(owner)) {
+      owner = unwrap(owner.expression);
+      const held = evaluate(owner);
+      if (held && 'node' in held) readFrom.push(held);
+    }
+    if (readFrom.length === 0 || (value && 'module' in value)) return value;
+    return { ...(value ?? { node: written }), readFrom };
   }
 
   /** What a module has under `name`. */

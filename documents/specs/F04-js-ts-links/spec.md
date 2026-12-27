@@ -86,7 +86,7 @@ For each name, `imported` is looked up in the module and then each of `members` 
 
 Two `export * from` that give the same name, and two packages of the repository with the same `name`, are unresolved `ambiguous` with the candidates.
 
-**An export with no entity of its own** is still followed into. With `export default { createOrder, getOrders }`, `export default new OrderService()` or `export default { list() {} }`, a member used by the importer links to the function or method it leads to. Only when the value itself is used, or a member leads to no entity, is it `no-entity`, as with `export default connect(mapState)(Page)`.
+**An export with no entity of its own** is still followed into. With `export default { createOrder, getOrders }`, `export default new OrderService()` or `export default { list() {} }`, a member used by the importer links to the function or method it leads to. Only when the value itself is used, or a member leads to no entity, is it `no-entity`, as with `export default connect(mapState)(Page)`. When the exported value is a member that leads to no entity, read from a module-level entity, as in `export default slice.reducer` or `module.exports = slice.reducer`, the export stands for that entity: each use of it is a `REFERENCES` to it, also when it is called.
 
 F03 records no name for `module.exports = require('./x')` or `module.exports = { User: require('./User') }`. F04 reads these two forms itself and follows them like other re-exports.
 
