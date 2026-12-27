@@ -72,3 +72,20 @@ export const isExportTarget = (node: ts.Expression): node is ts.PropertyAccessEx
   ts.isPropertyAccessExpression(node) && /^(module\.exports|exports)(\.|$)/.test(node.getText());
 
 export const wrappers = new Set(['memo', 'forwardRef', 'React.memo', 'React.forwardRef']);
+
+/** Whether every object has a member of this name, such as `toString`. */
+export function isInherited(name: ts.Node): boolean {
+  return ts.isIdentifier(name) && Object.hasOwn(Object.prototype, name.text);
+}
+
+/** Whether the name is what `a.name = …` sets. */
+export function isSet(name: ts.Node): boolean {
+  const access = name.parent;
+  const { parent } = access;
+  return (
+    ts.isPropertyAccessExpression(access) &&
+    ts.isBinaryExpression(parent) &&
+    parent.left === access &&
+    parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+  );
+}

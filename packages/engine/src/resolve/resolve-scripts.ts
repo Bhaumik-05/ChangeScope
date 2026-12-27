@@ -15,7 +15,7 @@ import { type Found, follower, isGlobalName, means, type Value } from './follow.
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
-import { importedSpecifier, unwrap } from './syntax.ts';
+import { importedSpecifier, isInherited, isSet, unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 import { type Explain, type Find, type Missing, type UseKind, usesIn } from './uses.ts';
 
@@ -476,7 +476,8 @@ export function resolveScripts({
         else if (found.values.length === 0) {
           // A name that is only a type, or only a value, is there all the same.
           const any = follow.lookup(base.module, name.text);
-          if (any !== 'opaque' && any.values.length === 0) {
+          // What every object has, and what is only written, is not asked of the module.
+          if (any !== 'opaque' && any.values.length === 0 && !isInherited(name) && !isSet(name)) {
             reportMember(from, owner, 'unknown-export', []);
           }
         }

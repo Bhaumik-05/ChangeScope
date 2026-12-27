@@ -2,7 +2,7 @@ import type { Entity } from '@cs/contracts';
 import ts from 'typescript';
 import { type Following, isGlobalName, type Value } from './follow.ts';
 import type { Module } from './modules.ts';
-import { importedSpecifier, loadedModule, unwrap } from './syntax.ts';
+import { importedSpecifier, isInherited, loadedModule, unwrap } from './syntax.ts';
 import type { Find, Unlinked } from './uses.ts';
 
 export type CallOutcome =
@@ -82,7 +82,7 @@ export function callClassifier(calling: Calling) {
 
     // A name that a module of the project does not export is reported at the import.
     const base = evaluate(access.expression);
-    if (base && 'module' in base) return undefined;
+    if (base && 'module' in base && !isInherited(access.name)) return undefined;
 
     const either = calling.eitherOf(access.expression, access.name.text, from);
     if (either) return { reason: 'ambiguous', candidates: either };

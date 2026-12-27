@@ -656,3 +656,31 @@ describe('a plain value taken apart from an imported object', () => {
     expect(links).toContain('REFERENCES u.js|function|go -> u.js|variable|timeout');
   });
 });
+
+describe('members of a required module that are no missing export', () => {
+  const s = f('s.js', 'exports.init = function init() {};');
+  const ran = (body: string) =>
+    found(s, f('u.js', "const s = require('./s');", `export function go(k) { ${body} }`));
+
+  it('a property that is written reports nothing', async () => {
+    const { unresolved } = await ran('s.ready = true;');
+
+    expect(unresolved).toEqual([]);
+  });
+
+  it.each(['hasOwnProperty', 'toString'])('`%s` is a call out of the project', async (name) => {
+    const { unresolved, external } = await ran(`return s.${name}(k);`);
+
+    expect(unresolved).toEqual([]);
+    expect(external).toBe(1);
+  });
+
+  it.each(['return s.ready;', 's.ready += 1;', 's.ready.now = true;'])(
+    'a name that is read is still reported: `%s`',
+    async (body) => {
+      const { unresolved } = await ran(body);
+
+      expect(unresolved.map((each) => each.split(' | ')[0])).toEqual(['unknown-export']);
+    },
+  );
+});
