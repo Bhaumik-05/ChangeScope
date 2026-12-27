@@ -136,14 +136,18 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
       if (!table) return 'opaque';
       const own = table.named.get(name);
       if (own) {
-        // A clash of the module that a name is passed on from is still a clash here.
+        const values: Value[] = [];
         for (const exported of own) {
-          if (!('from' in exported) || exported.name === undefined) continue;
+          if (!('from' in exported) || exported.name === undefined) {
+            values.push(...exportedValues(path, exported, asType));
+            continue;
+          }
           const target = resolve(path, exported.from);
           const passed = target === undefined ? undefined : lookup(target, exported.name, asType);
+          // A clash of the module that a name is passed on from is still a clash here.
           if (passed && passed !== 'opaque' && passed.conflict) return passed;
+          if (passed && passed !== 'opaque') values.push(...passed.values);
         }
-        const values = own.flatMap((exported) => exportedValues(path, exported, asType));
         return values.length > 0 ? { values } : 'opaque';
       }
       if (table.whole) {
@@ -470,59 +474,101 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
         continue;
       }
       const symbol = holderOf(node.left);
-      if (symbol) found.set(symbol, [...(found.get(symbol) ?? []), node.right]);
+      if (!symbol) continue;
+      const held = found.get(symbol);
+      if (held) held.push(node.right);
+      else found.set(symbol, [node.right]);
     }
     assigned.set(file, found);
     return found;
   }
 
+  const settings = new Map<ts.Symbol, ts.Expression[] | undefined>();
+
   /**
-   * The expressions that a value can have been written as: the branches of a choice, and all that
-   * an untyped variable or field is set to.
+   * What an untyped variable or field is set to; nothing for any other symbol, and for one that a
+   * declared type describes, which is left to the compiler.
    */
-  function writtenAs(expression: ts.Expression, seen: Set<ts.Symbol>): ts.Expression[] {
-    const written = unwrap(expression);
-    const each = (...all: ts.Expression[]) => all.flatMap((one) => writtenAs(one, seen));
-    if (ts.isConditionalExpression(written)) return each(written.whenTrue, written.whenFalse);
-    if (ts.isBinaryExpression(written)) {
-      const { kind } = written.operatorToken;
-      const either =
-        kind === ts.SyntaxKind.BarBarToken || kind === ts.SyntaxKind.QuestionQuestionToken;
-      if (either) return each(written.left, written.right);
-      if (kind === ts.SyntaxKind.AmpersandAmpersandToken) return each(written.right);
-    }
-    const symbol = holderOf(written);
-    if (!symbol) return [written];
-    if (seen.has(symbol)) return [];
+  function setTo(symbol: ts.Symbol): ts.Expression[] | undefined {
+    if (settings.has(symbol)) return settings.get(symbol);
     const declarations = symbol.declarations ?? [];
     const set: ts.Expression[] = [];
+    let untyped = true;
     for (const declaration of declarations) {
       // In JavaScript, `this.x = …` declares the field.
       if (ts.isBinaryExpression(declaration) || ts.isPropertyAccessExpression(declaration)) {
         continue;
       }
       const holds = ts.isVariableDeclaration(declaration) || ts.isPropertyDeclaration(declaration);
-      // A declared type says what the value can be: that is left to the compiler.
-      if (!holds || declaration.type) return [written];
-      if (declaration.initializer) set.push(declaration.initializer);
+      if (!holds || declaration.type) untyped = false;
+      else if (declaration.initializer) set.push(declaration.initializer);
     }
     const file = declarations[0]?.getSourceFile();
-    if (file) set.push(...(assignmentsIn(file).get(symbol) ?? []));
-    if (set.length === 0) return [written];
-    seen.add(symbol);
-    const values = each(...set);
-    seen.delete(symbol);
-    return values;
+    for (const each of (file && assignmentsIn(file).get(symbol)) ?? []) set.push(each);
+    const result = untyped && set.length > 0 ? set : undefined;
+    settings.set(symbol, result);
+    return result;
   }
+
+  /**
+   * The expressions that a value can have been written as: the branches of a choice, and all that
+   * an untyped variable or field is set to. A list, not recursion, and each is read once, so a long
+   * or circular chain of them ends.
+   */
+  function writtenAs(expression: ts.Expression): ts.Expression[] {
+    const written: ts.Expression[] = [];
+    const pending = [expression];
+    const seen = new Set<unknown>();
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      const each = unwrap(next);
+      if (ts.isConditionalExpression(each)) {
+        pending.push(each.whenFalse, each.whenTrue);
+        continue;
+      }
+      if (ts.isBinaryExpression(each)) {
+        const { kind } = each.operatorToken;
+        if (kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+          pending.push(each.right);
+          continue;
+        }
+        if (kind === ts.SyntaxKind.BarBarToken || kind === ts.SyntaxKind.QuestionQuestionToken) {
+          pending.push(each.right, each.left);
+          continue;
+        }
+      }
+      const symbol = holderOf(each);
+      const set = symbol && setTo(symbol);
+      if (!symbol || !set) written.push(each);
+      else if (!seen.has(symbol)) {
+        seen.add(symbol);
+        for (let i = set.length - 1; i >= 0; i--) pending.push(set[i] as ts.Expression);
+      }
+    }
+    return written;
+  }
+
+  const chosen = new Map<ts.Symbol, Map<string, Value[]>>();
 
   /** The member of each value that an expression can have; empty when it has only one. */
   function choices(expression: ts.Expression, name: string): Value[] {
-    const values = writtenAs(expression, new Set());
-    if (values.length < 2) return [];
-    return values.flatMap((written) => {
-      const value = evaluate(written);
-      return one(value && member(value, name));
-    });
+    // Every use of one variable or field has the same answer, so it is found once.
+    const symbol = holderOf(unwrap(expression));
+    const held = symbol && chosen.get(symbol)?.get(name);
+    if (held) return held;
+
+    const written = writtenAs(expression);
+    const found = new Map<unknown, Value>();
+    for (const each of written.length < 2 ? [] : written) {
+      const value = evaluate(each);
+      const read = value && member(value, name);
+      if (read) found.set('module' in read ? read.module : read.node, read);
+    }
+    const values = [...found.values()];
+    if (symbol) {
+      const byName = chosen.get(symbol) ?? new Map<string, Value[]>();
+      chosen.set(symbol, byName.set(name, values));
+    }
+    return values;
   }
 
   /**
