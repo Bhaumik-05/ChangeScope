@@ -17,6 +17,14 @@ reproduced.
   then `a3000.go()`, throws `RangeError` and fails the whole revision. A chain of 300 works. The
   limit on how deeply a file is nested does not cover it, and hand-written code is unlikely to
   reach it.
+- **A choice with thousands of parts overflows the stack**, `a || a || …` with 3,000 terms. It is
+  thrown inside the TypeScript compiler, which the limit on nesting does not cover.
+
+## A missing link
+
+- **`export default memo(forwardRef(Page))` is `no-entity`** in a file that renders it, though
+  `memo(Page)` and `forwardRef(Page)` are each followed. One wrapper is read, not one inside
+  another (`resolve/follow.ts`).
 
 ## A wrong reason
 

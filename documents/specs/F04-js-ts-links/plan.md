@@ -84,6 +84,13 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | Verification: one call was reported `no-entity` and also counted or reported | Only `no-entity`. An expected count of T7 changed from 2 to 1 |
 | Verification: a wrapper other than `memo` and `forwardRef` was taken for its argument, `createStore(RootReducer)` | `no-entity`, as the spec says; F03 still records the name, which F04 does not trust |
 | Verification: no test of `IMPORTS` from `require`, `export … from` or `import()`, and AC15's could not see a disk read under `/repo/` | Tests added |
+| Second verification: two modules that add each other's names overflowed the stack | The lookup ends |
+| Second verification: a variable assigned many times, a long chain of `export … from` and variables set from one another took many seconds | What a value can be, and a passed-on name, are found once. `resolve/performance.test.ts` allows 10 s for each |
+| Second verification: of two spreads that give one name, the earlier was linked | The later one |
+| Second verification: a name that `module.exports =` replaces or leaves behind was still linked | Not linked |
+| Second verification: a value of two types was linked to one when the variable is in another file, when a property is set again, from this or another file, or when one type has the member as a field | `ambiguous` |
+| Second verification: a plain value taken apart from an imported object lost the links to the local variable | Linked to the variable |
+| Second verification: writing a property of a required module, and `hasOwnProperty` on it, were `unknown-export` | Nothing, and an external call |
 
 What was left is in [follow-ups.md](follow-ups.md).
 
