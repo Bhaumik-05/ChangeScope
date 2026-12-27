@@ -3,6 +3,7 @@
 **Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, dhruvrajsinh9765, 2026-12-25
+Approved: spec, Raj Mevawala, 2026-12-27
 **Requirements:** FR-14, FR-15 (in-memory part), FR-16; groundwork for FR-17 and NFR-03
 **Depends on:** F01 (Verified). Part A needs nothing else. Part B needs F02, F03 and F04 (F02 and F03 are Shipped; F04 is Building, not yet on main).
 **Owner:** Bhaumik
