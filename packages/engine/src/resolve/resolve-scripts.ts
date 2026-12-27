@@ -249,6 +249,11 @@ export function resolveScripts({
 
   function entityAt(value: Value): string | undefined {
     if ('module' in value) return undefined;
+    return ownEntity(value) ?? value.readFrom?.map(ownEntity).find((id) => id !== undefined);
+  }
+
+  function ownEntity(value: Value): string | undefined {
+    if ('module' in value) return undefined;
     for (const place of [...(value.at ?? []), value.node]) {
       const target = entityOf(place);
       if (target !== undefined) return target;
@@ -424,8 +429,20 @@ export function resolveScripts({
     report(reason, source.id, text, record.range, candidates);
   }
 
+  /** The names that lead to what an exported member is read from, not to an entity of its own. */
+  const standing = new WeakSet<ts.Node>();
+
   /** The entity that a name stands for. */
   function findFrom(from: string) {
+    /** `onlyTarget` of what `name` leads to, noting a name that only stands for its target. */
+    function targetNamed(name: ts.Node, values: readonly Value[]) {
+      const borrowed = values.some(
+        (v) => !('module' in v) && v.readFrom !== undefined && ownEntity(v) === undefined,
+      );
+      if (borrowed) standing.add(name);
+      return onlyTarget(values, from);
+    }
+
     /** What the compiler knows from types, for a name that our own following does not reach. */
     function typed(name: ts.Node, asType: boolean) {
       const symbol = sources.checker.getSymbolAtLocation(name);
@@ -447,7 +464,7 @@ export function resolveScripts({
       if (ts.isStringLiteralLike(name)) {
         const target = scriptOf(from, name.text);
         const found = target === undefined ? undefined : follow.lookup(target, 'default', false);
-        return found && found !== 'opaque' ? onlyTarget(found.values, from) : undefined;
+        return found && found !== 'opaque' ? targetNamed(name, found.values) : undefined;
       }
       if (!ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return undefined;
       const parent = name.parent;
@@ -458,7 +475,7 @@ export function resolveScripts({
             ? parent.left
             : undefined;
       if (owner === undefined) {
-        return ts.isIdentifier(name) ? onlyTarget(follow.named(name, asType), from) : undefined;
+        return ts.isIdentifier(name) ? targetNamed(name, follow.named(name, asType)) : undefined;
       }
       // Nothing that is read from a global is linked, whatever type the compiler gives it.
       if (startsAtGlobal(owner) || follow.leadsNowhere(owner)) return undefined;
@@ -481,10 +498,10 @@ export function resolveScripts({
             reportMember(from, owner, 'unknown-export', []);
           }
         }
-        return found.conflict ? undefined : onlyTarget(found.values, from);
+        return found.conflict ? undefined : targetNamed(name, found.values);
       }
       const value = base && follow.member(base, name.text);
-      return (value && targetOf(value, from)) ?? typed(name, asType);
+      return (value && targetNamed(name, [value])) ?? typed(name, asType);
     };
   }
 
@@ -607,8 +624,12 @@ export function resolveScripts({
     }
     for (const use of uses) {
       const { range, owners } = placed(use);
+      // What only stands for its target is referenced, also when it is called or rendered.
+      const stands = use.name !== undefined && standing.has(use.name);
+      const kind =
+        stands && ['call', 'new', 'jsx', 'element'].includes(use.kind) ? 'reference' : use.kind;
       for (const owner of owners) {
-        const [type, rule] = edgeOf(use.kind, byId.get(owner), byId.get(use.targetId), entities);
+        const [type, rule] = edgeOf(kind, byId.get(owner), byId.get(use.targetId), entities);
         link(type, rule, owner, use.targetId, range);
       }
     }

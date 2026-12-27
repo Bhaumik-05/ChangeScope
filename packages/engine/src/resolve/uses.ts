@@ -18,6 +18,8 @@ export interface Use {
   /** The code that is the evidence. */
   at: ts.Node;
   targetId: string;
+  /** The name that leads to the target. */
+  name?: ts.Node;
   /** The declaration that is the source, wherever the use is written. */
   declaring?: ts.Declaration;
 }
@@ -125,7 +127,7 @@ export function usesIn(file: ts.SourceFile, find: Find, explain: Explain): Uses 
     else if (ts.isImportTypeNode(node)) name = node;
     const targetId = name && find(name, asType);
     const found = { kind, at, ...(declaring && { declaring }) };
-    if (targetId !== undefined) uses.push({ ...found, targetId });
+    if (name && targetId !== undefined) uses.push({ ...found, targetId, name });
     else {
       const report = name && explain(name);
       if (!report) return false;
