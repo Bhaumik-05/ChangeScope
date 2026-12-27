@@ -1,10 +1,11 @@
 # F05 — Graph, in-memory store and indexing
 
-**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Shipped <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, dhruvrajsinh9765, 2026-12-25
+Approved: spec, Raj Mevawala, 2026-12-27
 **Requirements:** FR-14, FR-15 (in-memory part), FR-16; groundwork for FR-17 and NFR-03
-**Depends on:** F01 (Verified). Part A needs nothing else. Part B needs F02, F03 and F04 (F02 is Building, F03 is Shipped, F04 is Approved).
+**Depends on:** F01 (Verified). Part A needs nothing else. Part B needs F02 and F03 Shipped and F04 merged into main (PR #38; its status is still Building).
 **Owner:** Bhaumik
 
 ## Goal
@@ -16,7 +17,7 @@ Given the stage results for one revision, the engine assembles one valid `Reposi
 | Part | When | Input | Acceptance criteria |
 | --- | --- | --- | --- |
 | **A** | Week 4, now | Stage results supplied by the test: hand-written, or fakes | AC1–AC15 |
-| **B** | Week 5, after F02–F04 are Shipped | Real Git, parser and resolvers | AC16–AC18 |
+| **B** | Week 5, after F02 and F03 are Shipped and F04 is merged | Real Git, parser and resolvers | AC16–AC18 |
 
 Part A is merged on its own. F05 cannot be Verified or Shipped until Part B is done. Until then `indexRepository` and the runner behave as F01 left them (empty index, `NOT_IMPLEMENTED`), so F01 AC8 and AC13 and the two runner tests that assert the empty index keep passing.
 
@@ -57,7 +58,7 @@ These are the interfaces F05 is written against. They are engine-internal and no
 | F02 | One **snapshot result** for a revision: the commit SHA; every file of the tree as a `SourceFile`, skipped ones with `skipReason`; for each parsable file its path, package, layer, file type and text; the package folders with their layers, as `{ folder, layer }`; `configFiles`, the path and text of each configuration file the resolvers read; a list of `Limitation`. | M02, F03 spec "Input and output" |
 | F02 | F05 sees one snapshot result. F02 may build it from its `SnapshotReader` and `FileClassifier`. The `layer` of each file and package is supplied by F02. How F02 turns a role into a layer is defined in the F02 spec (open question 7). | M02 |
 | F02 | A tree with no supported file is reported as a limitation, not an error. | F01 edge cases |
-| F03 | A **parse result**: `Entity[]` for all files and packages (kinds as in the F03 spec), `Limitation[]`, and the engine-internal records (imports, exports, HTML references, CSS imports, name positions, enclosing entity). F05 passes the records on and does not read them. | F03 spec |
+| F03 | A **parse result**, which is F03's `ParsedSources`: `entities` for all files and packages (kinds as in the F03 spec), `limitations`, and `files`, the records of each parsed file (`path`, `grammar`, `imports`, `exports`, `names`, `references`). `ParseResult` is this type, so resolvers can read the records. F05 passes it on whole and itself reads only `entities` and `limitations`. | F03 spec |
 | F03 | Every `Entity` already has `id = <SHA>:<key>`, a unique key (duplicates numbered `#2`), a layer, a range and a hash. | F01, F03 spec |
 | F04 and later resolvers | A **resolver** is a function of (snapshot result, parse result, outputs of earlier resolvers) that returns `Dependency[]`, `UnresolvedReference[]`, an external call count and `Limitation[]`. The order is fixed by `pipeline.md`: JS/TS (F04), styles (F10), Express, HTTP clients, MongoDB (F11). | `pipeline.md` |
 | F04 and later | A dependency has status `resolved` or `inferred`, a rule and at least one evidence range. An uncertain match is an `UnresolvedReference` with its candidates. Resolvers never create a link from a shared name alone. | SRS §3.3, FR-13 |
@@ -143,10 +144,12 @@ The index holds no source text beyond the two fragments the schema allows (NFR-0
 
 ### Part B — real data
 
-When F02, F03 and F04 are Shipped:
+When F02 and F03 are Shipped and F04 is merged into main:
 
 - The default stages call F02 (snapshot), F03 (parse) and the F04 resolver. `indexRepository(path, ref)` returns a promise of the real index, the runner awaits it, and the `NOT_IMPLEMENTED` limitation is gone. F10 and F11 resolvers are added to the list by their features.
-- Until F10 and F11 ship, the rows of `expected.json` that they own are known to be missing (table below). They are not hidden: AC16 states the exact difference.
+- The default parse stage calls `parseSources` with the snapshot's `commitSha`, `packages`, and `parsable` as its `files`.
+- An **F04 adapter** turns `ResolverInput` into F04's input: `commitSha`, `files`, `parsable`, `packages`, `configFiles` as `configs`, and the parse result as `parsed`. It loads the F04 resolver with `import()` when an index is run, before the resolvers start, so `Resolver` stays synchronous. Nothing imports `resolve/` statically from the engine's main entry point, so starting the runner does not load the TypeScript compiler.
+- Until F10 and F11 ship, the result differs from `expected.json` by the rows below: rows that those features own are missing, and some F04 links are extra. They are not hidden: AC16 states the exact difference.
 - The runner prints the index, as before.
 
 | Rows of `expected.json` | Owner |
@@ -155,6 +158,7 @@ When F02, F03 and F04 are Shipped:
 | `LOADS_SCRIPT`, `LOADS_STYLE`, `USES_STYLE` | F10 |
 | `endpoint`, `schema`, `model` entities; `REQUESTS`, `HANDLED_BY`, `WRITES`, `USES_SCHEMA` | F11 |
 | Until F11 ships, `OrderSchema` and `Order` are `variable` entities (F03), and any link F04 makes to or from them | F11 replaces them (open question 2) |
+| Until F11 ships, one extra row: `server/src/routes/orders.ts` file `REFERENCES` `createOrder`, because F04 sees the handler passed as a value | F11 removes it; `HANDLED_BY` from the endpoint replaces it |
 
 ## Edge cases
 
@@ -199,9 +203,9 @@ Each one can be checked by a test. Never renumber them.
 - **AC14** (NFR-02, NFR-06) Given a snapshot whose file text and configuration text (`configFiles`) each contain a unique marker string, and a stage that returns a `PARSE_ERROR` limitation and one `INLINE_CODE_NOT_ANALYZED` limitation, then the serialized index contains neither marker, no configuration text and no other text beyond the allowed fragments, and `diagnostics` holds both limitations, sorted. Given stages that return no files at all, then the index is valid and empty, with their limitation.
 - **AC15** (NFR-01, NFR-04) Given the files under `packages/engine/src/graph/`, then a Biome override fails `pnpm lint` when one imports a `node:` module, a network or database package, `apps`, or any engine folder other than `graph/` itself and the contracts, and a test that scans their import specifiers agrees. `assembleIndex` and `runIndexing` live in `packages/engine/src/pipelines/` and are covered by AC5, AC7 and AC13 with injected stages only. Importing a module outside these rules is the only thing this criterion checks; it makes no claim about transitive imports.
 
-**Part B** — written now, built after F02–F04 are Shipped
+**Part B** — written now, built after F02 and F03 are Shipped and F04 is merged
 
-- **AC16** (FR-16, G1) Given the real `mern-orders` repository at its base and head commits, when `pnpm --silent runner index <path> --ref <sha>` runs, then the output passes `RepositoryIndexSchema`, holds no `NOT_IMPLEMENTED` limitation, and the set of entity keys and of `source, target, type, status` rows differs from the base (and head) of `expected.json` by exactly the rows listed in the table above for features not yet Shipped, and by nothing else. When F10 and F11 ship, their acceptance criteria require the sets to be equal. This criterion supersedes F01 AC8, and the two runner tests are updated with it.
+- **AC16** (FR-16, G1) Given the real `mern-orders` repository at its base and head commits, when `pnpm --silent runner index <path> --ref <sha>` runs, then the output passes `RepositoryIndexSchema`, holds no `NOT_IMPLEMENTED` limitation, and the set of entity keys and of `source, target, type, status` rows differs from the base (and head) of `expected.json` by exactly the rows, missing or extra, listed in the Part B table for F10 and F11 until they ship, including until F11 ships the `routes/orders.ts` file `REFERENCES` `createOrder` row, and by nothing else. When F10 and F11 ship, their acceptance criteria require the sets to be equal. This criterion supersedes F01 AC8, and the two runner tests are updated with it.
 - **AC17** (FR-16, SRS §3.5 first row) Given one commit that holds all six supported extensions, when only that commit is indexed with no pull request, no second revision and no branch other than the one named, then the index holds a `files` entry and a `file` or `document` entity for each of the six files, a graph can be built from it, and no `PARSE_ERROR` is reported. (That each file uses the correct grammar is F03 AC1.)
 - **AC18** (FR-16, NFR-04) Given the same repository and ref run twice from different folders holding copies of it, then the two outputs are byte-identical; and the index of a repository with a syntax error in one file has a `PARSE_ERROR` diagnostic and the graph of the others.
 
@@ -210,10 +214,10 @@ Each one can be checked by a test. Never renumber them.
 None is BLOCKING. Questions 1 to 3 were decided by the owner on 2026-12-25 and are kept here with their numbers.
 
 1. **Duplicate dependencies. Decided:** merge into one edge and keep the weaker status (`inferred`). Checked against the SRS: nothing says otherwise, and §3.3 and the CLAUDE.md rule that a path containing an inferred edge is inferred point the same way.
-2. **Entity replacement by F11. Decided:** F11 decides how a `variable` entity becomes a `schema` or `model` and what happens to links that point to the old ID (for example `replaces: oldId → newId` in the resolver output). F05 only appends and keeps every entity. This spec gets a revision when F11 is specified. Part A does not need it, and AC16 allows for the difference until then.
+2. **Replacement by F11. Decided:** F11 must be able to remove or replace a link as well as an entity, including a link made by an earlier resolver, such as the `REFERENCES` to `createOrder`. Without this, the full equality with `expected.json` cannot hold after F11. F11 decides how (for example `replaces: oldId → newId` in its resolver output), including what happens to links that point to a replaced entity. Until F11 is specified, F05 only appends and keeps every entity and link; this spec gets a revision then.
 3. **Where the stage interfaces live. Decided:** engine-internal types in `packages/engine/src/pipelines/`, not contracts. Checked against the F03 spec: F03's input (commit SHA, package folders with layers, and for each file its path, package, layer, file type and text, supplied by F02), its output (`Entity[]` sorted by `id`, `Limitation[]`, internal records), the `<SHA>:<key>` IDs with `#2` numbering, the `{ type: 'style', selector }` details and the `PARSE_ERROR` and `INLINE_CODE_NOT_ANALYZED` codes all match "What F05 expects from other features" and AC13 and AC14. F03 makes `variable` entities where F11 will make `schema` and `model`, as the table in Part B says. F03 does not build `SourceFile` records, so F02 owns them, as the table says.
 4. Not blocking: whether F05 should reject a dependency with no evidence once F04 ships. Recommended: no; F04's acceptance criteria require evidence, F05 passes it through.
 5. Not blocking: `GraphStore` has no list or size method yet. F17 and NFR-09 retention (five most recent graphs) may need one, and can add it.
 6. Not blocking: the 300 node and depth 10 limits are the SRS §5.1 values for a graph response. F07's own traversal limits (5,000 affected entities) are its own and are not lowered by this walk.
 7. **Role to layer. Decided:** F02's spec defines it: a file's layer is its role table applied to the file's role, and F02 supplies it in `parsable` and `packages`. F05 still only takes the layer as given.
-8. **Timing against the roadmap.** Part B is placed after F02–F04 are Shipped (week 5, G1). If F04 is late, Part A can still merge and G1's runner demonstration is the only thing at risk. Recommended: keep as written.
+8. **Timing against the roadmap.** Part B is placed after F02 and F03 are Shipped and F04 is merged (week 5, G1). If F04 is late, Part A can still merge and G1's runner demonstration is the only thing at risk. Recommended: keep as written.

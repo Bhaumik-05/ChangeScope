@@ -89,8 +89,11 @@ afterAll(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
-describe('runner index', () => {
-  it('prints an empty, valid index for the commit (AC8)', () => {
+// Each run starts pnpm and loads the parsers and the compiler, which takes seconds.
+const timeout = 30_000;
+
+describe('runner index', { timeout }, () => {
+  it('prints the index of the commit (F05 AC16)', () => {
     const result = runner(['index', repo, '--ref', 'HEAD']);
 
     expect(result.status, result.stderr).toBe(0);
@@ -98,12 +101,12 @@ describe('runner index', () => {
     const index = RepositoryIndexSchema.parse(JSON.parse(result.stdout));
     expect(index.commitSha).toBe(sha);
     expect(index.engineVersion).not.toBe('');
-    expect(index.files).toEqual([]);
-    expect(index.entities).toEqual([]);
+    expect(index.files.map((f) => f.path)).toEqual(['a.ts']);
+    expect(index.entities.map((e) => e.key)).toEqual(['.|a.ts|file|a.ts', '.|a.ts|variable|a']);
     expect(index.dependencies).toEqual([]);
     expect(index.unresolvedReferences).toEqual([]);
     expect(index.externalCallCount).toBe(0);
-    expect(index.diagnostics.map((d) => d.code)).toEqual(['NOT_IMPLEMENTED']);
+    expect(index.diagnostics).toEqual([]);
   });
 
   it('resolves a branch name or a SHA the same way', () => {
@@ -146,7 +149,7 @@ describe('runner index', () => {
   });
 });
 
-describe('failures (AC12)', () => {
+describe('failures (AC12)', { timeout }, () => {
   it('NOT_A_REPOSITORY when the path does not exist', () => {
     expectFailure(runner(['index', join(work, 'missing'), '--ref', 'HEAD']), 1, 'NOT_A_REPOSITORY');
   });
@@ -210,9 +213,9 @@ describe('failures (AC12)', () => {
     expectFailure(runner(['index', repo, '--ref', 'HEAD'], env), 1, 'GIT_NOT_FOUND');
   });
 
-  it('INTERNAL_ERROR when a step throws something unexpected', () => {
-    const result = main(['index', repo, '--ref', 'HEAD'], {
-      indexRepository: () => {
+  it('INTERNAL_ERROR when a step throws something unexpected', async () => {
+    const result = await main(['index', repo, '--ref', 'HEAD'], {
+      indexRepository: async () => {
         throw new Error(`boom at ${repo}`);
       },
     });

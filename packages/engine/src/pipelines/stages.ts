@@ -6,6 +6,7 @@ import type {
   SourceFile,
   UnresolvedReference,
 } from '@cs/contracts';
+import type { ParsedSources } from '../parse/types.ts';
 
 /*
  * What the stages of indexing hand to each other (F05 spec, "What F05 expects from other features").
@@ -42,12 +43,11 @@ export interface SnapshotResult {
   limitations: Limitation[];
 }
 
-/** The result of F03. `records` is passed on to the resolvers and never read by F05. */
-export interface ParseResult {
-  entities: Entity[];
-  limitations: Limitation[];
-  records: unknown;
-}
+/**
+ * The result of F03. `files`, the records of each parsed file, are passed on to the resolvers and
+ * never read by F05.
+ */
+export type ParseResult = ParsedSources;
 
 /** The result of one resolver. A resolver that adds entities lists them in `entities`. */
 export interface ResolverOutput {
@@ -87,6 +87,7 @@ export type Resolver = (input: ResolverInput) => ResolverOutput;
 export interface Stages {
   /** May return a promise: reading from Git and loading the grammars are asynchronous. */
   snapshot: (request: IndexRequest) => SnapshotResult | Promise<SnapshotResult>;
-  parse: (snapshot: SnapshotResult) => ParseResult;
+  /** `parseSources` is asynchronous. */
+  parse: (snapshot: SnapshotResult) => Promise<ParseResult>;
   resolvers: Resolver[];
 }

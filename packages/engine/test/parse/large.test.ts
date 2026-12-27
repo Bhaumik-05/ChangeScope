@@ -52,6 +52,18 @@ describe('large and deeply nested files', () => {
       `function A(x) { return ${'x ? null : '.repeat(20_000)}<b />; }\n`,
       ['file', 'component'],
     ],
+    [
+      'a long chain after require(…)',
+      'a.js',
+      `const a = require('m')${'.a'.repeat(80_000)};\n`,
+      ['file'],
+    ],
+    [
+      'a long chain after await import(…)',
+      'a.js',
+      `const a = (await import('m'))${'.a'.repeat(80_000)};\n`,
+      ['file'],
+    ],
     ['spaces in an unclosed url(', 'a.css', `@import url(${' '.repeat(200_000)}x y);\n`, ['file']],
   ])(
     'parses %s',
