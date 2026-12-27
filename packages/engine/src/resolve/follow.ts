@@ -453,13 +453,24 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
   /** What each variable or field of a file is set to after its declaration. */
   const assigned = new Map<ts.SourceFile, Map<ts.Symbol, ts.Expression[]>>();
 
-  /** The symbol of a variable or of a field written as `this.x`. */
+  /** The symbol of a declared variable, whichever of its names it is reached by. */
+  function variableOf(declaration: ts.Node | undefined): ts.Symbol | undefined {
+    if (!declaration || !ts.isVariableDeclaration(declaration)) return undefined;
+    return ts.isIdentifier(declaration.name)
+      ? checker.getSymbolAtLocation(declaration.name)
+      : undefined;
+  }
+
+  /** The symbol of a variable or a property, also of one that another file declares. */
   function holderOf(written: ts.Expression): ts.Symbol | undefined {
-    if (ts.isIdentifier(written)) return symbolOf(written);
-    const field =
-      ts.isPropertyAccessExpression(written) &&
-      written.expression.kind === ts.SyntaxKind.ThisKeyword;
-    return field ? checker.getSymbolAtLocation(written.name) : undefined;
+    if (ts.isIdentifier(written)) {
+      const [value] = named(written, false);
+      const declared = value && 'node' in value ? variableOf(value.node) : undefined;
+      return declared ?? symbolOf(written);
+    }
+    if (!ts.isPropertyAccessExpression(written)) return undefined;
+    const symbol = checker.getSymbolAtLocation(written.name);
+    return variableOf(symbol?.valueDeclaration) ?? symbol;
   }
 
   function assignmentsIn(file: ts.SourceFile): Map<ts.Symbol, ts.Expression[]> {
@@ -487,7 +498,7 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
   const settings = new Map<ts.Symbol, ts.Expression[] | undefined>();
 
   /**
-   * What an untyped variable or field is set to; nothing for any other symbol, and for one that a
+   * What an untyped variable or property is set to; nothing for any other symbol, and for one that a
    * declared type describes, which is left to the compiler.
    */
   function setTo(symbol: ts.Symbol): ts.Expression[] | undefined {
@@ -500,9 +511,13 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
       if (ts.isBinaryExpression(declaration) || ts.isPropertyAccessExpression(declaration)) {
         continue;
       }
-      const holds = ts.isVariableDeclaration(declaration) || ts.isPropertyDeclaration(declaration);
-      if (!holds || declaration.type) untyped = false;
-      else if (declaration.initializer) set.push(declaration.initializer);
+      if (ts.isPropertyAssignment(declaration)) set.push(declaration.initializer);
+      else if (
+        !(ts.isVariableDeclaration(declaration) || ts.isPropertyDeclaration(declaration)) ||
+        declaration.type
+      ) {
+        untyped = false;
+      } else if (declaration.initializer) set.push(declaration.initializer);
     }
     const file = declarations[0]?.getSourceFile();
     for (const each of (file && assignmentsIn(file).get(symbol)) ?? []) set.push(each);

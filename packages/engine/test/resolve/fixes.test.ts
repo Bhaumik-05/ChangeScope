@@ -552,3 +552,57 @@ describe('an export that `module.exports =` replaces or leaves behind', () => {
     expect(await linked(statements, "import { helper } from './m';")).toEqual(['m.js|function|h']);
   });
 });
+
+describe('two types that a value takes in other ways', () => {
+  const classes = f(
+    'c.js',
+    'export class A { send() {} }',
+    'export class B { send() {} }',
+    'export class C { send = make(); }',
+  );
+  const methods = 'c.js|method|A.send';
+  const both = [methods, 'c.js|method|B.send'];
+
+  const state = f(
+    's.js',
+    "import { A, B } from './c';",
+    'export let t = new A();',
+    'export function use(x) { if (x) t = new B(); }',
+  );
+
+  it.each([
+    ['a variable of another file', ["import { t } from './s';"], 't.send();', both],
+    ['a namespace of another file', ["import * as s from './s';"], 's.t.send();', both],
+    ['a property set again', [], 'const o = { t: new A() }; o.t = new B(); o.t.send();', both],
+    [
+      'a class whose member is a field',
+      [],
+      'let t = new A(); if (x) t = new C(); t.send();',
+      [methods],
+    ],
+  ])('is ambiguous for %s', async (_, imports, body, candidates) => {
+    const { links, unresolved } = await found(
+      classes,
+      state,
+      f('u.js', "import { A, B, C } from './c';", ...imports, `export function run(x) { ${body} }`),
+    );
+
+    expect(links.filter((link) => /-> \S+\|method\|/.test(link))).toEqual([]);
+    expect(unresolved.map((u) => u.split(' | ')[0])).toEqual(['ambiguous']);
+    expect(unresolved[0]?.split(' | ').slice(2)).toEqual(candidates);
+  });
+
+  it('still links where both values are of one type', async () => {
+    const { links, unresolved } = await found(
+      classes,
+      f(
+        'u.js',
+        "import { A } from './c';",
+        'export function run(x) { let t = new A(); if (x) t = new A(); t.send(); }',
+      ),
+    );
+
+    expect(links).toContain('CALLS u.js|function|run -> c.js|method|A.send');
+    expect(unresolved).toEqual([]);
+  });
+});

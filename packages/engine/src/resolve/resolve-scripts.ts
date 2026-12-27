@@ -374,10 +374,14 @@ export function resolveScripts({
     };
   }
 
-  /** The entities that `owner.name` can be, when the value of `owner` can be of several types. */
-  function eitherOf(owner: ts.Expression, name: string, from: string): string[] {
-    const found = follow.choices(owner, name).flatMap((value) => targetOf(value, from) ?? []);
-    return [...new Set(found)];
+  /**
+   * The entities that `owner.name` can be, when the value of `owner` can be of several types that
+   * have the member; nothing when it can be of only one. A member can have no entity of its own.
+   */
+  function eitherOf(owner: ts.Expression, name: string, from: string): string[] | undefined {
+    const values = follow.choices(owner, name);
+    const found = [...new Set(values.flatMap((value) => targetOf(value, from) ?? []))];
+    return values.length > 1 && found.length > 0 ? found : undefined;
   }
 
   /** The `a` of `a.b.c`, or what else a chain of members starts at. */
@@ -458,7 +462,7 @@ export function resolveScripts({
       }
       // Nothing that is read from a global is linked, whatever type the compiler gives it.
       if (startsAtGlobal(owner) || follow.leadsNowhere(owner)) return undefined;
-      if (ts.isExpression(owner) && eitherOf(owner, name.text, from).length > 1) return undefined;
+      if (ts.isExpression(owner) && eitherOf(owner, name.text, from)) return undefined;
       const base = ts.isIdentifier(owner)
         ? follow.named(owner, asType ? undefined : false)[0]
         : ts.isQualifiedName(owner)
