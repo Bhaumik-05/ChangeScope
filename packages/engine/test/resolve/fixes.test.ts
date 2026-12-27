@@ -684,3 +684,22 @@ describe('members of a required module that are no missing export', () => {
     },
   );
 });
+
+describe('a property set to another type from another file', () => {
+  it('is ambiguous', async () => {
+    const { links, unresolved } = await found(
+      f('c.js', 'export class A { send() {} }', 'export class B { send() {} }'),
+      f('s.js', "import { A } from './c';", 'export const o = { t: new A() };'),
+      f(
+        'u.js',
+        "import { B } from './c';",
+        "import { o } from './s';",
+        'export function set() { o.t = new B(); }',
+        'export function run() { o.t.send(); }',
+      ),
+    );
+
+    expect(links.filter((link) => /-> \S+\|method\|/.test(link))).toEqual([]);
+    expect(unresolved.map((each) => each.split(' | ')[0])).toEqual(['ambiguous']);
+  });
+});

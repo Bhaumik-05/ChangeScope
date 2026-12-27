@@ -16,6 +16,8 @@ export type Found = { values: Value[]; conflict?: boolean } | 'opaque';
 
 export interface Following {
   checker: ts.TypeChecker;
+  /** Every script file, in a fixed order. */
+  paths: readonly string[];
   sourceFile(path: string): ts.SourceFile | undefined;
   pathOf(file: ts.SourceFile): string | undefined;
   /** The script file that a specifier names, or nothing. */
@@ -66,7 +68,8 @@ const absent: Found = { values: [] };
  * Follows imports, exports, `require` and the members of what they lead to, without running
  * anything. The compiler is used only for the names of one file.
  */
-export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: Following) {
+export function follower(following: Following) {
+  const { checker, paths, sourceFile, pathOf, resolve, isExternal } = following;
   const tables = new Map<string, ModuleTable>();
   /** The declarations and lookups that are being followed, so that a cycle ends. */
   const open = new Set<unknown>();
@@ -452,8 +455,8 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     return undefined;
   }
 
-  /** What each variable or field of a file is set to after its declaration. */
-  const assigned = new Map<ts.SourceFile, Map<ts.Symbol, ts.Expression[]>>();
+  /** What each variable or property is set to after its declaration. */
+  let assigned: Map<ts.Symbol, ts.Expression[]> | undefined;
 
   /** The symbol of a declared variable, whichever of its names it is reached by. */
   function variableOf(declaration: ts.Node | undefined): ts.Symbol | undefined {
@@ -475,11 +478,11 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     return variableOf(symbol?.valueDeclaration) ?? symbol;
   }
 
-  function assignmentsIn(file: ts.SourceFile): Map<ts.Symbol, ts.Expression[]> {
-    const held = assigned.get(file);
-    if (held) return held;
+  /** What every file sets: an imported object can have its properties set where it is used. */
+  function assignments(): Map<ts.Symbol, ts.Expression[]> {
+    if (assigned) return assigned;
     const found = new Map<ts.Symbol, ts.Expression[]>();
-    const pending: ts.Node[] = [file];
+    const pending: ts.Node[] = paths.flatMap((path) => sourceFile(path) ?? []).reverse();
     for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
       ts.forEachChild(node, (child) => {
         pending.push(child);
@@ -493,7 +496,7 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
       if (held) held.push(node.right);
       else found.set(symbol, [node.right]);
     }
-    assigned.set(file, found);
+    assigned = found;
     return found;
   }
 
@@ -521,8 +524,7 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
         untyped = false;
       } else if (declaration.initializer) set.push(declaration.initializer);
     }
-    const file = declarations[0]?.getSourceFile();
-    for (const each of (file && assignmentsIn(file).get(symbol)) ?? []) set.push(each);
+    for (const each of assignments().get(symbol) ?? []) set.push(each);
     const result = untyped && set.length > 0 ? set : undefined;
     settings.set(symbol, result);
     return result;

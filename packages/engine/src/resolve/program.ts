@@ -12,6 +12,8 @@ const libraries = new Map<string, ts.SourceFile>();
 
 export interface Sources {
   checker: ts.TypeChecker;
+  /** Every script file, sorted. */
+  paths: string[];
   sourceFile(path: string): ts.SourceFile | undefined;
   /** The repository path of a source file; nothing for a library file of the compiler. */
   pathOf(file: ts.SourceFile): string | undefined;
@@ -108,6 +110,7 @@ export function createSources(
 
   return {
     checker: program.getTypeChecker(),
+    paths: [...texts.keys()].sort(),
     sourceFile: (path) => program.getSourceFile(root + path),
     pathOf: (file) =>
       file.fileName.startsWith(root) ? file.fileName.slice(root.length) : undefined,
