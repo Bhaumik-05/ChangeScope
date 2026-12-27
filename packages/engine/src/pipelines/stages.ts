@@ -25,13 +25,20 @@ export interface ParsableFile {
   text: string;
 }
 
+/** A file whose text the resolvers read, such as `tsconfig.json`. The text never reaches the index. */
+export interface ConfigFile {
+  path: string;
+  text: string;
+}
+
 /** The result of F02 for one revision. */
 export interface SnapshotResult {
   commitSha: string;
   /** Every file of the tree; skipped ones carry `skipReason`. */
   files: SourceFile[];
   parsable: ParsableFile[];
-  packages: { path: string; layer: Layer }[];
+  packages: { folder: string; layer: Layer }[];
+  configFiles: ConfigFile[];
   limitations: Limitation[];
 }
 
@@ -78,7 +85,8 @@ export type Resolver = (input: ResolverInput) => ResolverOutput;
  * in the fixed order of `pipeline.md`: JS/TS, styles, Express, HTTP clients, MongoDB.
  */
 export interface Stages {
-  snapshot: (request: IndexRequest) => SnapshotResult;
+  /** May return a promise: reading from Git and loading the grammars are asynchronous. */
+  snapshot: (request: IndexRequest) => SnapshotResult | Promise<SnapshotResult>;
   parse: (snapshot: SnapshotResult) => ParseResult;
   resolvers: Resolver[];
 }
