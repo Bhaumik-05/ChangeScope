@@ -39,20 +39,43 @@ export function moduleTable(file: ts.SourceFile): ModuleTable {
     else table.named.set(name, [exported]);
   };
 
+  // What CommonJS statements have added so far, and whether `exports` still is what is exported.
+  const added: [name: string, exported: Exported][] = [];
+  let detached = false;
+
+  /** `module.exports =` gives a new object: what was added to the old one is not on it. */
+  function replace() {
+    for (const [name, exported] of added) {
+      const kept = table.named.get(name)?.filter((each) => each !== exported) ?? [];
+      if (kept.length > 0) table.named.set(name, kept);
+      else table.named.delete(name);
+    }
+    added.length = 0;
+    detached = true;
+  }
+
   /** `module.exports = …`, `exports.x = …`, also in a chain or a `const`. */
   function commonJs(expression: ts.Expression, statement: ts.Node) {
     const targets: ts.PropertyAccessExpression[] = [];
     let value = unwrap(expression);
+    let rebinds = false;
     while (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
       if (isExportTarget(value.left)) targets.push(value.left);
+      if (ts.isIdentifier(value.left) && value.left.text === 'exports') rebinds = true;
       value = unwrap(value.right);
     }
+    const isWhole = (target: ts.Node) => target.getText() === 'module.exports';
+    if (targets.some(isWhole)) {
+      replace();
+      table.whole = { value, at: [statement] };
+    }
+    if (rebinds) detached = false;
     for (const target of targets) {
-      if (target.getText() === 'module.exports') {
-        table.whole = { value, at: [statement] };
-      } else {
-        add(target.name.text, { value, at: [target.name, statement] });
-      }
+      // After `module.exports =`, `exports` is still the old object.
+      if (isWhole(target) || (detached && target.expression.getText() === 'exports')) continue;
+      const exported = { value, at: [target.name, statement] };
+      add(target.name.text, exported);
+      added.push([target.name.text, exported]);
     }
   }
 

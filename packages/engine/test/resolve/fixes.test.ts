@@ -516,3 +516,39 @@ describe('two spreads that give one name', () => {
     ]);
   });
 });
+
+describe('an export that `module.exports =` replaces or leaves behind', () => {
+  const linked = async (statements: string[], taking: string) => {
+    const { links } = await found(
+      f('m.js', 'function a() {} function h() {} function real() {}', ...statements),
+      f('u.js', taking, 'export function run() { helper(); }'),
+    );
+    return links.map((link) => link.split(' -> ')[1]);
+  };
+
+  it.each([
+    ['`exports.x` written after it', ['module.exports = a;', 'exports.helper = h;']],
+    ['`exports.x` written before it', ['exports.helper = h;', 'module.exports = a;']],
+    ['`module.exports.x` written before it', ['module.exports.helper = h;', 'module.exports = a;']],
+  ])('is not linked: %s', async (_, statements) => {
+    for (const taking of ["const { helper } = require('./m');", "import { helper } from './m';"]) {
+      expect(await linked(statements, taking)).not.toContain('m.js|function|h');
+    }
+  });
+
+  it('is what the new object holds, not what was written before', async () => {
+    const statements = ['exports.helper = h;', 'module.exports = { helper: real };'];
+
+    expect(await linked(statements, "import { helper } from './m';")).toEqual([
+      'm.js|function|real',
+    ]);
+  });
+
+  it.each([
+    ['`module.exports.x` written after it', ['module.exports = a;', 'module.exports.helper = h;']],
+    ['`exports` set to it again', ['exports = module.exports = a;', 'exports.helper = h;']],
+    ['no `module.exports =`', ['exports.helper = h;']],
+  ])('is still linked: %s', async (_, statements) => {
+    expect(await linked(statements, "import { helper } from './m';")).toEqual(['m.js|function|h']);
+  });
+});
