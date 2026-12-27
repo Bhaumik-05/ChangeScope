@@ -43,7 +43,14 @@ async function index(files: ParseFile[], configs: ConfigFile[]) {
     parsed,
   });
   const assembled = assembleIndex({
-    snapshot: { commitSha, files: tree, parsable: files, packages: [], limitations: [] },
+    snapshot: {
+      commitSha,
+      files: tree,
+      parsable: files,
+      packages: [],
+      configFiles: configs,
+      limitations: [],
+    },
     parse: { entities: parsed.entities, limitations: parsed.limitations, records: parsed.files },
     resolvers: [output],
   });
