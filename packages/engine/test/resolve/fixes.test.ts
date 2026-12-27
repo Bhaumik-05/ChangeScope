@@ -703,3 +703,33 @@ describe('a property set to another type from another file', () => {
     expect(unresolved.map((each) => each.split(' | ')[0])).toEqual(['ambiguous']);
   });
 });
+
+describe('`module.exports =` that keeps the earlier exports', () => {
+  it.each([
+    'module.exports = exports;',
+    'module.exports = module.exports;',
+    'module.exports = { ...module.exports, b: 1 };',
+    'module.exports = { b: 1, ...exports };',
+  ])('still links a name added before `%s`', async (statement) => {
+    const { links } = await found(
+      f('m.js', 'function a() {}', 'exports.a = a;', statement),
+      f('u.js', "import { a } from './m';", 'export function go() { a(); }'),
+    );
+
+    expect(links).toContain('CALLS u.js|function|go -> m.js|function|a');
+  });
+
+  it('takes the name that the new object writes after the spread', async () => {
+    const { links } = await found(
+      f(
+        'm.js',
+        'function a() {} function other() {}',
+        'exports.a = a;',
+        'module.exports = { ...module.exports, a: other };',
+      ),
+      f('u.js', "import { a } from './m';", 'export function go() { a(); }'),
+    );
+
+    expect(links).not.toContain('CALLS u.js|function|go -> m.js|function|a');
+  });
+});

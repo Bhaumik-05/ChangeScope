@@ -54,6 +54,24 @@ export function moduleTable(file: ts.SourceFile): ModuleTable {
     detached = true;
   }
 
+  const isExports = (node: ts.Expression) => {
+    const text = node.getText();
+    return text === 'module.exports' || (!detached && text === 'exports');
+  };
+
+  /** `{ ...module.exports, b }` has what was added, except what it writes after the spread. */
+  function extend(value: ts.ObjectLiteralExpression): boolean {
+    const spread = value.properties.findIndex(
+      (each) => ts.isSpreadAssignment(each) && isExports(each.expression),
+    );
+    if (spread < 0) return false;
+    for (const { name } of value.properties.slice(spread + 1)) {
+      if (name && 'text' in name) table.named.delete(name.text);
+    }
+    detached = true;
+    return true;
+  }
+
   /** `module.exports = …`, `exports.x = …`, also in a chain or a `const`. */
   function commonJs(expression: ts.Expression, statement: ts.Node) {
     const targets: ts.PropertyAccessExpression[] = [];
@@ -65,8 +83,9 @@ export function moduleTable(file: ts.SourceFile): ModuleTable {
       value = unwrap(value.right);
     }
     const isWhole = (target: ts.Node) => target.getText() === 'module.exports';
-    if (targets.some(isWhole)) {
-      replace();
+    // `module.exports = exports` gives the object that is there already.
+    if (targets.some(isWhole) && !isExports(value)) {
+      if (!ts.isObjectLiteralExpression(value) || !extend(value)) replace();
       table.whole = { value, at: [statement] };
     }
     if (rebinds) detached = false;
