@@ -110,7 +110,10 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     const later = (table.named.get(name) ?? []).filter(
       (each) => 'value' in each && start(each.at) > start(whole.at),
     );
-    return later.flatMap((each) => exportedValues(path, each, false))[0];
+    // What is added can be what another module adds, which can lead back here.
+    return guarded(`added ${path} ${name}`, undefined, () => {
+      return later.flatMap((each) => exportedValues(path, each, false))[0];
+    });
   }
 
   function exportedValues(path: string, exported: Exported, asType?: boolean): Value[] {

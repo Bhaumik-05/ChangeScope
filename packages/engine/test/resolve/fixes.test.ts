@@ -471,3 +471,22 @@ describe('a default export wrapped by a call other than `memo` or `forwardRef`',
     expect(unresolved).toEqual(['no-entity | u.js|function|run @ 2:store']);
   });
 });
+
+describe('modules that add each other’s names', () => {
+  it('ends, and the other links are unaffected', async () => {
+    const { links } = await found(
+      f('a.js', 'module.exports = {};', "module.exports.run = require('./b').run;"),
+      f('b.js', 'module.exports = {};', "module.exports.run = require('./a').run;"),
+      f('c.js', 'module.exports = function c() {};', "module.exports.run = require('./c').run;"),
+      f(
+        'u.js',
+        "const a = require('./a');",
+        "const c = require('./c');",
+        'function ok() {}',
+        'function go() { a.run(); c.run(); ok(); }',
+      ),
+    );
+
+    expect(links).toContain('CALLS u.js|function|go -> u.js|function|ok');
+  });
+});
