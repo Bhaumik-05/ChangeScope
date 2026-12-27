@@ -214,6 +214,7 @@ Each one can be checked by a test. Never renumber them.
 - `const p = import('./x')` without `await` is a promise, whatever F03's record says: `p.foo` is not linked to `foo` of the module.
 - Values passed through parameters, props or dependency injection are not followed. A function reached only that way has a link from where it is named, not from where it is called.
 - A function exported by CommonJS and called on a value of unknown type is counted as external: only `method` entities are candidates.
+- A property that is written anywhere counts, also by a test or a script that the code never loads. `deps.mailer = { send: jest.fn() }` in a test makes `deps.mailer.send()` in the application `ambiguous`, with no link.
 
 ## Open questions
 

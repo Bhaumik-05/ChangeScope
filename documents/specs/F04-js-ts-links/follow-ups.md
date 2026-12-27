@@ -22,6 +22,10 @@ reproduced.
 
 ## A missing link
 
+- **A test mock or an unrelated script removes a production link.** `deps.mailer = { send: jest.fn() }`
+  in a test file makes `deps.mailer.send()` of the application `ambiguous`, with `Smtp.send` as its
+  only candidate and no link. A script that writes the same property does the same. Property writes
+  are read from every file (`resolve/follow.ts`, `assignments`).
 - **`export default memo(forwardRef(Page))` is `no-entity`** in a file that renders it, though
   `memo(Page)` and `forwardRef(Page)` are each followed. One wrapper is read, not one inside
   another (`resolve/follow.ts`).

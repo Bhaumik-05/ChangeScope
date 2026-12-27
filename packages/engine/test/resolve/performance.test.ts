@@ -14,8 +14,8 @@ async function timed(files: ReturnType<typeof file>[]) {
 }
 
 describe('time', () => {
-  it('for a variable set and used a thousand times', allowed, async () => {
-    const body = 'd = new A(); d.save(); '.repeat(1000);
+  it('for a variable set and used two thousand times', allowed, async () => {
+    const body = 'd = new A(); d.save(); '.repeat(2000);
     const { taken } = await timed([
       file('u.js', `class A { save() {} }\nexport function go() { let d = new A(); ${body}}\n`),
     ]);
