@@ -406,7 +406,18 @@ export function follower(following: Following) {
       if (ts.isBindingElement(node)) {
         const pattern = node.parent;
         const declared = pattern.parent;
-        if (!node.dotDotDotToken || !ts.isObjectBindingPattern(pattern)) return undefined;
+        if (!ts.isObjectBindingPattern(pattern)) return undefined;
+        // `const { users } = api` is still `users`, and has the members of what it takes.
+        if (!node.dotDotDotToken) {
+          const key = node.propertyName ?? node.name;
+          const constant = !!(ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const);
+          if (!constant || node.initializer || !ts.isIdentifier(key)) return undefined;
+          const whole = ts.isBindingElement(declared)
+            ? { node: declared }
+            : declared.initializer && evaluate(declared.initializer);
+          const held = whole && member(whole, key.text);
+          return held && member(held, name);
+        }
         const taken = pattern.elements.some((element) => {
           const key = element.propertyName ?? element.name;
           return element !== node && ts.isIdentifier(key) && key.text === name;

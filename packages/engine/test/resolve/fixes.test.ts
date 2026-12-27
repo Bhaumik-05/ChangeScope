@@ -733,3 +733,38 @@ describe('`module.exports =` that keeps the earlier exports', () => {
     expect(links).not.toContain('CALLS u.js|function|go -> m.js|function|a');
   });
 });
+
+describe('an object taken apart from an imported object', () => {
+  const files = (...body: string[]) => [
+    f('a.js', 'export function getAll() {}'),
+    f(
+      'c.js',
+      "import { getAll } from './a';",
+      'export const api = { users: { getAll }, deep: { users: { getAll } } };',
+    ),
+    f('u.js', "import { api } from './c';", ...body),
+  ];
+
+  it.each([
+    ['at the top of the file', 'const { users } = api;', 'users'],
+    ['under another name', 'const { users: people } = api;', 'people'],
+    ['two levels down', 'const { deep: { users } } = api;', 'users'],
+  ])('links a call on it, %s', async (_, taking, name) => {
+    const { links, external } = await found(
+      ...files(taking, `export function go() { ${name}.getAll(); return ${name}; }`),
+    );
+
+    expect(links).toContain('CALLS u.js|function|go -> a.js|function|getAll');
+    expect(links).toContain(`REFERENCES u.js|function|go -> u.js|variable|${name}`);
+    expect(external).toBe(0);
+  });
+
+  it('links a call on it inside a function', async () => {
+    const { links, external } = await found(
+      ...files('export function go() { const { users } = api; users.getAll(); }'),
+    );
+
+    expect(links).toContain('CALLS u.js|function|go -> a.js|function|getAll');
+    expect(external).toBe(0);
+  });
+});
