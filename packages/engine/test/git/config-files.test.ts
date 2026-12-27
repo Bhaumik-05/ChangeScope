@@ -315,7 +315,7 @@ describe('the text of files (AC13)', { timeout: 60_000 }, () => {
     const snapshot = await snapshotOf(files);
     const index = assembleIndex({
       snapshot,
-      parse: { entities: [], limitations: [], records: undefined },
+      parse: { entities: [], limitations: [], files: [] },
       resolvers: [],
     });
 

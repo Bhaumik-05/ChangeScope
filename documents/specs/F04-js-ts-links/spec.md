@@ -1,7 +1,9 @@
 # F04 — JS/TS links with evidence
 
-**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+Approved: spec, dhruvrajsinh9765, 2026-12-26
 Approved: spec, Raj Mevawala, 2026-12-26
+Approved: plan, Bhaumik-05, 2026-12-26
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 supplies the input in a real run but has no spec yet; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -50,7 +52,7 @@ A link to another file needs a chain of `import`, `require` or `export` from the
 | The binding leads to | Result |
 | --- | --- |
 | An entity | A dependency |
-| A parameter, a local variable, or a property that is not an entity | Nothing |
+| A parameter, a local variable, or a property that is not an entity | Nothing. This row does not apply to method calls, which follow "Calls with no proven target". |
 | A module-level or exported declaration that has no entity (a syntax error inside it, or a form F03 does not make) | Unresolved, `no-entity` |
 | A library, the runtime or the browser | External |
 
@@ -84,7 +86,7 @@ For each name, `imported` is looked up in the module and then each of `members` 
 
 Two `export * from` that give the same name, and two packages of the repository with the same `name`, are unresolved `ambiguous` with the candidates.
 
-**An export with no entity of its own** is still followed into. With `export default { createOrder, getOrders }`, `export default new OrderService()` or `export default { list() {} }`, a member used by the importer links to the function or method it leads to. Only when the value itself is used, or a member leads to no entity, is it `no-entity`, as with `export default connect(mapState)(Page)`.
+**An export with no entity of its own** is still followed into. With `export default { createOrder, getOrders }`, `export default new OrderService()` or `export default { list() {} }`, a member used by the importer links to the function or method it leads to. Only when the value itself is used, or a member leads to no entity, is it `no-entity`, as with `export default connect(mapState)(Page)`. When the exported value is a member that leads to no entity, read from a module-level entity, as in `export default slice.reducer` or `module.exports = slice.reducer`, the export stands for that entity: each use of it is a `REFERENCES` to it, also when it is called.
 
 F03 records no name for `module.exports = require('./x')` or `module.exports = { User: require('./User') }`. F04 reads these two forms itself and follows them like other re-exports.
 
@@ -212,6 +214,7 @@ Each one can be checked by a test. Never renumber them.
 - `const p = import('./x')` without `await` is a promise, whatever F03's record says: `p.foo` is not linked to `foo` of the module.
 - Values passed through parameters, props or dependency injection are not followed. A function reached only that way has a link from where it is named, not from where it is called.
 - A function exported by CommonJS and called on a value of unknown type is counted as external: only `method` entities are candidates.
+- A property that is written anywhere counts, also by a test or a script that the code never loads. `deps.mailer = { send: jest.fn() }` in a test makes `deps.mailer.send()` in the application `ambiguous`, with no link.
 
 ## Open questions
 

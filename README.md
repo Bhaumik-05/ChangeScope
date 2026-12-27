@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02) and parsing and entities (F03) are complete and verified, and graph indexing (F05) is being built.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02) and parsing and entities (F03) and graph indexing (F05) are complete and verified, and JavaScript/TypeScript links (F04) are merged but still being built.
 
 ## Timeline
 
@@ -14,7 +14,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
-| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); graph indexing (F05) | 🚧 In progress |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05) | 🚧 In progress |
 
 ### Week 3 (18–26 December)
 
@@ -23,7 +23,8 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F01 Foundation (verified, macOS not tested):** pnpm workspace with import rules and CI, shared index and report contracts, `runner index` command, `mern-orders` fixture with its expected result, and toolchain tests.
 - **F02 Git ingestion (verified):** revision resolution with the merge base, the files of one commit with their types, packages, roles and skip reasons, and changed files with their hunks, all read from Git without checkout. Remote repositories are not supported yet.
 - **F03 Parsing and entities (verified):** spec and plan approved; all 9 build tasks done, covering JavaScript/TypeScript declarations, React components and hooks, signatures and complexity, content hashes, CSS, HTML, and import/export records, followed by fixes from several rounds of verification.
-- **F05 Graph indexing (in progress):** spec, plan and ADR 0003; input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and the `runIndexing` pipeline.
+- **F04 JavaScript/TypeScript links (in progress):** imports, calls and references between `.js`, `.jsx`, `.ts` and `.tsx` entities, with evidence.
+- **F05 Graph indexing (verified):** input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and indexing of a real commit, which the runner prints.
 
 ## Documentation
 
@@ -64,7 +65,7 @@ To try the internal runner on this repository:
 pnpm --silent runner index . --ref HEAD
 ```
 
-Analysis is not implemented yet, so it prints an empty index with a `NOT_IMPLEMENTED` note.
+It prints the index of the commit as JSON: its files, entities, links, unresolved references and diagnostics. It only reads from Git and runs nothing from the repository. Links through styles, Express routes, HTTP clients and MongoDB are not found yet, and there is no impact analysis yet.
 
 | Folder | Holds |
 | --- | --- |

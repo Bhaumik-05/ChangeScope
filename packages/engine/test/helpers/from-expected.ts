@@ -119,7 +119,7 @@ export function stagesFromExpected(
       configFiles: [],
       limitations: [],
     },
-    parse: { entities, limitations: [], records: undefined },
+    parse: { entities, limitations: [], files: [] },
     resolvers: [{ dependencies, unresolvedReferences: [], externalCallCount: 0, limitations: [] }],
   };
 }
