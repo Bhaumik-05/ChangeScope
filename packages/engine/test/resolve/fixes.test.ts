@@ -606,3 +606,53 @@ describe('two types that a value takes in other ways', () => {
     expect(unresolved).toEqual([]);
   });
 });
+
+describe('a plain value taken apart from an imported object', () => {
+  const config = f(
+    'c.js',
+    'export const config = { port: 3000, list: [1], run: () => {} };',
+    'export default config;',
+    'export class Client { timeout = 5; }',
+    'export const client = new Client();',
+  );
+
+  it.each([
+    ['a default import', "import config from './c';"],
+    ['a named import', "import { config } from './c';"],
+    ['`require`', "const { config } = require('./c');"],
+  ])('is still the local variable, for %s', async (_, taking) => {
+    const { links, unresolved } = await found(
+      config,
+      f(
+        'u.js',
+        taking,
+        'const { port, list, run } = config;',
+        'export function go() { list.push(1); run(); return port; }',
+      ),
+    );
+    const fromGo = links
+      .filter((link) => link.split(' ')[1] === 'u.js|function|go')
+      .map((link) => link.split(' -> ')[1]);
+
+    expect(fromGo.sort()).toEqual([
+      'c.js|method|config.run',
+      'u.js|variable|list',
+      'u.js|variable|port',
+    ]);
+    expect(unresolved.filter((each) => each.includes('function|go'))).toEqual([]);
+  });
+
+  it('is still the local variable, for a field of an instance', async () => {
+    const { links } = await found(
+      config,
+      f(
+        'u.js',
+        "import { client } from './c';",
+        'const { timeout } = client;',
+        'export function go() { return timeout; }',
+      ),
+    );
+
+    expect(links).toContain('REFERENCES u.js|function|go -> u.js|variable|timeout');
+  });
+});

@@ -332,12 +332,14 @@ export function follower({ checker, sourceFile, pathOf, resolve, isExternal }: F
     if (!value) return undefined;
     if ('module' in value) return [value];
     const { node } = value;
+    // A property or field that holds a plain value has no entity: the binding is linked instead.
+    const holds =
+      ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node)
+        ? node.initializer && unwrap(node.initializer)
+        : node;
     const declared =
-      ts.isVariableDeclaration(node) ||
-      ts.isPropertyAssignment(node) ||
-      ts.isClassElement(node) ||
-      ts.isFunctionLike(node) ||
-      ts.isClassLike(node);
+      !!holds &&
+      (ts.isVariableDeclaration(holds) || ts.isFunctionLike(holds) || ts.isClassLike(holds));
     return declared ? [value] : undefined;
   }
 
