@@ -1,6 +1,6 @@
 # F05 — Graph, in-memory store and indexing
 
-**Status:** Verified <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Shipped <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, dhruvrajsinh9765, 2026-12-25
 Approved: spec, Raj Mevawala, 2026-12-27

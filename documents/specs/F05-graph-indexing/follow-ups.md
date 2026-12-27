@@ -19,7 +19,6 @@ is given.
 
 ## Small things
 
-- `CLAUDE.md`, "Layout", says "F05 up to T9". T10 and T11 are done too.
 - `pnpm check` prints one lint warning, `noTemplateCurlyInString` in
   `packages/engine/test/parse/round2.test.ts:129`. It is F03's test.
 - AC16 to AC18 call `main()` in process. The `pnpm --silent runner` wiring is tested separately in

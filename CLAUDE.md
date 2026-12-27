@@ -38,7 +38,7 @@ Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01 to F04 and F05 up to T9:
+What exists after F01 to F05:
 
 | Path | Holds |
 | --- | --- |
