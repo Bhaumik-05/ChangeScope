@@ -32,20 +32,20 @@ You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinn
 | `pnpm test` | All tests |
 | `pnpm test packages/contracts/test/index-types.test.ts` | One test file |
 | `pnpm test -t "turns CRLF into LF"` | Tests whose name matches |
-| `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. For now it prints an empty index with `NOT_IMPLEMENTED`; F05 Part B wires in the real stages. |
+| `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. It prints the index of the commit; styles, Express, HTTP and MongoDB links come with F10 and F11. |
 
 Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01, F02, F03 and F05 Part A:
+What exists after F01 to F05:
 
 | Path | Holds |
 | --- | --- |
 | `packages/contracts/` | Zod schemas and types: index, report, positions, keys and errors |
-| `packages/engine/` | The analysis engine. `indexRepository` still returns the empty index until F05 Part B |
+| `packages/engine/` | The analysis engine. `indexRepository` runs F02, F03 and the F04 resolver |
 | `packages/engine/src/git/` | F02: `resolveRevisions` (with the merge base), `readSnapshot` (the files of one commit with their types, packages, roles, layers, skip reasons and configuration files) and `readDiff` (changed files and hunks), all read from Git without checkout |
-| `packages/engine/src/parse/` | F03: `parseSources` (async) turns the files of one revision into entities, limitations and per-file records, and `enclosingEntity` finds what holds a position. It is not yet wired into `runIndexing`, whose parse stage is synchronous (F05 Part B) |
+| `packages/engine/src/parse/` | F03: `parseSources` (async) turns the files of one revision into entities, limitations and per-file records, and `enclosingEntity` finds what holds a position. `indexRepository` runs it as the parse stage |
 | `packages/engine/src/pipelines/` | Stage types, `assembleIndex` (checks, drops bad edges, merges, sorts) and `runIndexing`, which take their stages as arguments |
 | `packages/engine/src/graph/` | `buildGraph` and `DependencyGraph`, `neighbours`, `GraphStore` and the in-memory store. It may not import `node:`, network or database packages, `apps` or other engine folders |
 | `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |

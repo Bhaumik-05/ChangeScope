@@ -69,9 +69,12 @@ function fakes(): Fakes {
         seen.snapshotRequest = req;
         return data.snapshot;
       },
-      parse: (snapshot) => {
+      parse: async (snapshot) => {
         calls.push('parse');
         seen.parseInput = snapshot;
+        // Later than any synchronous step, so a resolver that did not wait would be recorded first.
+        await new Promise((done) => setImmediate(done));
+        calls.push('parsed');
         return data.parse;
       },
       resolvers: Object.entries(groups).map(([name, types]) => resolver(name, types)),
@@ -89,6 +92,7 @@ describe('runIndexing with fake stages (AC13)', () => {
     expect(calls).toEqual([
       'snapshot',
       'parse',
+      'parsed',
       'resolver:js',
       'resolver:styles',
       'resolver:server',
@@ -142,9 +146,7 @@ describe('runIndexing with fake stages (AC13)', () => {
       [
         'parse',
         (f) => {
-          f.stages.parse = () => {
-            throw boom;
-          };
+          f.stages.parse = () => Promise.reject(boom);
         },
         ['snapshot'],
       ],
@@ -159,7 +161,7 @@ describe('runIndexing with fake stages (AC13)', () => {
             f.stages.resolvers[2] as Resolver,
           ];
         },
-        ['snapshot', 'parse', 'resolver:js'],
+        ['snapshot', 'parse', 'parsed', 'resolver:js'],
       ],
     ];
     for (const [name, change, ran] of cases) {
@@ -193,10 +195,10 @@ describe('runIndexing with limitations and without files (AC14)', () => {
       };
     };
     const parse = stages.parse;
-    stages.parse = (given) => {
+    stages.parse = async (given) => {
       expect(given.parsable.every((f) => f.text.includes(MARKER))).toBe(true);
       return {
-        ...parse(given),
+        ...(await parse(given)),
         limitations: [
           { code: 'PARSE_ERROR', message: 'Syntax error.', path: 'client/src/b.ts' },
           {
@@ -230,7 +232,7 @@ describe('runIndexing with limitations and without files (AC14)', () => {
         configFiles: [],
         limitations: [limitation],
       }),
-      parse: () => ({ entities: [], limitations: [], records: undefined }),
+      parse: async () => ({ entities: [], limitations: [], files: [] }),
       resolvers: [
         () => ({
           dependencies: [],
@@ -253,7 +255,7 @@ describe('runIndexing with limitations and without files (AC14)', () => {
     const [js, ...more] = stages.resolvers;
     stages.resolvers = [(input) => ({ ...(js as Resolver)(input), limitations: [note] }), ...more];
     const index = await runIndexing(stages, request);
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(6);
     expect(index.diagnostics).toEqual([note]);
   });
 });
@@ -303,7 +305,7 @@ describe('runIndexing with an awaited snapshot stage (F02 AC18, AC13)', () => {
 });
 
 describe('the engine entry point', () => {
-  it('exports runIndexing and leaves indexRepository as F01 made it', () => {
+  it('exports runIndexing and indexRepository', () => {
     expect(typeof engine.runIndexing).toBe('function');
     expect(typeof engine.indexRepository).toBe('function');
   });

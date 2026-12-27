@@ -269,7 +269,7 @@ describe('buildGraph of an empty index', () => {
       configFiles: [],
       limitations: [],
     },
-    parse: { entities: [], limitations: [], records: undefined },
+    parse: { entities: [], limitations: [], files: [] },
     resolvers: [],
   };
 

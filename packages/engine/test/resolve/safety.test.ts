@@ -51,7 +51,7 @@ async function index(files: ParseFile[], configs: ConfigFile[]) {
       configFiles: configs,
       limitations: [],
     },
-    parse: { entities: parsed.entities, limitations: parsed.limitations, records: parsed.files },
+    parse: { entities: parsed.entities, limitations: parsed.limitations, files: parsed.files },
     resolvers: [output],
   });
   return { output, assembled, json: JSON.stringify(assembled) };
