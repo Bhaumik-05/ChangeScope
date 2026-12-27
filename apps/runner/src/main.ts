@@ -29,16 +29,16 @@ function parseIndexArguments(args: string[]): { path: string; ref: string } {
 }
 
 /** The whole command, as a function: arguments in, exit code and output out. */
-export function main(
+export async function main(
   argv: string[],
   options: { cwd?: string; indexRepository?: Steps['indexRepository'] } = {},
-): RunResult {
+): Promise<RunResult> {
   try {
     const [command, ...rest] = argv;
     if (command !== 'index') throw new ChangeScopeError('INVALID_ARGUMENTS', usage);
     const { path, ref } = parseIndexArguments(rest);
     const run = options.indexRepository ?? indexRepository;
-    const index = run(resolve(options.cwd ?? process.cwd(), path), ref);
+    const index = await run(resolve(options.cwd ?? process.cwd(), path), ref);
     return { exitCode: 0, stdout: `${JSON.stringify(index, null, 2)}\n`, stderr: '' };
   } catch (error) {
     // Only a ChangeScopeError has a message that is safe to show. Anything else may hold a path.

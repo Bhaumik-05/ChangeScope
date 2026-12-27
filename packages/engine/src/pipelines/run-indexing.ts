@@ -9,7 +9,7 @@ import type { IndexRequest, ResolverOutput, Stages } from './stages.ts';
  */
 export async function runIndexing(stages: Stages, request: IndexRequest): Promise<RepositoryIndex> {
   const snapshot = await stages.snapshot(request);
-  const parse = stages.parse(snapshot);
+  const parse = await stages.parse(snapshot);
   const outputs: ResolverOutput[] = [];
   for (const resolve of stages.resolvers) {
     outputs.push(resolve({ snapshot, parse, earlier: [...outputs] }));

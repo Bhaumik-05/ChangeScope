@@ -1,22 +1,37 @@
 import type { RepositoryIndex } from '@cs/contracts';
-import { resolveCommit } from '../git/resolve.ts';
-import { ENGINE_VERSION } from '../version.ts';
+import { readSnapshot } from '../git/snapshot.ts';
+import { parseSources } from '../parse/parse-sources.ts';
+import { runIndexing } from './run-indexing.ts';
+import type { Resolver, Stages } from './stages.ts';
 
-/** Resolves the ref and returns an empty index. F02 replaces the empty part with the real files. */
-export function indexRepository(repositoryPath: string, ref: string): RepositoryIndex {
+/**
+ * The stages on real data: F02, F03 and the F04 resolver. F10 and F11 add their resolvers here.
+ * The F04 resolver is loaded only now, so that importing the engine does not load the TypeScript
+ * compiler.
+ */
+async function defaultStages(): Promise<Stages> {
+  const { resolveScripts } = await import('../resolve/resolve-scripts.ts');
+  const scripts: Resolver = ({ snapshot, parse }) =>
+    resolveScripts({
+      commitSha: snapshot.commitSha,
+      files: snapshot.files,
+      parsable: snapshot.parsable,
+      packages: snapshot.packages,
+      configs: snapshot.configFiles,
+      parsed: parse,
+    });
   return {
-    commitSha: resolveCommit(repositoryPath, ref),
-    engineVersion: ENGINE_VERSION,
-    files: [],
-    entities: [],
-    dependencies: [],
-    unresolvedReferences: [],
-    externalCallCount: 0,
-    diagnostics: [
-      {
-        code: 'NOT_IMPLEMENTED',
-        message: 'Reading the files of a revision is not implemented yet.',
-      },
-    ],
+    snapshot: ({ repositoryPath, ref }) => readSnapshot(repositoryPath, ref),
+    parse: ({ commitSha, packages, parsable }) =>
+      parseSources({ commitSha, packages, files: parsable }),
+    resolvers: [scripts],
   };
+}
+
+/** The index of one revision of a repository (FR-16). */
+export async function indexRepository(
+  repositoryPath: string,
+  ref: string,
+): Promise<RepositoryIndex> {
+  return runIndexing(await defaultStages(), { repositoryPath, ref });
 }
