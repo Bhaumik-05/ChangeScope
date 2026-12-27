@@ -26,8 +26,10 @@ licence = "MIT"
 [[repositories]]
 name = "growthbook/growthbook"
 head = "4ec5b24dbf891c86e959e79a9dd8ac0299a09875"
-# No licence is recorded yet, so this repository is rejected. Its LICENSE file is mixed:
-# MIT Expat, except for the enterprise folders, which have a licence of their own.
+# LICENSE at the pinned head, checked by Claude Code on 27 December 2026, not read by a developer:
+# MIT Expat, except packages/back-end/src/enterprise, packages/front-end/enterprise and
+# packages/shared/src/enterprise (GrowthBook Enterprise License) and third-party components.
+licence = "MIT"
 
 [[repositories]]
 name = "overleaf/overleaf"

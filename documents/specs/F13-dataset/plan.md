@@ -97,7 +97,16 @@ Each task is one commit and leaves `pnpm check` and, from T1, `pnpm check:py` pa
 - [x] **T8** Failures and resuming: `ISSUE_UNKNOWN`, `labels.partial`, exit codes, accepting unknowns, rate limit, an interrupted run (also inside a cache line). The label-rule version and the ignore list are part of the cache key. Test: `test_resume.py`. Covers: AC10, AC24, AC11 (issue half)
 - [x] **T9** Confidentiality: a full run, a failing run and a rate-limited run with marker strings as token, author, email, message, issue text, pull request body and source. Every output, cache and log file is searched for them, and so is the terminal output. Test: `test_confidentiality.py`. Covers: AC12
 - [ ] **T10** The real configuration (`datasets/v1/config.toml`): five repositories, pinned SHAs, cut-off, licences, and formatting commits found by looking at the commits blamed by the most fixes. Then label idurar and VRMS for gate G1, twice, and compare the files. Record counts and times here, and label the other three if the time allows. A developer judges 20 random commits labelled `1` from idurar and VRMS; if more than a third are wrong, stop and revise the label rules (see "Riskiest assumption"). Record the result here. Update `CLAUDE.md`. Test: the two runs are byte-identical and at least 100 commits are labelled. Covers: AC10 (on real data), gate G1
-  - **Developer check pending** (26 December 2026): 1 of 20 rows is judged in `services/intelligence/datasets/v1/early_check.csv`. `early_check_ai.csv` is an AI pre-check, not a developer check: it does not count towards this task or AC17. T10 stays open.
+  - **Gate G1 run** (26 December 2026, Windows, Git 2.52.0): both runs exit 0 and are byte-identical, `labels.jsonl` and summary (labels SHA-256 `07257622b4d4…`). No unknown lookup, no blame failure. 2,344 rows, 817 labelled `1`, so the 100 commits of G1 are passed.
+
+    | Repository | Eligible | Fixes | Labelled `1` | Fixes that only add lines |
+    | --- | --- | --- | --- | --- |
+    | idurar | 877 | 302 | 422 (48%) | 19 |
+    | VRMS | 1,467 | 423 | 395 (27%) | 19 |
+
+    Times: 145 s for the first run, with message fixes already traced; 245 s for the second, with only the GitHub answers cached.
+  - **WARNING: the developer check of 20 labels is NOT done** (1 of 20 rows judged, in `services/intelligence/datasets/v1/early_check.csv`). The AI pre-check (`early_check_ai.csv`) found **9 of 20 wrong, over the limit of 7**. It is not a developer check and does not count towards this task or AC17. The developer check, and any rule changes it calls for, must happen before Part B.
+  - **Paused** (27 December 2026) until the features Part B depends on are done. Also open: the run over all five repositories is unfinished (`services/intelligence/data/cache` lets it resume), so LibreChat, GrowthBook and Overleaf have no recorded counts and their formatting commits are not looked for. GrowthBook's licence was recorded from its `LICENSE` file by Claude Code, not read by a developer.
 
 **Part B** (T11 to T13 after F02 is Shipped, T14 to T16 after F12 is Shipped)
 
