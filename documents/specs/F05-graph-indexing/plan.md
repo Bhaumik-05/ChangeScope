@@ -58,7 +58,7 @@ Each task is one commit and leaves `pnpm check` passing. Branch `bhaumik/F05-gra
 - [x] **T8** Add the new engine folders to the layout table in `CLAUDE.md` and mark the Part A commands. Test: `pnpm check` on a clean checkout. Covers: none (documentation)
 - [x] **T9** (needs F02 and F03 Shipped and F04 merged into main) Default stages call F02, F03 and the F04 resolver; `indexRepository` returns the real index with no `NOT_IMPLEMENTED`; update `apps/runner/test/index.test.ts` and `mern-orders.test.ts`. Re-read the F02 to F04 specs first and change the stage types if they differ. Test: `apps/runner/test/mern-orders.test.ts` — the key and row difference from `expected.json` is exactly the table in the spec. Covers: AC16
 - [x] **T10** One commit with all six extensions, indexed alone. Test: `apps/runner/test/six-extensions.test.ts`. Covers: AC17
-- [ ] **T11** Same repository twice from two folders gives identical bytes; a syntax error in one file gives `PARSE_ERROR` and the graph of the rest. Test: `apps/runner/test/determinism.test.ts`. Covers: AC18
+- [x] **T11** Same repository twice from two folders gives identical bytes; a syntax error in one file gives `PARSE_ERROR` and the graph of the rest. Test: `apps/runner/test/determinism.test.ts`. Covers: AC18
 
 Coverage: AC1 T4; AC2 T4; AC3 T2, T4, T5; AC4 T4, T5; AC5 T1, T5; AC6 T4, T5, T6; AC7 T2; AC8 T2; AC9 T6; AC10 T6; AC11 T5; AC12 T5; AC13 T7; AC14 T7; AC15 T3; AC16 T9; AC17 T10; AC18 T11.
 
