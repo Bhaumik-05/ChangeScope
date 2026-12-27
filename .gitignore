@@ -4,3 +4,8 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# F13: clones, caches and dataset files are never committed.
+services/intelligence/data/
+.venv/
+__pycache__/

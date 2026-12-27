@@ -11,6 +11,7 @@
     "lint": "biome check",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "check:py": "uv run --directory services/intelligence --locked ruff check && uv run --directory services/intelligence --locked ruff format --check && uv run --directory services/intelligence --locked mypy && uv run --directory services/intelligence --locked pytest",
     "runner": "tsx apps/runner/src/index.ts"
   },
   "devDependencies": {

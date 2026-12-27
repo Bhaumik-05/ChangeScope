@@ -1,0 +1,37 @@
+# F13 dataset, version 1: the repositories of SRS §4.6 and the commit each is read up to.
+# Heads were pinned from full clones made on 26 December 2026.
+# Fix words and bug labels are the builder's defaults.
+
+cut_off = 2026-12-26T00:00:00Z
+
+[[repositories]]
+name = "idurar/idurar-erp-crm"
+head = "56fab8b91b0a8e5d4d2a70a1947af5ecc04c3b6c"
+licence = "AGPL-3.0"
+
+[[repositories]]
+name = "hackforla/VRMS"
+head = "7b323061d65411ac884ea71522c01effb03eccb8"
+licence = "AGPL-3.0"
+ignore_revs = [
+  # "Run prettier on all auth related work": its 9 changed code files differ only in style.
+  "ebec46348ec6001a83f9fe09839bf9a3b4684a68",
+]
+
+[[repositories]]
+name = "danny-avila/LibreChat"
+head = "94707095c46a8b656f3a0e37ea8829fc5dbababe"
+licence = "MIT"
+
+[[repositories]]
+name = "growthbook/growthbook"
+head = "4ec5b24dbf891c86e959e79a9dd8ac0299a09875"
+# LICENSE at the pinned head, checked by Claude Code on 27 December 2026, not read by a developer:
+# MIT Expat, except packages/back-end/src/enterprise, packages/front-end/enterprise and
+# packages/shared/src/enterprise (GrowthBook Enterprise License) and third-party components.
+licence = "MIT"
+
+[[repositories]]
+name = "overleaf/overleaf"
+head = "e039ad26c5bf5422eb57b89fc7e57c75055e631d"
+licence = "AGPL-3.0"
