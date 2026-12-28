@@ -206,7 +206,7 @@ These are for those features. Nothing here edits them or the SRS.
 | Where | Change |
 | --- | --- |
 | F05 | A comparison needs the parse records and texts of a revision beside its index. `indexRepository` returns only the index, and must keep doing so for the runner. The F06 plan decides how the stage results are handed over; the texts still never reach the index. |
-| F07 | Does not spread from a file whose only detail kind is `renamed` and that has no fallback reason. Spreads from a file with a fallback reason, on whichever side has an ID. **Continues from an affected method of a class component to the component**, because no link does. How is undecided (open question 5). Two changed entities can share a `key`, and `Impact.causedBy` holds keys, so F07 decides how to keep such causes apart. |
+| F07 | Does not spread from a file whose only detail kind is `renamed` and that has no fallback reason. Spreads from a file with a fallback reason, on whichever side has an ID. **Continues from an affected method of a class component to the component**, because no link does. How is undecided (open question 5). Two changed entities can share a `key`, and `Impact.causedBy` holds keys, so F07 decides how to keep such causes apart. When a changed entity is a candidate of an unresolved reference, F07 decides whether to report that caller as a limitation. FR-20 excludes unresolved candidates from traversal, so it must not become an impact. |
 | F08 | Lists unresolved references of the head index, among them imports of a renamed file's old path. |
 | F11 | **Run the `mern-orders` comparison again** and get the `schema` entity `OrderSchema` that `expected.json` lists, `modified` with `schema`, in place of the `variable`. Decide what the hash of an endpoint covers. An endpoint can disappear because the file that *mounts* its router was not read; it must not then be called deleted (open question 4). |
 
@@ -269,6 +269,7 @@ Each one can be checked by a test. Never renumber them.
 - A component from a library has no `RENDERS` link, so starting to use one is `markup` without `component-use`.
 - What F03 lists as changing a hash without a change in meaning, or the reverse, applies here too.
 - Git decides what is a rename. Below 50% similarity, or past its rename limit, the file is deleted and added, with all its entities.
+- A changed Mongoose schema method or static, such as `userSchema.methods.matchPassword`, is reported as `modified`, but its callers have only an `unknown-receiver` unresolved reference (F04), so impact does not reach them.
 
 ## Open questions
 
