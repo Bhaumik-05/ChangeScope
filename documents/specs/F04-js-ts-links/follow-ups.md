@@ -3,22 +3,11 @@
 Found by verification on 2026-12-26 and left as they are, by the developer's decision. Each was
 reproduced.
 
-## Wrong links
-
-- **A later spread that overrides a property is ignored.** With `const o = { send: real }` and
-  `const api = { send: fake, ...o }`, `api.send()` links to `fake`; `real` is what runs.
-- **A nested export target is read as an export.** `module.exports.defaults.find = helper` makes
-  `import { find }` of that module link to `helper`, though it exports no `find`
-  (`resolve/exports.ts`).
-
 ## A crash
 
-- **A long chain of aliases overflows the stack.** `export const a1 = a0;` repeated 3,000 times,
-  then `a3000.go()`, throws `RangeError` and fails the whole revision. A chain of 300 works. The
-  limit on how deeply a file is nested does not cover it, and hand-written code is unlikely to
-  reach it.
-- **A choice with thousands of parts overflows the stack**, `a || a || …` with 3,000 terms. It is
-  thrown inside the TypeScript compiler, which the limit on nesting does not cover.
+- **A chain of about 1,500 files that each import the next overflows the stack** inside the
+  TypeScript compiler, which reads imports by recursion, and fails the whole revision. Found on
+  2026-12-28 with a generated project; no single file is at fault, so none can be left out.
 
 ## A missing link
 
@@ -26,15 +15,11 @@ reproduced.
   in a test file makes `deps.mailer.send()` of the application `ambiguous`, with `Smtp.send` as its
   only candidate and no link. A script that writes the same property does the same. Property writes
   are read from every file (`resolve/follow.ts`, `assignments`).
-- **`export default memo(forwardRef(Page))` is `no-entity`** in a file that renders it, though
-  `memo(Page)` and `forwardRef(Page)` are each followed. One wrapper is read, not one inside
-  another (`resolve/follow.ts`).
 
 ## A wrong reason
 
-- **`Object.assign(module.exports, { a })` is not read.** Taking `a` from that module is
-  `unknown-export`, though the module exports it, and a use of it is counted as external. Since
-  missing members of a module taken whole are reported, `m.a()` is `unknown-export` too.
+- **`Object.assign(module.exports, x)` is read only when `x` is an object literal.** With
+  `require('./a')`, a variable or a spread, taking a name that it adds is `unknown-export`.
 
 ## A choice to revisit
 

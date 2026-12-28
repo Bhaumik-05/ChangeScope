@@ -67,9 +67,11 @@ export function takesByName(declaration: ts.Declaration): boolean {
   return true;
 }
 
-/** `module.exports`, `module.exports.x` or `exports.x`. */
+/** `module.exports`, `module.exports.x` or `exports.x`; not `exports.x.y`, a property of an export. */
 export const isExportTarget = (node: ts.Expression): node is ts.PropertyAccessExpression =>
-  ts.isPropertyAccessExpression(node) && /^(module\.exports|exports)(\.|$)/.test(node.getText());
+  ts.isPropertyAccessExpression(node) &&
+  (node.getText() === 'module.exports' ||
+    /^(module\.exports|exports)$/.test(node.expression.getText()));
 
 export const wrappers = new Set(['memo', 'forwardRef', 'React.memo', 'React.forwardRef']);
 

@@ -44,7 +44,7 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | Conditions in `exports`, such as `import` and `types` | The first target, in written order, that is a file of the repository |
 | `extends` with the name of a package | Followed for a package of the repository; any other is `CONFIG_NOT_READ` |
 | The nearest `tsconfig.json` or `jsconfig.json` cannot be read | No aliases; a configuration higher up is not used instead |
-| A file nested more than 500 levels, which would overflow the compiler and fail the whole revision | Left out like a file F03 gave no entities, with `PARSE_ERROR`; a chain of operators counts as one level |
+| A file nested more than 500 levels, which would overflow the compiler and fail the whole revision | Left out like a file F03 gave no entities, with `PARSE_ERROR`; a chain of operators counts as one level, but each `\|\|`, `&&` and `??` counts. So is a file with more than 400 variables set from one another, `const b = a; const c = b;`. A file where the compiler overflows all the same is left out too, and the others are resolved again |
 | `handlers['create']()`, a literal in brackets | Treated as computed: `computed-member` |
 | A call of a name that a module of the project passes on from a package, such as through `export * from 'lodash'` | External, as for the package itself: through any number of modules, ES or CommonJS. A name that no module of the project declares is taken to come from the package |
 
@@ -91,6 +91,9 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | Second verification: a value of two types was linked to one when the variable is in another file, when a property is set again, from this or another file, or when one type has the member as a field | `ambiguous` |
 | Second verification: a plain value taken apart from an imported object lost the links to the local variable | Linked to the variable |
 | Second verification: writing a property of a required module, and `hasOwnProperty` on it, were `unknown-export` | Nothing, and an external call |
+| Wrap-up: `module.exports.a.b = f` was read as the export `b`; `Object.assign(module.exports, { a })`, exports in a block and exports joined by commas were not read | Read as Node.js does. A name or a module that blocks can give several values is `ambiguous`, with no link |
+| Wrap-up: a later spread did not override a property; `memo(forwardRef(Page))` was `no-entity`; the calls on `let x; x = require(…)` were external | Followed |
+| Wrap-up: 3,000 chained variables or terms of `\|\|` failed the revision | The file is left out, with `PARSE_ERROR` |
 
 What was left is in [follow-ups.md](follow-ups.md).
 

@@ -207,7 +207,8 @@ Each one can be checked by a test. Never renumber them.
 
 ## Known limitations
 
-- What F03 does not record or make cannot be linked: functions of an object assigned to `exports.x`, exports inside a block, comma-joined export assignments, and a name assigned after its declaration (`let x; x = require(…)`). A use of such a target is `no-entity` or unresolved, never a link to something else. F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
+- What F03 does not record or make cannot be linked: functions of an object assigned to `exports.x`. A use of such a target is `no-entity` or unresolved, never a link to something else. F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
+- A variable that has a value before it is given a module, `let x = null; x = require(…)`, is not followed: `x.f()` is counted as external.
 - A project function called in a variable's declaration, `const total = compute()`, is called by the file, not by `total`, so users of `total` do not reach `compute` through calls.
 - `export default mongoose.model(…)` and `module.exports = mongoose.model(…)` have no entity, so until F11 makes the model entity, a schema change reaches no user of such a file through a symbol link. F11 must cover both forms.
 - Files that share names without `import` or `require`, such as classic scripts or ambient global types in a `.d.ts`, are not linked.
