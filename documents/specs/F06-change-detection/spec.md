@@ -1,6 +1,7 @@
 # F06 — Change detection
 
-**Status:** Draft <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+Approved: spec, Raj Mevawala, 2026-12-28
 **Requirements:** FR-18, FR-19. Touches NFR-02, NFR-04, NFR-06.
 **Depends on:** F02 (Shipped), F03 (Shipped). Uses the links of F04 (Shipped) and the index of F05 (Shipped).
 **Owner:** Dhruvraj
