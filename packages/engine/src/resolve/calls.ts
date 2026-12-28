@@ -9,10 +9,16 @@ export type CallOutcome =
   | { external: true }
   | { reason: 'unknown-receiver' | 'ambiguous' | 'computed-member'; candidates: string[] };
 
-export interface Calling extends Omit<Following, 'isExternal'> {
+export interface Calling extends Omit<Following, 'isExternal' | 'isTest'> {
   moduleOf(from: string, specifier: string): Module;
   named(name: ts.Identifier): Value[];
   evaluate(expression: ts.Expression): Value | undefined;
+  /** What a variable holds that is given a module after its declaration. */
+  opened(value: Value): Value;
+  /** The `require('m')` that a variable is given after its declaration. */
+  loadedLater(declaration: ts.Node): ts.Expression | undefined;
+  /** Whether a member can be one of several things, which is reported at the import. */
+  isEither(value: Value, name: string): boolean;
   /** Whether what is written is passed on from a package by modules of the project. */
   leadsOut(expression: ts.Expression): boolean;
   /** The entity of a value, when the file has a path of imports to it. */
@@ -49,7 +55,8 @@ export function callClassifier(calling: Calling) {
     const symbol = checker.getSymbolAtLocation(name);
     const first = symbol?.declarations?.[0];
     if (!symbol || !first || isGlobalName(symbol, name.getSourceFile(), pathOf)) return 'external';
-    const specifier = importedSpecifier(first);
+    const later = calling.loadedLater(first);
+    const specifier = later ? loadedModule(later) : importedSpecifier(first);
     if (specifier === undefined) return 'project';
     const module = moduleOf(from, specifier);
     if (module.kind === 'external' || leadsOut(name)) return 'external';
@@ -81,8 +88,10 @@ export function callClassifier(calling: Calling) {
     if (origin !== 'project') return origin === 'external' ? external : undefined;
 
     // A name that a module of the project does not export is reported at the import.
-    const base = evaluate(access.expression);
+    const held = evaluate(access.expression);
+    const base = held && calling.opened(held);
     if (base && 'module' in base && !isInherited(access.name)) return undefined;
+    if (base && calling.isEither(base, access.name.text)) return undefined;
 
     const either = calling.eitherOf(access.expression, access.name.text, from);
     if (either) return { reason: 'ambiguous', candidates: either };

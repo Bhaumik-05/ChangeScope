@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02) and parsing and entities (F03) and graph indexing (F05) are complete and verified, and JavaScript/TypeScript links (F04) are merged but still being built.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04) and graph indexing (F05) are complete and verified.
 
 ## Timeline
 
@@ -23,7 +23,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F01 Foundation (verified, macOS not tested):** pnpm workspace with import rules and CI, shared index and report contracts, `runner index` command, `mern-orders` fixture with its expected result, and toolchain tests.
 - **F02 Git ingestion (verified):** revision resolution with the merge base, the files of one commit with their types, packages, roles and skip reasons, and changed files with their hunks, all read from Git without checkout. Remote repositories are not supported yet.
 - **F03 Parsing and entities (verified):** spec and plan approved; all 9 build tasks done, covering JavaScript/TypeScript declarations, React components and hooks, signatures and complexity, content hashes, CSS, HTML, and import/export records, followed by fixes from several rounds of verification.
-- **F04 JavaScript/TypeScript links (in progress):** imports, calls and references between `.js`, `.jsx`, `.ts` and `.tsx` entities, with evidence.
+- **F04 JavaScript/TypeScript links (verified):** imports, calls, references, rendered components and hook uses between `.js`, `.jsx`, `.ts` and `.tsx` entities, with the source ranges that prove each one. What cannot be resolved is listed with a reason.
 - **F05 Graph indexing (verified):** input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and indexing of a real commit, which the runner prints.
 
 ## Documentation

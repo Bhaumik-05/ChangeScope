@@ -15,7 +15,7 @@ import { type Found, follower, isGlobalName, means, type Value } from './follow.
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
-import { importedSpecifier, isInherited, isSet, unwrap } from './syntax.ts';
+import { importedSpecifier, isInherited, isRequire, isSet, unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 import { type Explain, type Find, type Missing, type UseKind, usesIn } from './uses.ts';
 
@@ -139,12 +139,23 @@ function ownersOf(entities: readonly Entity[], path: string, at: Range, called: 
  * The dependencies between the JavaScript and TypeScript entities of one revision (FR-11, FR-13).
  * Nothing of the repository is executed or read from disk.
  */
-export function resolveScripts({
-  files: tree,
-  parsable,
-  configs,
-  parsed,
-}: ScriptInput): ResolverOutput {
+export function resolveScripts(input: ScriptInput): ResolverOutput {
+  // What `nestedTooDeeply` does not foresee, such as a chain through many files, still overflows
+  // the compiler. The files where it does are left out, and the others are resolved again, by a
+  // new compiler: one that overflowed can give wrong types.
+  const dropped = new Set<string>();
+  for (;;) {
+    const before = dropped.size;
+    const output = resolveWithout(dropped, input);
+    if (dropped.size === before) return output;
+  }
+}
+
+/** Adds each file that overflows the stack to `dropped`; then what it returns is not to be used. */
+function resolveWithout(
+  dropped: Set<string>,
+  { files: tree, parsable, configs, parsed }: ScriptInput,
+): ResolverOutput {
   const written = new Map(
     parsable.map((file) => [file.path, file.text.replace(/^\uFEFF/, '')] as const),
   );
@@ -153,7 +164,7 @@ export function resolveScripts({
     .filter((file) => scriptGrammars.has(file.grammar))
     .sort((a, b) => (a.path < b.path ? -1 : 1))
     .filter(({ path }) => {
-      if (!nestedTooDeeply(path, written.get(path) ?? '')) return true;
+      if (!dropped.has(path) && !nestedTooDeeply(path, written.get(path) ?? '')) return true;
       limitations.push({
         code: 'PARSE_ERROR',
         message: 'The file is nested too deeply to be analyzed.',
@@ -233,8 +244,10 @@ export function resolveScripts({
   }
   const reaches = reachable(imports);
 
+  const tests = new Set(tree.filter((file) => file.role === 'test').map((file) => file.path));
   const follow = follower({
     ...sources,
+    isTest: (path) => tests.has(path),
     resolve: scriptOf,
     isExternal: (from, specifier) => moduleOf(from, specifier).kind === 'external',
   });
@@ -329,6 +342,8 @@ export function resolveScripts({
     let receiver = unwrap(callee);
     while (ts.isPropertyAccessExpression(receiver) || ts.isElementAccessExpression(receiver)) {
       receiver = unwrap(receiver.expression);
+      // A module that is required here is not reported itself: only its members are used.
+      if (isRequire(receiver)) return false;
       const name = ts.isPropertyAccessExpression(receiver) ? receiver.name : receiver;
       if (find(name, false) !== undefined) return false;
       if (explain(name)?.reason === 'no-entity') return true;
@@ -341,6 +356,14 @@ export function resolveScripts({
     const noEntity: Missing = { reason: 'no-entity', candidates: [] };
     const lacks = lacksEntityFrom(from);
     return (name: ts.Node): Missing | undefined => {
+      if (isRequire(name)) {
+        const value = follow.evaluate(name);
+        if (!value) return undefined;
+        // The module itself can be several things, as `checkImports` reports for a binding.
+        const several = 'module' in value ? follow.wholesOf(value.module) : [];
+        const candidates = several.flatMap((each) => targetOf(each, from) ?? []);
+        return candidates.length > 0 ? { reason: 'ambiguous', candidates } : noEntity;
+      }
       if (!ts.isImportTypeNode(name)) return lacks(name) ? noEntity : undefined;
       const found = importedType(from, name);
       if (!Array.isArray(found)) return found;
@@ -367,7 +390,11 @@ export function resolveScripts({
             ? parent.left
             : undefined;
       if (owner === undefined) {
-        return !onlyTakenApart(name, from) && noneHasEntity(follow.named(name), from);
+        const values = follow.named(name);
+        if (onlyTakenApart(name, from) || !noneHasEntity(values, from)) return false;
+        // A member that can be several things is reported at the import, not on what has it.
+        const either = ts.isPropertyAccessExpression(parent) ? parent.name.text : undefined;
+        return either === undefined || !values.some((value) => isEither(value, either));
       }
       // A member of a value links or reports the value itself; a module has only its exports.
       const base = ts.isIdentifier(owner)
@@ -387,6 +414,14 @@ export function resolveScripts({
     const values = follow.choices(owner, name);
     const found = [...new Set(values.flatMap((value) => targetOf(value, from) ?? []))];
     return values.length > 1 && found.length > 0 ? found : undefined;
+  }
+
+  /** Whether a member of a value can be one of several things. */
+  function isEither(value: Value, name: string): boolean {
+    // Of a declaration or value, only what is added to `module.exports` can be several things.
+    if ('node' in value && value.assignedIn === undefined) return false;
+    const found = follow.step(value, name);
+    return found !== 'opaque' && !!found.conflict;
   }
 
   /** The `a` of `a.b.c`, or what else a chain of members starts at. */
@@ -417,17 +452,24 @@ export function resolveScripts({
     if (!ts.isIdentifier(root)) return;
     const declaration = sources.checker.getSymbolAtLocation(root)?.declarations?.[0];
     const specifier = declaration && importedSpecifier(declaration);
-    const record = files
-      .find((file) => file.path === from)
-      ?.imports.find(
-        (each) => each.specifier === specifier && each.names.some((n) => n.local === root.text),
-      );
+    const later = follow.loadedLater(declaration);
+    const range = later
+      ? rangeOf(later)
+      : files
+          .find((file) => file.path === from)
+          ?.imports.find(
+            (each) => each.specifier === specifier && each.names.some((n) => n.local === root.text),
+          )?.range;
     const source = fileEntity(from);
     const text = sources.sourceFile(from)?.text;
-    if (!record || !source || text === undefined) return;
+    if (!range || !source || text === undefined) return;
     const candidates = values.flatMap((value) => targetOf(value, from) ?? []);
-    report(reason, source.id, text, record.range, candidates);
+    report(reason, source.id, text, range, candidates);
   }
+
+  /** Whether a value has no entity, and an exported member stands for what it is read from. */
+  const isBorrowed = (value: Value) =>
+    'node' in value && value.readFrom !== undefined && ownEntity(value) === undefined;
 
   /** The names that lead to what an exported member is read from, not to an entity of its own. */
   const standing = new WeakSet<ts.Node>();
@@ -436,10 +478,7 @@ export function resolveScripts({
   function findFrom(from: string) {
     /** `onlyTarget` of what `name` leads to, noting a name that only stands for its target. */
     function targetNamed(name: ts.Node, values: readonly Value[]) {
-      const borrowed = values.some(
-        (v) => !('module' in v) && v.readFrom !== undefined && ownEntity(v) === undefined,
-      );
-      if (borrowed) standing.add(name);
+      if (values.some(isBorrowed)) standing.add(name);
       return onlyTarget(values, from);
     }
 
@@ -466,6 +505,10 @@ export function resolveScripts({
         const found = target === undefined ? undefined : follow.lookup(target, 'default', false);
         return found && found !== 'opaque' ? targetNamed(name, found.values) : undefined;
       }
+      if (isRequire(name)) {
+        const value = follow.evaluate(name);
+        return value && targetNamed(name, [value]);
+      }
       if (!ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return undefined;
       const parent = name.parent;
       const owner =
@@ -480,11 +523,12 @@ export function resolveScripts({
       // Nothing that is read from a global is linked, whatever type the compiler gives it.
       if (startsAtGlobal(owner) || follow.leadsNowhere(owner)) return undefined;
       if (ts.isExpression(owner) && eitherOf(owner, name.text, from)) return undefined;
-      const base = ts.isIdentifier(owner)
+      const held = ts.isIdentifier(owner)
         ? follow.named(owner, asType ? undefined : false)[0]
         : ts.isQualifiedName(owner)
           ? undefined
           : follow.evaluate(owner as ts.Expression);
+      const base = held && follow.opened(held);
       if (base && 'module' in base) {
         // A module's names are only those that it exports: the compiler is not asked.
         const found = follow.lookup(base.module, name.text, asType);
@@ -500,7 +544,17 @@ export function resolveScripts({
         }
         return found.conflict ? undefined : targetNamed(name, found.values);
       }
+      if (base && isEither(base, name.text)) {
+        const found = follow.step(base, name.text);
+        reportMember(from, owner, 'ambiguous', found === 'opaque' ? [] : found.values);
+        return undefined;
+      }
       const value = base && follow.member(base, name.text);
+      // A property that holds one, of an object with an entity, is a use of that object.
+      if (base && value && isBorrowed(value)) {
+        const known = typed(name, asType);
+        if (known !== undefined || ownEntity(base) !== undefined) return known;
+      }
       return (value && targetNamed(name, [value])) ?? typed(name, asType);
     };
   }
@@ -545,6 +599,11 @@ export function resolveScripts({
       if (module.kind !== 'script') continue;
       const target = module.path;
       for (const { imported, members = [] } of names) {
+        if (imported === '*' && members.length === 0) {
+          // The module itself can be several things: only those with an entity are candidates.
+          const candidates = follow.wholesOf(target).flatMap((v) => targetOf(v, path) ?? []);
+          if (candidates.length > 1) report('ambiguous', source.id, text, range, candidates);
+        }
         let value: Value | undefined = follow.wholeOf(target);
         for (const name of imported === '*' ? members : [imported, ...members]) {
           if (value === undefined) break;
@@ -571,7 +630,20 @@ export function resolveScripts({
     }
   }
 
-  for (const file of files) checkImports(file);
+  /** Runs what is done for one file, and notes the file when it overflows the stack. */
+  let overflowed = false;
+  function attempt(path: string, run: () => void) {
+    try {
+      run();
+    } catch (error) {
+      // After an overflow the compiler can fail in other ways too.
+      if (!(error instanceof RangeError) && !overflowed) throw error;
+      overflowed = true;
+      dropped.add(path);
+    }
+  }
+
+  for (const file of files) attempt(file.path, () => checkImports(file));
 
   const classify = callClassifier({
     ...sources,
@@ -579,6 +651,9 @@ export function resolveScripts({
     moduleOf,
     named: (name) => follow.named(name, false),
     evaluate: follow.evaluate,
+    opened: follow.opened,
+    loadedLater: follow.loadedLater,
+    isEither,
     leadsOut: follow.leadsOut,
     targetOf,
     eitherOf,
@@ -586,9 +661,9 @@ export function resolveScripts({
   });
   let externalCallCount = 0;
 
-  for (const { path } of files) {
+  function linkFile(path: string) {
     const file = sources.sourceFile(path);
-    if (!file) continue;
+    if (!file) return;
     const entities = entitiesOf.get(path) ?? [];
     const find = findFrom(path);
     const explain = explainFrom(path);
@@ -634,6 +709,8 @@ export function resolveScripts({
       }
     }
   }
+
+  for (const { path } of files) attempt(path, () => linkFile(path));
 
   return {
     dependencies,

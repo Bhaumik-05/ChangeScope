@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
+import { unwrap } from './syntax.ts';
 
 /** The supplied files are placed under this folder, which exists only in memory. */
 const root = '/repo/';
@@ -22,9 +23,52 @@ export interface Sources {
 /** Deeper than any code that is written by hand; the compiler overflows at a few thousand. */
 const maxDepth = 500;
 
+/** The same for `const b = a; const c = b;`, where it overflows between 500 and 700. */
+const maxAliases = 400;
+
+const logical = new Set([
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+]);
+
+/**
+ * Whether variables of a file are set from one another in too long a chain. A name that is declared
+ * twice is left out: which one is meant is not known here.
+ */
+function aliasedTooDeeply(declared: readonly ts.VariableDeclaration[]): boolean {
+  if (declared.length <= maxAliases) return false;
+  const from = new Map<string, string | undefined>();
+  for (const { name, initializer } of declared) {
+    if (!ts.isIdentifier(name)) continue;
+    let root = initializer && unwrap(initializer);
+    while (root && ts.isPropertyAccessExpression(root)) root = unwrap(root.expression);
+    const source = root && ts.isIdentifier(root) ? root.text : undefined;
+    from.set(name.text, from.has(name.text) ? undefined : source);
+  }
+  const lengths = new Map<string, number>();
+  for (const start of from.keys()) {
+    const chain: string[] = [];
+    let name: string | undefined = start;
+    while (name !== undefined && !lengths.has(name)) {
+      // Noted at once, so that a circle ends.
+      lengths.set(name, 0);
+      chain.push(name);
+      name = from.get(name);
+    }
+    let length = name === undefined ? 0 : (lengths.get(name) ?? 0);
+    for (const each of chain.reverse()) {
+      if (from.get(each) !== undefined) length += 1;
+      lengths.set(each, length);
+    }
+    if (length > maxAliases) return true;
+  }
+  return false;
+}
+
 /**
  * Whether a file is nested too deeply for the compiler, which walks a tree by recursion and would
- * fail for the whole program.
+ * fail for the whole program. A long chain of variables is followed by recursion too.
  */
 export function nestedTooDeeply(path: string, text: string): boolean {
   let file: ts.SourceFile;
@@ -34,17 +78,20 @@ export function nestedTooDeeply(path: string, text: string): boolean {
     if (error instanceof RangeError) return true;
     throw error;
   }
+  const declared: ts.VariableDeclaration[] = [];
   const pending: [ts.Node, number][] = [[file, 0]];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const [node, depth] = next;
     if (depth > maxDepth) return true;
-    // The compiler takes a chain of operators, such as `a + b + c`, without recursion.
-    const chained = ts.isBinaryExpression(node) ? node.left : undefined;
+    if (ts.isVariableDeclaration(node)) declared.push(node);
+    // The compiler takes a chain such as `a + b + c` without recursion, but not `a || b || c`.
+    const chained =
+      ts.isBinaryExpression(node) && !logical.has(node.operatorToken.kind) ? node.left : undefined;
     ts.forEachChild(node, (child) => {
       pending.push([child, child === chained ? depth : depth + 1]);
     });
   }
-  return false;
+  return aliasedTooDeeply(declared);
 }
 
 /**

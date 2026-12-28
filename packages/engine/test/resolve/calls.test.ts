@@ -292,16 +292,16 @@ describe('a value of more than one project type', () => {
       'export function go(f) { const x = f ? new A() : new B(); x.run(); }',
     ],
   ])('is ambiguous for %s, with no link', async (_, path, use) => {
-    const { links, unresolved, external } = await calls(
-      classes,
-      file(path, lines("import { A, B } from './c';", use)),
-    );
+    const sample = [classes, file(path, lines("import { A, B } from './c';", use))];
 
-    expect(links.filter((link) => link.includes('|method|'))).toEqual([]);
-    expect(unresolved).toEqual([
-      `ambiguous | ${path}|function|go @ 2:x.run() | c.ts|method|A.run | c.ts|method|B.run`,
-    ]);
-    expect(external).toBe(0);
+    // A `run` of another class is no candidate.
+    for (const { links, unresolved, external } of await bothWays(sample, 'run')) {
+      expect(links.filter((link) => link.includes('|method|'))).toEqual([]);
+      expect(unresolved).toEqual([
+        `ambiguous | ${path}|function|go @ 2:x.run() | c.ts|method|A.run | c.ts|method|B.run`,
+      ]);
+      expect(external).toBe(0);
+    }
   });
 });
 
@@ -395,18 +395,20 @@ describe('a global that another file declares', () => {
 
 describe('a computed member and a value called directly', () => {
   it('references a project entity and reports computed-member', async () => {
-    const found = await calls(
+    const sample = [
       file(
         'u.js',
         lines('export const handlers = { a() {} };', 'export function go(t) { handlers[t](); }'),
       ),
-    );
+    ];
 
-    expect(found).toEqual({
-      links: ['REFERENCES u.js|function|go -> u.js|variable|handlers'],
-      unresolved: ['computed-member | u.js|function|go @ 2:handlers[t]()'],
-      external: 0,
-    });
+    for (const found of await bothWays(sample, 'a', 't')) {
+      expect(found).toEqual({
+        links: ['REFERENCES u.js|function|go -> u.js|variable|handlers'],
+        unresolved: ['computed-member | u.js|function|go @ 2:handlers[t]()'],
+        external: 0,
+      });
+    }
   });
 
   it('says nothing about a parameter or a local value', async () => {

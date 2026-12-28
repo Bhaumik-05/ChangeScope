@@ -3,38 +3,37 @@
 Found by verification on 2026-12-26 and left as they are, by the developer's decision. Each was
 reproduced.
 
-## Wrong links
-
-- **A later spread that overrides a property is ignored.** With `const o = { send: real }` and
-  `const api = { send: fake, ...o }`, `api.send()` links to `fake`; `real` is what runs.
-- **A nested export target is read as an export.** `module.exports.defaults.find = helper` makes
-  `import { find }` of that module link to `helper`, though it exports no `find`
-  (`resolve/exports.ts`).
-
 ## A crash
 
-- **A long chain of aliases overflows the stack.** `export const a1 = a0;` repeated 3,000 times,
-  then `a3000.go()`, throws `RangeError` and fails the whole revision. A chain of 300 works. The
-  limit on how deeply a file is nested does not cover it, and hand-written code is unlikely to
-  reach it.
-- **A choice with thousands of parts overflows the stack**, `a || a || …` with 3,000 terms. It is
-  thrown inside the TypeScript compiler, which the limit on nesting does not cover.
+- **A chain of about 1,500 files that each import the next overflows the stack** inside the
+  TypeScript compiler, which reads imports by recursion, and fails the whole revision. Found on
+  2026-12-28 with a generated project; no single file is at fault, so none can be left out.
 
 ## A missing link
 
-- **A test mock or an unrelated script removes a production link.** `deps.mailer = { send: jest.fn() }`
-  in a test file makes `deps.mailer.send()` of the application `ambiguous`, with `Smtp.send` as its
-  only candidate and no link. A script that writes the same property does the same. Property writes
-  are read from every file (`resolve/follow.ts`, `assignments`).
-- **`export default memo(forwardRef(Page))` is `no-entity`** in a file that renders it, though
-  `memo(Page)` and `forwardRef(Page)` are each followed. One wrapper is read, not one inside
-  another (`resolve/follow.ts`).
+- **An unrelated script removes a production link.** `deps.mailer = { send() {} }` in a script that
+  the application never loads makes `deps.mailer.send()` of the application `ambiguous`, with
+  `Smtp.send` as its only candidate and no link. Property writes are read from every file that is not
+  a test (`resolve/follow.ts`, `assignments`).
+- **A property such as `cart: slice.reducer` is not followed in two forms:** deeper in the exported
+  object, `export default { a: { cart: slice.reducer } }`, and taken apart after a default import,
+  `const { cart } = r`. The object is reported as `no-entity`.
 
 ## A wrong reason
 
-- **`Object.assign(module.exports, { a })` is not read.** Taking `a` from that module is
-  `unknown-export`, though the module exports it, and a use of it is counted as external. Since
-  missing members of a module taken whole are reported, `m.a()` is `unknown-export` too.
+- **`Object.assign(module.exports, x)` is read only when `x` is an object literal.** With
+  `require('./a')`, a variable or a spread, taking a name that it adds is `unknown-export`.
+
+## Large output
+
+- **A common method name lists every method of that name at each call.** In a generated project of
+  1,001 files, 200 classes have a `save` method, so each of the 200 `m.save()` calls lists 200
+  candidates and the index is 7.5 MB. It took 3.9 s, so time is not the problem. Found on 2026-12-28.
+
+## A silent call
+
+- **`const s = require('./m'); s(1)`, where `m` only sets `exports.a`, is not reported.** The same call
+  written as `require('./m')(1)` is `no-entity`. Such a call fails when it runs.
 
 ## A choice to revisit
 
@@ -45,3 +44,9 @@ reproduced.
 
 - **F03 gives no entity, and no limitation, for a function with a parameter typed
   `import('./c').T[]`** (tree-sitter parse). Its links then have the file as their source.
+- **F03 gives no entity for a function in a nested object,** `export const api = { users: { list: () =>
+  request('/u') } }`. `api.users.list()` links to `api`, and the call of `request` belongs to the file,
+  so a change to `request` does not reach the callers of `list` through symbol links.
+- **F03 gives no entity for a Mongoose instance method,** `UserSchema.methods.matchPassword =
+  function () {}`. `user.matchPassword()` is counted as external, and what the method calls belongs to
+  the file.

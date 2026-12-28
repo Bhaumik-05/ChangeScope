@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { type Exported, type ModuleTable, moduleTable } from './exports.ts';
+import { type Exported, isConditional, type ModuleTable, moduleTable } from './exports.ts';
 import { importedSpecifier, loadedModule, takesByName, unwrap, wrappers } from './syntax.ts';
 
 /** What a binding leads to: a module taken whole, or a declaration or value that is written. */
@@ -31,6 +31,8 @@ export interface Following {
   resolve(from: string, specifier: string): string | undefined;
   /** Whether a specifier names a package from outside the repository, or a built-in module. */
   isExternal(from: string, specifier: string): boolean;
+  /** Whether a file has the role `test`: what it sets counts only for uses in tests. */
+  isTest(path: string): boolean;
 }
 
 /** A name can stand for a type, a value or both. */
@@ -76,7 +78,7 @@ const absent: Found = { values: [] };
  * anything. The compiler is used only for the names of one file.
  */
 export function follower(following: Following) {
-  const { checker, paths, sourceFile, pathOf, resolve, isExternal } = following;
+  const { checker, paths, sourceFile, pathOf, resolve, isExternal, isTest } = following;
   const tables = new Map<string, ModuleTable>();
   /** The declarations and lookups that are being followed, so that a cycle ends. */
   const open = new Set<unknown>();
@@ -101,29 +103,62 @@ export function follower(following: Following) {
 
   const one = (value: Value | undefined): Value[] => (value ? [value] : []);
 
-  /** What `require` of a module gives: what it assigns to `module.exports`, else the module. */
-  function wholeOf(path: string): Value | undefined {
-    const whole = tableOf(path)?.whole;
-    if (!whole) return { module: path };
-    return guarded(whole, undefined, () => {
-      const [value] = exportedValues(path, whole, false);
-      return value && 'node' in value ? { ...value, assignedIn: path } : value;
+  /** The values that are not the same declaration or module. */
+  function distinct(values: readonly Value[]): Value[] {
+    const found = new Map<unknown, Value>();
+    for (const value of values) found.set('module' in value ? value.module : value.node, value);
+    return [...found.values()];
+  }
+
+  /** What a module can assign to `module.exports`: several when it does so in blocks. */
+  function wholesOf(path: string): Value[] {
+    const wholes = tableOf(path)?.wholes ?? [];
+    return guarded(wholes, [], () => {
+      const values = wholes.flatMap((whole) => exportedValues(path, whole, false).slice(0, 1));
+      return distinct(values).map((v) => ('node' in v ? { ...v, assignedIn: path } : v));
     });
   }
 
-  /** What `module.exports.x = …` adds, after it is assigned, to what `module.exports` is. */
-  function added(path: string, name: string): Value | undefined {
+  /** Where an export is set. */
+  const start = (exported: Exported) => ('value' in exported && exported.at.at(-1)?.pos) || 0;
+
+  /** Whether a module has exports that it only replaces in a block, which may not run. */
+  function canKeepNames({ named: names, wholes }: ModuleTable): boolean {
+    const [first] = wholes;
+    if (!first || !wholes.every(isConditional)) return false;
+    return [...names.values()].flat().some((each) => 'value' in each && start(each) < start(first));
+  }
+
+  /**
+   * What `require` of a module gives: what it assigns to `module.exports`, else the module, whose
+   * names are also asked for when it can be several things.
+   */
+  function wholeOf(path: string): Value | undefined {
     const table = tableOf(path);
-    const whole = table?.whole;
-    if (!table || !whole || !('value' in whole)) return undefined;
-    const start = (at: ts.Node[]) => at.at(-1)?.pos ?? 0;
+    if (!table?.wholes.length || canKeepNames(table)) return { module: path };
+    const values = wholesOf(path);
+    return values.length > 1 ? { module: path } : values[0];
+  }
+
+  /**
+   * What `module.exports.x = …` gives, after `module.exports` is assigned, to what that is. Several
+   * values when it is set in a block, which may not run; none when nothing is added.
+   */
+  function added(value: Extract<Value, { node: ts.Node }>, name: string): Value[] {
+    const { assignedIn: path, ...base } = value;
+    const table = path === undefined ? undefined : tableOf(path);
+    const whole = table?.wholes[0];
+    if (path === undefined || !table || !whole || !('value' in whole)) return [];
     const later = (table.named.get(name) ?? []).filter(
-      (each) => 'value' in each && start(each.at) > start(whole.at),
+      (each) => 'value' in each && start(each) > start(whole),
     );
+    if (later.length === 0) return [];
     // What is added can be what another module adds, which can lead back here.
-    return guarded(`added ${path} ${name}`, undefined, () => {
-      return later.flatMap((each) => exportedValues(path, each, false))[0];
-    });
+    const values = guarded(`added ${path} ${name}`, [], () =>
+      later.flatMap((each) => exportedValues(path, each, false)),
+    );
+    if (!later.some(isConditional)) return values.slice(0, 1);
+    return distinct(later.every(isConditional) ? [...values, ...one(member(base, name))] : values);
   }
 
   function exportedValues(path: string, exported: Exported, asType?: boolean): Value[] {
@@ -163,7 +198,8 @@ export function follower(following: Following) {
       const table = tableOf(path);
       if (!table) return 'opaque';
       const own = table.named.get(name);
-      if (own) {
+      const unsure = [...(own ?? []), ...table.wholes].some(isConditional);
+      if (own && !(unsure && table.wholes.length > 0)) {
         const values: Value[] = [];
         for (const exported of own) {
           if (!('from' in exported) || exported.name === undefined) {
@@ -176,12 +212,15 @@ export function follower(following: Following) {
           if (passed && passed !== 'opaque' && passed.conflict) return passed;
           if (passed && passed !== 'opaque') values.push(...passed.values);
         }
+        if (unsure) return merged([{ values }]);
         return values.length > 0 ? { values } : 'opaque';
       }
-      if (table.whole) {
-        const whole = wholeOf(path);
-        if (!whole) return 'opaque';
-        return name === 'default' ? { values: [whole] } : step(whole, name, asType);
+      if (table.wholes.length > 0) {
+        const found = wholesOf(path).map((whole) =>
+          name === 'default' ? { values: [whole] } : step(whole, name, asType),
+        );
+        if (own) found.push({ values: own.flatMap((each) => exportedValues(path, each, asType)) });
+        return found.length > 1 ? merged(found) : (found[0] ?? 'opaque');
       }
       // `export *` never passes on a default export.
       return name === 'default' ? absent : starred(path, table.stars, name, asType);
@@ -189,26 +228,32 @@ export function follower(following: Following) {
   }
 
   function starred(path: string, stars: string[], name: string, asType?: boolean): Found {
-    const values = new Map<unknown, Value>();
-    let opaque = false;
-    for (const specifier of stars) {
-      const target = resolve(path, specifier);
-      const found = target === undefined ? 'opaque' : lookup(target, name, asType);
-      if (found === 'opaque') opaque = true;
-      else if (found.conflict) return found;
-      else {
-        for (const value of found.values) {
-          values.set('module' in value ? value.module : value.node, value);
-        }
-      }
+    return merged(
+      stars.map((specifier) => {
+        const target = resolve(path, specifier);
+        return target === undefined ? 'opaque' : lookup(target, name, asType);
+      }),
+    );
+  }
+
+  /** What a name is when any of these can give it. */
+  function merged(all: readonly Found[]): Found {
+    const values: Value[] = [];
+    for (const found of all) {
+      if (found === 'opaque') continue;
+      if (found.conflict) return found;
+      values.push(...found.values);
     }
-    if (values.size === 0 && opaque) return 'opaque';
-    return { values: [...values.values()], conflict: values.size > 1 };
+    if (values.length === 0 && all.includes('opaque')) return 'opaque';
+    const each = distinct(values);
+    return { values: each, conflict: each.length > 1 };
   }
 
   /** A member of a value, telling apart what is not there from what cannot be seen. */
   function step(value: Value, name: string, asType?: boolean): Found {
     if ('module' in value) return lookup(value.module, name, asType);
+    const several = added(value, name);
+    if (several.length > 1) return { values: several, conflict: true };
     const found = member(value, name);
     if (found) return { values: [found] };
     const node = 'node' in value ? value.node : undefined;
@@ -237,12 +282,13 @@ export function follower(following: Following) {
       return base && { ...base, instance: own.instance };
     }
     if (ts.isCallExpression(written)) {
-      const [first] = written.arguments;
-      // `memo(Page)` is `Page`. What any other call gives is not its argument.
-      if (first && ts.isIdentifier(first) && wrappers.has(written.expression.getText())) {
-        const wrapped = named(first, false)[0];
-        if (wrapped) return wrapped;
+      // `memo(forwardRef(Page))` is `Page`. What any other call gives is not its argument.
+      let inner: ts.Expression | undefined = written;
+      while (inner && ts.isCallExpression(inner) && wrappers.has(inner.expression.getText())) {
+        inner = inner.arguments[0];
       }
+      const wrapped = inner && ts.isIdentifier(inner) ? named(inner, false)[0] : undefined;
+      if (wrapped) return wrapped;
     }
     const own =
       ts.isFunctionExpression(written) || ts.isClassExpression(written) ? written.name : undefined;
@@ -415,12 +461,15 @@ export function follower(following: Following) {
       const found = lookup(value.module, name, false);
       return found === 'opaque' || found.conflict ? undefined : found.values[0];
     }
-    const { node, assignedIn } = value;
-    const more = assignedIn === undefined ? undefined : added(assignedIn, name);
-    if (more) return more;
+    const { node } = value;
+    const more = added(value, name);
+    if (more.length > 0) return more.length === 1 ? more[0] : undefined;
+    const loaded = opened(value);
+    if (loaded !== value) return member(loaded, name);
     return guarded(node, undefined, () => {
       if (ts.isClassLike(node)) return classMember(node, name, !value.instance);
-      if (ts.isObjectLiteralExpression(node)) return property(node, name);
+      // Only an exported value has places where it is recorded.
+      if (ts.isObjectLiteralExpression(node)) return property(node, name, !!value.at?.length);
       if (ts.isNewExpression(node)) {
         const made = evaluate(node.expression);
         return made && 'node' in made && ts.isClassLike(made.node)
@@ -469,26 +518,66 @@ export function follower(following: Following) {
     });
   }
 
-  function property(object: ts.ObjectLiteralExpression, name: string): Value | undefined {
-    for (const each of object.properties) {
-      if (!each.name || !('text' in each.name) || each.name.text !== name) continue;
-      if (ts.isShorthandPropertyAssignment(each)) return named(each.name as ts.Identifier)[0];
-      if (!ts.isPropertyAssignment(each)) return { node: each };
-      // A function written here is the property's own entity.
-      const value = evaluate(each.initializer, [each.name]);
-      if (value && 'node' in value && value.node === unwrap(each.initializer)) {
-        return { node: each, at: [each.name] };
-      }
-      return value;
-    }
-    // Of two spreads that have the name, the later one gives it.
-    for (const each of [...object.properties].reverse()) {
+  /** `exported`: a member that the property holds also carries what it is read from. */
+  function property(
+    object: ts.ObjectLiteralExpression,
+    name: string,
+    exported: boolean,
+  ): Value | undefined {
+    const own = object.properties.findIndex(
+      (each) => each.name && 'text' in each.name && each.name.text === name,
+    );
+    // Of what gives the name, the last counts: a later spread, not an earlier one.
+    for (const each of object.properties.slice(own + 1).reverse()) {
       if (!ts.isSpreadAssignment(each)) continue;
       const spread = evaluate(each.expression);
       const found = spread && member(spread, name);
       if (found) return found;
     }
+    const each = object.properties[own];
+    if (each?.name) {
+      if (ts.isShorthandPropertyAssignment(each)) return named(each.name as ts.Identifier)[0];
+      if (!ts.isPropertyAssignment(each)) return { node: each };
+      // A function written here is the property's own entity.
+      const value = (exported ? exportedValue : evaluate)(each.initializer, [each.name]);
+      if (value && 'node' in value && value.node === unwrap(each.initializer)) {
+        const { readFrom } = value;
+        return { node: each, at: [each.name], ...(readFrom && { readFrom }) };
+      }
+      return value;
+    }
     return undefined;
+  }
+
+  /** The `require('m')` or `require('m').a` that `let x;` is given later, when it is all it is given. */
+  function givenLater(declaration: ts.Node | undefined): ts.Expression | undefined {
+    if (!declaration || !ts.isVariableDeclaration(declaration)) return undefined;
+    if (declaration.initializer || !ts.isVariableStatement(declaration.parent.parent)) {
+      return undefined;
+    }
+    const symbol = variableOf(declaration);
+    if (!symbol) return undefined;
+    const [given, another] = setTo(symbol, inTest(declaration)) ?? [];
+    return given && !another && loadOf(given) ? given : undefined;
+  }
+
+  /** The `require('m')` that a chain of members such as `require('m').a` starts at. */
+  function loadOf(expression: ts.Expression): ts.Expression | undefined {
+    let root = unwrap(expression);
+    while (ts.isPropertyAccessExpression(root)) root = unwrap(root.expression);
+    return loadedModule(root) === undefined ? undefined : root;
+  }
+
+  /** The `require('m')` that a variable is given after its declaration. */
+  function loadedLater(declaration: ts.Node | undefined): ts.Expression | undefined {
+    const given = givenLater(declaration);
+    return given && loadOf(given);
+  }
+
+  /** What a variable holds that is given a module after its declaration; any other value as it is. */
+  function opened(value: Value): Value {
+    const given = 'node' in value ? givenLater(value.node) : undefined;
+    return (given && evaluate(given)) ?? value;
   }
 
   /** What each variable or property is set to after its declaration. */
@@ -536,14 +625,20 @@ export function follower(following: Following) {
     return found;
   }
 
-  const settings = new Map<ts.Symbol, ts.Expression[] | undefined>();
+  const inTest = (node: ts.Node) => isTest(pathOf(node.getSourceFile()) ?? '');
+
+  /** What has been found for uses in tests, and for all others. */
+  const byRole = <T>() => ({ test: new Map<ts.Symbol, T>(), other: new Map<ts.Symbol, T>() });
+  const settings = byRole<ts.Expression[] | undefined>();
 
   /**
    * What an untyped variable or property is set to; nothing for any other symbol, and for one that a
-   * declared type describes, which is left to the compiler.
+   * declared type describes, which is left to the compiler. What a test sets, such as a mock, counts
+   * only for a use `forTest`.
    */
-  function setTo(symbol: ts.Symbol): ts.Expression[] | undefined {
-    if (settings.has(symbol)) return settings.get(symbol);
+  function setTo(symbol: ts.Symbol, forTest: boolean): ts.Expression[] | undefined {
+    const known = settings[forTest ? 'test' : 'other'];
+    if (known.has(symbol)) return known.get(symbol);
     const declarations = symbol.declarations ?? [];
     const set: ts.Expression[] = [];
     let untyped = true;
@@ -560,9 +655,11 @@ export function follower(following: Following) {
         untyped = false;
       } else if (declaration.initializer) set.push(declaration.initializer);
     }
-    for (const each of assignments().get(symbol) ?? []) set.push(each);
+    for (const each of assignments().get(symbol) ?? []) {
+      if (forTest || !inTest(each)) set.push(each);
+    }
     const result = untyped && set.length > 0 ? set : undefined;
-    settings.set(symbol, result);
+    known.set(symbol, result);
     return result;
   }
 
@@ -572,6 +669,7 @@ export function follower(following: Following) {
    * or circular chain of them ends.
    */
   function writtenAs(expression: ts.Expression): ts.Expression[] {
+    const forTest = inTest(expression);
     const written: ts.Expression[] = [];
     const pending = [expression];
     const seen = new Set<unknown>();
@@ -593,7 +691,7 @@ export function follower(following: Following) {
         }
       }
       const symbol = holderOf(each);
-      const set = symbol && setTo(symbol);
+      const set = symbol && setTo(symbol, forTest);
       if (!symbol || !set) written.push(each);
       else if (!seen.has(symbol)) {
         seen.add(symbol);
@@ -603,10 +701,11 @@ export function follower(following: Following) {
     return written;
   }
 
-  const chosen = new Map<ts.Symbol, Map<string, Value[]>>();
+  const chosenBy = byRole<Map<string, Value[]>>();
 
   /** The member of each value that an expression can have; empty when it has only one. */
   function choices(expression: ts.Expression, name: string): Value[] {
+    const chosen = chosenBy[inTest(expression) ? 'test' : 'other'];
     // Every use of one variable or field has the same answer, so it is found once.
     const symbol = holderOf(unwrap(expression));
     const held = symbol && chosen.get(symbol)?.get(name);
@@ -689,7 +788,9 @@ export function follower(following: Following) {
       const [name, ...rest] = names;
       const own = name === undefined ? undefined : table.named.get(name);
       if (own) return own.some((exported) => exportedLeadsOut(path, exported, rest));
-      if (table.whole) return exportedLeadsOut(path, table.whole, names);
+      if (table.wholes.length > 0) {
+        return table.wholes.some((whole) => exportedLeadsOut(path, whole, names));
+      }
       // Any name that the project does not declare can come from a package's `export *`.
       if (name === undefined || name === 'default') return false;
       return table.stars.some((specifier) => takenLeadsOut(path, specifier, names));
@@ -729,7 +830,12 @@ export function follower(following: Following) {
       });
     }
     if (!ts.isIdentifier(written)) return false;
-    const [first] = symbolOf(written)?.declarations ?? [];
+    const symbol = symbolOf(written);
+    // A global is external. `module` and `exports` are what this module itself exports.
+    if (!symbol || isGlobalName(symbol, written.getSourceFile(), pathOf)) {
+      return !/^(module|exports)$/.test(written.text);
+    }
+    const [first] = symbol.declarations ?? [];
     return !!first && bindingLeadsOut(first, names);
   }
 
@@ -767,6 +873,9 @@ export function follower(following: Following) {
     evaluate,
     member,
     wholeOf,
+    wholesOf,
+    opened,
+    loadedLater,
     leadsNowhere,
     choices,
     leadsOut: writtenLeadsOut,
