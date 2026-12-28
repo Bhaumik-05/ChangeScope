@@ -31,6 +31,8 @@ export interface Following {
   resolve(from: string, specifier: string): string | undefined;
   /** Whether a specifier names a package from outside the repository, or a built-in module. */
   isExternal(from: string, specifier: string): boolean;
+  /** Whether a file has the role `test`: what it sets counts only for uses in tests. */
+  isTest(path: string): boolean;
 }
 
 /** A name can stand for a type, a value or both. */
@@ -76,7 +78,7 @@ const absent: Found = { values: [] };
  * anything. The compiler is used only for the names of one file.
  */
 export function follower(following: Following) {
-  const { checker, paths, sourceFile, pathOf, resolve, isExternal } = following;
+  const { checker, paths, sourceFile, pathOf, resolve, isExternal, isTest } = following;
   const tables = new Map<string, ModuleTable>();
   /** The declarations and lookups that are being followed, so that a cycle ends. */
   const open = new Set<unknown>();
@@ -466,7 +468,8 @@ export function follower(following: Following) {
     if (loaded !== value) return member(loaded, name);
     return guarded(node, undefined, () => {
       if (ts.isClassLike(node)) return classMember(node, name, !value.instance);
-      if (ts.isObjectLiteralExpression(node)) return property(node, name);
+      // Only an exported value has places where it is recorded.
+      if (ts.isObjectLiteralExpression(node)) return property(node, name, !!value.at?.length);
       if (ts.isNewExpression(node)) {
         const made = evaluate(node.expression);
         return made && 'node' in made && ts.isClassLike(made.node)
@@ -515,7 +518,12 @@ export function follower(following: Following) {
     });
   }
 
-  function property(object: ts.ObjectLiteralExpression, name: string): Value | undefined {
+  /** `exported`: a member that the property holds also carries what it is read from. */
+  function property(
+    object: ts.ObjectLiteralExpression,
+    name: string,
+    exported: boolean,
+  ): Value | undefined {
     const own = object.properties.findIndex(
       (each) => each.name && 'text' in each.name && each.name.text === name,
     );
@@ -531,9 +539,10 @@ export function follower(following: Following) {
       if (ts.isShorthandPropertyAssignment(each)) return named(each.name as ts.Identifier)[0];
       if (!ts.isPropertyAssignment(each)) return { node: each };
       // A function written here is the property's own entity.
-      const value = evaluate(each.initializer, [each.name]);
+      const value = (exported ? exportedValue : evaluate)(each.initializer, [each.name]);
       if (value && 'node' in value && value.node === unwrap(each.initializer)) {
-        return { node: each, at: [each.name] };
+        const { readFrom } = value;
+        return { node: each, at: [each.name], ...(readFrom && { readFrom }) };
       }
       return value;
     }
@@ -548,7 +557,7 @@ export function follower(following: Following) {
     }
     const symbol = variableOf(declaration);
     if (!symbol) return undefined;
-    const [given, another] = setTo(symbol) ?? [];
+    const [given, another] = setTo(symbol, inTest(declaration)) ?? [];
     return given && !another && loadOf(given) ? given : undefined;
   }
 
@@ -616,14 +625,20 @@ export function follower(following: Following) {
     return found;
   }
 
-  const settings = new Map<ts.Symbol, ts.Expression[] | undefined>();
+  const inTest = (node: ts.Node) => isTest(pathOf(node.getSourceFile()) ?? '');
+
+  /** What has been found for uses in tests, and for all others. */
+  const byRole = <T>() => ({ test: new Map<ts.Symbol, T>(), other: new Map<ts.Symbol, T>() });
+  const settings = byRole<ts.Expression[] | undefined>();
 
   /**
    * What an untyped variable or property is set to; nothing for any other symbol, and for one that a
-   * declared type describes, which is left to the compiler.
+   * declared type describes, which is left to the compiler. What a test sets, such as a mock, counts
+   * only for a use `forTest`.
    */
-  function setTo(symbol: ts.Symbol): ts.Expression[] | undefined {
-    if (settings.has(symbol)) return settings.get(symbol);
+  function setTo(symbol: ts.Symbol, forTest: boolean): ts.Expression[] | undefined {
+    const known = settings[forTest ? 'test' : 'other'];
+    if (known.has(symbol)) return known.get(symbol);
     const declarations = symbol.declarations ?? [];
     const set: ts.Expression[] = [];
     let untyped = true;
@@ -640,9 +655,11 @@ export function follower(following: Following) {
         untyped = false;
       } else if (declaration.initializer) set.push(declaration.initializer);
     }
-    for (const each of assignments().get(symbol) ?? []) set.push(each);
+    for (const each of assignments().get(symbol) ?? []) {
+      if (forTest || !inTest(each)) set.push(each);
+    }
     const result = untyped && set.length > 0 ? set : undefined;
-    settings.set(symbol, result);
+    known.set(symbol, result);
     return result;
   }
 
@@ -652,6 +669,7 @@ export function follower(following: Following) {
    * or circular chain of them ends.
    */
   function writtenAs(expression: ts.Expression): ts.Expression[] {
+    const forTest = inTest(expression);
     const written: ts.Expression[] = [];
     const pending = [expression];
     const seen = new Set<unknown>();
@@ -673,7 +691,7 @@ export function follower(following: Following) {
         }
       }
       const symbol = holderOf(each);
-      const set = symbol && setTo(symbol);
+      const set = symbol && setTo(symbol, forTest);
       if (!symbol || !set) written.push(each);
       else if (!seen.has(symbol)) {
         seen.add(symbol);
@@ -683,10 +701,11 @@ export function follower(following: Following) {
     return written;
   }
 
-  const chosen = new Map<ts.Symbol, Map<string, Value[]>>();
+  const chosenBy = byRole<Map<string, Value[]>>();
 
   /** The member of each value that an expression can have; empty when it has only one. */
   function choices(expression: ts.Expression, name: string): Value[] {
+    const chosen = chosenBy[inTest(expression) ? 'test' : 'other'];
     // Every use of one variable or field has the same answer, so it is found once.
     const symbol = holderOf(unwrap(expression));
     const held = symbol && chosen.get(symbol)?.get(name);

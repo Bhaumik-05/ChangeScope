@@ -11,10 +11,13 @@ reproduced.
 
 ## A missing link
 
-- **A test mock or an unrelated script removes a production link.** `deps.mailer = { send: jest.fn() }`
-  in a test file makes `deps.mailer.send()` of the application `ambiguous`, with `Smtp.send` as its
-  only candidate and no link. A script that writes the same property does the same. Property writes
-  are read from every file (`resolve/follow.ts`, `assignments`).
+- **An unrelated script removes a production link.** `deps.mailer = { send() {} }` in a script that
+  the application never loads makes `deps.mailer.send()` of the application `ambiguous`, with
+  `Smtp.send` as its only candidate and no link. Property writes are read from every file that is not
+  a test (`resolve/follow.ts`, `assignments`).
+- **A property such as `cart: slice.reducer` is not followed in two forms:** deeper in the exported
+  object, `export default { a: { cart: slice.reducer } }`, and taken apart after a default import,
+  `const { cart } = r`. The object is reported as `no-entity`.
 
 ## A wrong reason
 

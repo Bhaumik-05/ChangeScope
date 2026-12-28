@@ -93,6 +93,8 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | Second verification: writing a property of a required module, and `hasOwnProperty` on it, were `unknown-export` | Nothing, and an external call |
 | Wrap-up: `module.exports.a.b = f` was read as the export `b`; `Object.assign(module.exports, { a })`, exports in a block and exports joined by commas were not read | Read as Node.js does. A name or a module that blocks can give several values is `ambiguous`, with no link |
 | Wrap-up: a later spread did not override a property; `memo(forwardRef(Page))` was `no-entity`; the calls on `let x; x = require(…)` were external | Followed |
+| Wrap-up: a mock set in a test file made the application's call `ambiguous` | What a test sets counts only for uses in tests |
+| Wrap-up: `cart` of `export default { cart: slice.reducer }` had no link | It stands for `slice`, when the property and the object have no entity |
 | Wrap-up: 3,000 chained variables or terms of `\|\|` failed the revision | The file is left out, with `PARSE_ERROR` |
 
 What was left is in [follow-ups.md](follow-ups.md).

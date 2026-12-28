@@ -36,14 +36,24 @@ export async function resolve(
     configs = {},
     others = [],
     skipped = [],
-  }: { configs?: Record<string, string>; others?: string[]; skipped?: string[] } = {},
+    tests = [],
+  }: {
+    configs?: Record<string, string>;
+    others?: string[];
+    skipped?: string[];
+    /** The files that have the role `test`. */
+    tests?: string[];
+  } = {},
 ) {
   const packages = folders.map((folder) => ({ folder, layer: 'unclassified' as const }));
   const parsed = await parseSources({ commitSha, packages, files });
   const output = resolveScripts({
     commitSha,
     files: [
-      ...[...files.map((f) => f.path), ...Object.keys(configs), ...others].map(sourceFile),
+      ...[...files.map((f) => f.path), ...Object.keys(configs), ...others].map((path) => ({
+        ...sourceFile(path),
+        role: tests.includes(path) ? 'test' : 'source',
+      })),
       ...skipped.map((path) => ({ ...sourceFile(path), skipReason: 'too-large' })),
     ],
     parsable: files,

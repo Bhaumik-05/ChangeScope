@@ -9,7 +9,7 @@ export type CallOutcome =
   | { external: true }
   | { reason: 'unknown-receiver' | 'ambiguous' | 'computed-member'; candidates: string[] };
 
-export interface Calling extends Omit<Following, 'isExternal'> {
+export interface Calling extends Omit<Following, 'isExternal' | 'isTest'> {
   moduleOf(from: string, specifier: string): Module;
   named(name: ts.Identifier): Value[];
   evaluate(expression: ts.Expression): Value | undefined;

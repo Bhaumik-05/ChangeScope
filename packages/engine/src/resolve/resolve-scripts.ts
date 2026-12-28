@@ -244,8 +244,10 @@ function resolveWithout(
   }
   const reaches = reachable(imports);
 
+  const tests = new Set(tree.filter((file) => file.role === 'test').map((file) => file.path));
   const follow = follower({
     ...sources,
+    isTest: (path) => tests.has(path),
     resolve: scriptOf,
     isExternal: (from, specifier) => moduleOf(from, specifier).kind === 'external',
   });
@@ -455,6 +457,10 @@ function resolveWithout(
     report(reason, source.id, text, range, candidates);
   }
 
+  /** Whether a value has no entity, and an exported member stands for what it is read from. */
+  const isBorrowed = (value: Value) =>
+    'node' in value && value.readFrom !== undefined && ownEntity(value) === undefined;
+
   /** The names that lead to what an exported member is read from, not to an entity of its own. */
   const standing = new WeakSet<ts.Node>();
 
@@ -462,10 +468,7 @@ function resolveWithout(
   function findFrom(from: string) {
     /** `onlyTarget` of what `name` leads to, noting a name that only stands for its target. */
     function targetNamed(name: ts.Node, values: readonly Value[]) {
-      const borrowed = values.some(
-        (v) => !('module' in v) && v.readFrom !== undefined && ownEntity(v) === undefined,
-      );
-      if (borrowed) standing.add(name);
+      if (values.some(isBorrowed)) standing.add(name);
       return onlyTarget(values, from);
     }
 
@@ -533,6 +536,11 @@ function resolveWithout(
         return undefined;
       }
       const value = base && follow.member(base, name.text);
+      // A property that holds one, of an object with an entity, is a use of that object.
+      if (base && value && isBorrowed(value)) {
+        const known = typed(name, asType);
+        if (known !== undefined || ownEntity(base) !== undefined) return known;
+      }
       return (value && targetNamed(name, [value])) ?? typed(name, asType);
     };
   }

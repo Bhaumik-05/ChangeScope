@@ -395,3 +395,138 @@ describe('a chain that is too long for the compiler', () => {
     ]);
   });
 });
+
+describe('a property that another file sets', () => {
+  const deps = f(
+    's.js',
+    'export class Smtp { send() {} }',
+    'export const deps = { mailer: new Smtp() };',
+  );
+  const app = f(
+    'app.js',
+    "import { deps } from './s';",
+    'export function go() { deps.mailer.send(); }',
+  );
+  const mock = (path: string) =>
+    f(
+      path,
+      "import { deps } from './s';",
+      'deps.mailer = { send: jest.fn() };',
+      'export function check() { deps.mailer.send(); }',
+    );
+  const calls = (links: string[]) => links.filter((link) => /^CALLS (app|mock)/.test(link));
+  const linked = 'CALLS app.js|function|go -> s.js|method|Smtp.send call @ 2:deps.mailer.send()';
+  const inApp = 'ambiguous | app.js|function|go @ 2:deps.mailer.send() | s.js|method|Smtp.send';
+  const inMock =
+    'ambiguous | mock.js|function|check @ 3:deps.mailer.send() | s.js|method|Smtp.send';
+
+  it('is linked when no other file sets it', async () => {
+    const { links, unresolved } = await resolve([deps, app]);
+
+    expect(calls(links)).toEqual([linked]);
+    expect(unresolved).toEqual([]);
+  });
+
+  it('is still linked in the application when a test sets it, but not in the test', async () => {
+    const { links, unresolved } = await resolve([deps, app, mock('mock.js')], ['.'], {
+      tests: ['mock.js'],
+    });
+
+    expect(calls(links)).toEqual([linked]);
+    expect(unresolved).toEqual([inMock]);
+  });
+
+  it('is ambiguous everywhere when a file that is no test sets it', async () => {
+    const { links, unresolved } = await resolve([deps, app, mock('mock.js')]);
+
+    expect(calls(links)).toEqual([]);
+    expect(unresolved).toEqual([inApp, inMock]);
+  });
+
+  it('is ambiguous in a test when the application sets it', async () => {
+    const { unresolved } = await resolve([deps, app, mock('mock.js')], ['.'], {
+      tests: ['app.js'],
+    });
+
+    expect(unresolved).toEqual([inApp, inMock]);
+  });
+});
+
+describe('a member as a property of an exported object', () => {
+  const slice = (...exported: string[]) =>
+    f(
+      's.js',
+      "import { createSlice } from 'lodash';",
+      'const slice = createSlice({});',
+      'function list() {}',
+      'const api = { list };',
+      ...exported,
+    );
+  const toSlice = 'REFERENCES u.js|function|go -> s.js|variable|slice';
+
+  it.each([
+    ['export default { cart: slice.reducer };', "import r from './s';", 'r.cart'],
+    ['module.exports = { cart: slice.reducer };', "const r = require('./s');", 'r.cart'],
+    ['module.exports = { cart: slice.reducer };', "const { cart } = require('./s');", 'cart'],
+  ])('%s stands for what it is read from: %s', async (exported, taken, used) => {
+    const { links, unresolved } = await found(
+      slice(exported),
+      f('u.js', taken, `function go() { return ${used}; }`),
+    );
+
+    expect(links).toEqual([toSlice]);
+    expect(unresolved).toEqual([]);
+  });
+
+  it('is a reference also when it is called', async () => {
+    const { links, external } = await found(
+      slice('export default { cart: slice.reducer };'),
+      f('u.js', "import r from './s';", 'function go() { r.cart(); }'),
+    );
+
+    expect(links).toEqual([toSlice]);
+    // Only `createSlice`: the call has a target.
+    expect(external).toBe(1);
+  });
+
+  it('keeps the links of a property that leads to an entity', async () => {
+    const { links, unresolved } = await found(
+      slice('export default { list: api.list, own() {}, other: list };'),
+      f('u.js', "import r from './s';", 'function go() { r.list(); r.own(); r.other(); }'),
+    );
+
+    expect(links).toEqual([
+      go('s.js|function|list'),
+      go('s.js|function|list'),
+      go('s.js|method|default.own'),
+    ]);
+    expect(unresolved).toEqual([]);
+  });
+
+  it('keeps the link to an object that has an entity itself', async () => {
+    const { links } = await found(
+      slice('export const r = { cart: slice.reducer };'),
+      f('u.js', "import { r } from './s';", 'function go() { return r.cart; }'),
+    );
+    const byDefault = await found(
+      slice('const r = { cart: slice.reducer };', 'export default r;'),
+      f('u.js', "import r from './s';", 'function go() { return r.cart; }'),
+    );
+
+    expect(links).toEqual(['REFERENCES u.js|function|go -> s.js|variable|r']);
+    expect(byDefault.links).toEqual(links);
+  });
+
+  it('still reports the object itself, and a value that is read from nothing', async () => {
+    const { links, unresolved } = await found(
+      slice('export default { cart: slice.reducer, size: 3 };'),
+      f('u.js', "import r from './s';", 'function go() { return [r, r.size]; }'),
+    );
+
+    expect(links).toEqual([]);
+    expect(unresolved).toEqual([
+      'no-entity | u.js|function|go @ 2:r',
+      'no-entity | u.js|function|go @ 2:r',
+    ]);
+  });
+});
