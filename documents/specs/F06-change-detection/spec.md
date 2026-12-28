@@ -1,6 +1,6 @@
 # F06 — Change detection
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Raj Mevawala, 2026-12-28
 Approved: plan, dhruvrajsinh9765, 2026-12-29
 **Requirements:** FR-18, FR-19. Touches NFR-02, NFR-04, NFR-06.

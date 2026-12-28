@@ -1,3 +1,5 @@
+export { detectChanges } from './change/detect-changes.ts';
+export type { ChangeInput, ChangeResult } from './change/types.ts';
 export { type ChangedFile, type DiffResult, type Hunk, readDiff } from './git/diff.ts';
 export { resolveCommit } from './git/resolve.ts';
 export { type Revisions, resolveRevisions } from './git/revisions.ts';
@@ -19,10 +21,12 @@ export { enclosingEntity, type Position } from './parse/enclosing.ts';
 export { parseSources } from './parse/parse-sources.ts';
 export type * from './parse/types.ts';
 export { assembleIndex } from './pipelines/assemble-index.ts';
-export { indexRepository } from './pipelines/index-repository.ts';
+export { type Comparison, compareRevisions } from './pipelines/compare-revisions.ts';
+export { indexRepository, indexRevision } from './pipelines/index-repository.ts';
 export { runIndexing } from './pipelines/run-indexing.ts';
 export type {
   ConfigFile,
+  IndexedRevision,
   IndexRequest,
   ParseResult,
   Resolver,

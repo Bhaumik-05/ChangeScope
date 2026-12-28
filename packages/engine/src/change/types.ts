@@ -1,0 +1,16 @@
+import type { ChangedEntity, Limitation } from '@cs/contracts';
+import type { DiffResult } from '../git/diff.ts';
+import type { IndexedRevision } from '../pipelines/stages.ts';
+
+/** The effective base, the head and the Git difference between them. */
+export interface ChangeInput {
+  base: IndexedRevision;
+  head: IndexedRevision;
+  diff: DiffResult;
+}
+
+export interface ChangeResult {
+  /** Sorted by `key`, `changeKind`, `baseId` and `headId`. */
+  changedEntities: ChangedEntity[];
+  limitations: Limitation[];
+}

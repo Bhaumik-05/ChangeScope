@@ -8,45 +8,9 @@ import {
   RepositoryIndexSchema,
   type UnresolvedReference,
 } from '@cs/contracts';
+import { compare, compareLimitations, compareRanges } from '../order.ts';
 import { ENGINE_VERSION } from '../version.ts';
 import { DANGLING_DEPENDENCY, INVALID_STAGE_OUTPUT, type StageResults } from './stages.ts';
-
-/** Strings compare by UTF-16 code unit, never by locale (NFR-04). */
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function compareRanges(a: Range, b: Range): number {
-  return (
-    a.startLine - b.startLine ||
-    a.startColumn - b.startColumn ||
-    a.endLine - b.endLine ||
-    a.endColumn - b.endColumn
-  );
-}
-
-/** A missing range sorts first. */
-function compareOptionalRanges(a: Range | undefined, b: Range | undefined): number {
-  if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? -1 : 1;
-  return compareRanges(a, b);
-}
-
-function compareLimitations(a: Limitation, b: Limitation): number {
-  const byPath =
-    a.path === undefined || b.path === undefined
-      ? a.path === b.path
-        ? 0
-        : a.path === undefined
-          ? -1
-          : 1
-      : compare(a.path, b.path);
-  return (
-    byPath ||
-    compareOptionalRanges(a.range, b.range) ||
-    compare(a.code, b.code) ||
-    compare(a.message, b.message)
-  );
-}
 
 /** Two limitations are duplicates when `code`, `message`, `path` and `range` are all equal. */
 function limitationKey(l: Limitation): string {
