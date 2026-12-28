@@ -1,6 +1,6 @@
 # F04 — JS/TS links with evidence
 
-**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Verified <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-26
 Approved: spec, Raj Mevawala, 2026-12-26
 Approved: plan, Bhaumik-05, 2026-12-26
