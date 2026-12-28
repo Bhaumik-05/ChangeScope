@@ -9,7 +9,9 @@ import {
   isComment,
   isFunction,
   isImportBinding,
+  isSchema,
   propertyName,
+  schemaAssignment,
   unwrap,
   wrappedFunction,
   wrappedName,
@@ -121,6 +123,8 @@ export function declarationsOf(root: Node): Declaration[] {
   const exportedNames = new Set<string>();
   /** Names that a wrapper exports, if they are those of functions or classes. */
   const wrappedNames = new Set<string>();
+  /** The module-level bindings that hold a Mongoose schema. */
+  const schemas = new Set<string>();
   /** The qualified name that each node gives to what is declared inside it. */
   const scopes = new Map<number, string>();
   /** The parent of each node that the walk has come to. */
@@ -163,7 +167,10 @@ export function declarationsOf(root: Node): Declaration[] {
     return qualifiedName;
   }
 
-  /** The function properties of an object, whose qualified names start with `scope`. */
+  /**
+   * The function properties of an object, whose qualified names start with `scope`, and those of the
+   * objects written in it, which are methods. A list, not recursion, which deep ones would overflow.
+   */
   function addFunctionProperties(
     object: Node,
     scope: string,
@@ -171,17 +178,24 @@ export function declarationsOf(root: Node): Declaration[] {
     exported: boolean,
     ofModule = false,
   ) {
-    for (const member of object.namedChildren) {
-      const isMethod = member.type === 'method_definition';
-      if (!isMethod && member.type !== 'pair') continue;
-      const key = member.childForFieldName(isMethod ? 'name' : 'key');
-      const written = member.childForFieldName('value');
-      const inner = written && unwrap(written);
-      const value = isMethod ? member : inner && ((ofModule && wrappedFunction(inner)) || inner);
-      if (!key || !value || (!isMethod && !isFunction(value))) continue;
-      const name = propertyName(key);
-      if (name !== undefined) {
-        scopes.set(value.id, add(kind, scope, name, member, { exported, value, nameNode: key }));
+    const pending = [{ object, scope, kind: kind as EntityKind, exported }];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      const { scope, kind, exported } = next;
+      for (const member of next.object.namedChildren) {
+        const isMethod = member.type === 'method_definition';
+        if (!isMethod && member.type !== 'pair') continue;
+        const key = member.childForFieldName(isMethod ? 'name' : 'key');
+        const name = key ? propertyName(key) : undefined;
+        const written = member.childForFieldName('value');
+        const inner = written && unwrap(written);
+        const value = isMethod ? member : inner && ((ofModule && wrappedFunction(inner)) || inner);
+        if (!key || name === undefined || !value) continue;
+        if (value.type === 'object') {
+          const nested = join(scope, name);
+          pending.push({ object: value, scope: nested, kind: 'method', exported: false });
+        } else if (isMethod || isFunction(value)) {
+          scopes.set(value.id, add(kind, scope, name, member, { exported, value, nameNode: key }));
+        }
       }
     }
   }
@@ -235,6 +249,7 @@ export function declarationsOf(root: Node): Declaration[] {
       const value = assignment?.value ?? (written && unwrap(written));
       const exported = byKeyword || assignment !== undefined;
       if (value && isImportBinding(value)) continue;
+      if (top && scope === '' && value && isSchema(value)) schemas.add(target.text);
       if (value && target.type === 'identifier') {
         const callable = (top && wrappedFunction(value)) || value;
         const options = { exported, top, nameNode: target, prefix, hashed: declarator };
@@ -341,6 +356,8 @@ export function declarationsOf(root: Node): Declaration[] {
     } else if (target === '' && value.type === 'object') {
       addFunctionProperties(value, '', 'function', true, true);
       addReferenced(value);
+    } else if (value.type === 'object') {
+      addFunctionProperties(value, target, 'method', false, true);
     } else {
       // `exports.x = wrap(…)` names a function as a binding does; `module.exports` needs React's.
       const callable = (target ? wrappedFunction(value) : exportedInline(value)) ?? value;
@@ -349,6 +366,15 @@ export function declarationsOf(root: Node): Declaration[] {
       const named = (target ? nameNode : ownName) ?? undefined;
       addValue(callable, '', name, statement, { exported: true, nameNode: named });
     }
+  }
+
+  /** `X.methods.name = function …` and `X.statics.name = …`, where `X` is a schema of this file. */
+  function readSchemaFunction(statement: Node) {
+    const assignment = schemaAssignment(firstCode(statement));
+    if (!assignment || !schemas.has(assignment.schema) || !isFunction(assignment.value)) return;
+    const { schema, part, name, nameNode, value } = assignment;
+    const scope = `${schema}.${part}`;
+    scopes.set(value.id, add('method', scope, name, statement, { value, nameNode }));
   }
 
   const pending = [{ node: root, scope: '', top: true, parentType: '', module: 0 }];
@@ -384,6 +410,7 @@ export function declarationsOf(root: Node): Declaration[] {
       readExport(node);
     } else if (parentType === 'program' && node.type === 'expression_statement') {
       readCommonJs(node);
+      readSchemaFunction(node);
     }
 
     const inner = scopes.get(node.id) ?? scope;

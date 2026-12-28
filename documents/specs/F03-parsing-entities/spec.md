@@ -15,6 +15,7 @@ Amended: number and colour spelling in the content hash and AC9, Raj Mevawala, 2
 Amended: unquoted url() addresses under valid code that the grammars reject, Raj Mevawala, 2026-12-26
 Amended: known limitations from verification added and three outdated ones removed, AC4 leaves them out, Raj Mevawala, 2026-12-26
 Amended: known limitations for rare forms of `&` and `@tailwind`, Raj Mevawala, 2026-12-26
+Amended: functions of Mongoose schemas, of objects assigned to `exports.x` and of nested objects, AC5 and known limitations, dhruvrajsinh9765, 2026-12-28
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -94,14 +95,16 @@ Nothing is executed. A file with a syntax error gets a `PARSE_ERROR` limitation 
 | `package` | Each folder that holds a `package.json`, including `.` when the root has one |
 | `function` | A function declaration, or a binding whose value is a function or arrow expression, at any depth; also a wrapped function (below) |
 | `class` | A class declaration, or a binding whose value is a class expression |
-| `method` | A method, getter, setter, constructor or function-valued field of a class, and a function property of an object that is bound at module level or exported |
+| `method` | A method, getter, setter, constructor or function-valued field of a class, and a function property of an object that is bound at module level or exported, at any depth of nested object literals; also a function given to `X.methods.name` or `X.statics.name` of a Mongoose schema (below) |
 | `component` | A function or class that meets the component rule below |
 | `hook` | A function named `use` followed by a capital letter or a digit |
 | `interface`, `type` | An interface; a type alias or a TypeScript `enum` |
 | `variable` | Any other module-level binding, one for each name in a destructuring |
 
 - **Wrapped function:** a module-level binding to a call of a plain name, such as `asyncHandler(async (req, res) => {})`, that has exactly one function argument, written inline. For `memo` and `forwardRef` it is the first argument, and others may follow, such as the comparison of `memo`. The binding takes that function's parameters and body. A call on a value, such as `items.map(…)`, does not count and leaves a `variable`. `React.memo` and `React.forwardRef` count like `memo` and `forwardRef`. `memo` and `forwardRef` look through each other, so `memo(forwardRef(x))` wraps `x`.
-- **Exported objects:** each function property of `module.exports = { … }` or `export default { … }` is an entity, and so is a function assigned to `module.exports.x` or `exports.x`. A wrapped function counts as a property of these objects and in `exports.x = …`, as it does in a binding.
+- **Exported objects:** each function property of `module.exports = { … }` or `export default { … }` is an entity, and so is a function assigned to `module.exports.x` or `exports.x`. A wrapped function counts as a property of these objects and in `exports.x = …`, as it does in a binding. The function properties of an object assigned to `exports.x` or `module.exports.x` are `method` entities, and a wrapped function counts there too.
+- **Nested objects:** the function properties of an object literal written inside one of these objects, or inside an object bound at module level, are `method` entities. A property with a computed name is left out, with everything under it.
+- **Mongoose schema functions:** a statement of the file itself, `X.methods.name = …` or `X.statics.name = …`, gives an entity when the value is a function or arrow expression. `X` must be a module-level binding of the same file to `Schema(…)` or `m.Schema(…)`, with or without `new` and type arguments, as in `new Schema<IUser>(…)`.
 - **Exporting through a wrapper:** `export default memo(App)` and `module.exports = memo(App)` export `App`. `memo`, `forwardRef`, `React.memo` and `React.forwardRef` export the name they are given as their first argument, whatever it is. Another wrapper, a call of a plain name with one argument, exports it only when it starts with a capital letter and is a function or class declared in the same file, so `start(PORT)` and `io(SOCKET_URL)` export nothing by name. The same holds for a property of an exported object, such as `{ Card: memo(Card) }`.
 - **Wrapped default export:** the function written inside `export default memo(…)` or `module.exports = memo(…)`, or `forwardRef`, is an entity, exported, with its own name or `default`.
 - **Component** (FR-10): the name starts with a capital letter, and the function returns JSX or a `createElement` call, also when wrapped. "Returns" covers any of its own `return` expressions: JSX or `createElement` directly, in a branch of a conditional, on the right of `&&`, `||` or `??`, in the callback of a `map`, or through a local variable that is assigned one of these. JSX that is only passed to another call or returned by a nested named function does not count. A class is a component when it extends React `Component` or `PureComponent`. Its methods stay `method` entities.
@@ -124,6 +127,9 @@ Keys, IDs, duplicate numbering, percent-encoding and ranges follow F01 and use t
 | Declaration inside a namespace | `Namespace.name` |
 | Anonymous default export, or `module.exports =` an anonymous function or class | `default` |
 | `exports.x = …` a function | `x` |
+| Function property of `exports.x = { … }` or `module.exports.x = { … }` | `x.name`, kind `method` |
+| Function property of a nested object | The names that lead to it, kind `method`: `api.users.list` for `const api = { users: { list() {} } }`, also under `exports.api`; `default.users.list` in `export default { … }`; `users.list` in `module.exports = { … }` |
+| `X.methods.name = …`, `X.statics.name = …` of a schema | `X.methods.name`, `X.statics.name`, kind `method` |
 | Computed method name | No entity |
 | Style rule with no class or ID | The selector written one way: comments left out, one space around `>`, `+` and `~`, `, ` after each comma, a descendant combinator as one space, and attribute values in double quotes. What is inside `:nth-child()` and similar is kept, with whitespace collapsed. |
 
@@ -185,7 +191,9 @@ Known limitations, each reported as `PARSE_ERROR`:
 
 Known limitations that give no `PARSE_ERROR`:
 
-- The functions of an object assigned to `exports.x`, `module.exports.x` or `export =`, such as `exports.api = { get() {} }`, are not entities.
+- The functions of an object assigned to `export =` are not entities.
+- Other ways to give a schema functions make no entity: `X.methods = { … }`, `X.method('x', fn)`, `new Schema(…, { methods })`, two assignments in one statement, and a schema that is imported or passed as a parameter.
+- An object bound to a name and another one exported under that name, as in `const api = { get() {} }` and `exports.api = { get() {} }`, give two entities with one name, and the second gets `#2`.
 - A method whose decorator has a syntax error is kept.
 - Only the statements of the file itself export. An assignment to `module.exports` inside a block, such as `if (…) module.exports = app`, gives no record.
 - A function exported inside a `namespace` is marked `exported`, though the file may not export the namespace.
@@ -231,7 +239,7 @@ Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a `;`
 - **AC2** (FR-09) Given a broken `.ts` file with two intact functions and one with a syntax error inside it, next to a valid file, then the result holds the file entity, the two intact functions, a `PARSE_ERROR` with path and range, no entity for the broken function, and the valid file's entities.
 - **AC3** (FR-10) Given `mern-orders` base and head, then the entity keys equal those in `expected.json`, except that there is no `endpoint` entity, and `OrderSchema` and `Order` are `variable` entities in place of `schema` and `model`.
 - **AC4** (FR-10) Except for the cases under "Known limitations": given a hand-written sample with each row of "Which entities", then each has the listed kind and qualified name. This includes a wrapped function, the exported object forms, and a component for each way of returning JSX.
-- **AC5** (FR-10) Given these inputs, then: a capitalised function that returns no JSX, or only passes JSX to another call, is a `function`; a function named `user` is a `function`, not a `hook`; `const ids = items.map(i => i.id)` is a `variable`; a local non-function variable, an anonymous callback, a `require` binding and a computed method give no entity; `router.post('/x', (req, res) => {})` gives no `endpoint` and no handler entity.
+- **AC5** (FR-10) Given these inputs, then: a capitalised function that returns no JSX, or only passes JSX to another call, is a `function`; a function named `user` is a `function`, not a `hook`; `const ids = items.map(i => i.id)` is a `variable`; a local non-function variable, an anonymous callback, a `require` binding, a computed method and `X.methods.y = function () {}` where `X` is not a schema give no entity; `router.post('/x', (req, res) => {})` gives no `endpoint` and no handler entity.
 - **AC6** (FR-10) Given each row of the names table, overload signatures and two same-named functions in one file, then the keys are as described.
 - **AC7** (FR-10) Given each export form, including the `module.exports` object forms, then `exported` is true for the exported binding and false for a method, a nested function and an unexported binding.
 - **AC8** (FR-10) Given hand-counted functions with every counted construct, optional chaining, an anonymous callback and a named nested function, then each `complexity` equals the hand count, and classes, interfaces and variables have none.

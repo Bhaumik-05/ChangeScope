@@ -127,6 +127,7 @@ describe('names (AC6)', () => {
       'variable api',
       'method api.get',
       'method api.post',
+      'method api.nested.no',
     ]);
   });
 

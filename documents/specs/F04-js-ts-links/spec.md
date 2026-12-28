@@ -5,6 +5,7 @@ Approved: spec, dhruvrajsinh9765, 2026-12-26
 Approved: spec, Raj Mevawala, 2026-12-26
 Approved: plan, Bhaumik-05, 2026-12-26
 Approved: spec revision, dhruvrajsinh9765, 2026-12-28
+Amended: AC5 and known limitations, after F03 made entities for functions of objects and schemas, dhruvrajsinh9765, 2026-12-28
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -196,7 +197,7 @@ Each one can be checked by a test. Never renumber them.
 - **AC2** (FR-11, SRS §3.5) Given a JSX component that imports a TypeScript helper through an alias in `tsconfig.json`, and the same with `jsconfig.json`, then the component `CALLS` the helper with the call's range, and its file `IMPORTS` the helper's file.
 - **AC3** (FR-11, SRS §3.5) Given two components that import a shared module, of which one calls one of its functions, then only that one has a link to the function; both files `IMPORTS` the module.
 - **AC4** (FR-11) Given each step of module resolution (each extension, `index`, `.js` for `.ts`, `extends`, `references`, two packages with one name, a repository package with `main` and with `exports`, a built-in, a listed dependency), then the result is as listed. Given an alias set only in `vite.config.js`, a missing relative file and a `require(name)`, then each is unresolved with its reason and nothing is linked.
-- **AC5** (FR-11) Given ES and CommonJS exports, a barrel with `export * from` and `export { a as b } from`, a namespace import, `require('m').x`, both `module.exports = require(…)` forms, a default-exported object, object with methods and `new` instance, an unnamed default function and a cycle of re-exports, then each use links to the declaration. Given two `export * from` with one name, then it is `ambiguous` and there is no link. Methods and functions of an object assigned to `exports.x` are excluded, because F03 makes no entity for them.
+- **AC5** (FR-11) Given ES and CommonJS exports, a barrel with `export * from` and `export { a as b } from`, a namespace import, `require('m').x`, both `module.exports = require(…)` forms, a default-exported object, object with methods and `new` instance, an unnamed default function and a cycle of re-exports, then each use links to the declaration. Given two `export * from` with one name, then it is `ambiguous` and there is no link. Given methods and functions of an object assigned to `exports.x` or `module.exports.x`, or of a nested object, then each use links to the `method` entity.
 - **AC6** (FR-13) Given an import of a name the module does not export, while another module does, then it is `unknown-export`, there is no link, and its uses add no entry.
 - **AC7** (FR-11, FR-13) Given two functions with one name in two files and a shadowing parameter, then only the bound one is linked. Given two files with no `import` or `export`, where one calls a name declared only in the other, then there is no edge.
 - **AC8** (FR-11) Given JSX and hooks: a component rendering a component, the same tag in a file that is no component, `createElement`, a class component's `render`, a component using a custom hook, a hook using a hook, and a `lazy` import, then each gives the type and rule in the table.
@@ -211,7 +212,8 @@ Each one can be checked by a test. Never renumber them.
 
 ## Known limitations
 
-- Functions of an object assigned to `exports.x` cannot be linked until F03 makes entities for them; this is a fix for F03. A use of such a target is `no-entity` or unresolved, never a link to something else. F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
+- A call of a Mongoose schema function, such as `user.matchPassword()` or `User.findByLogin()`, is `unknown-receiver` with the method as candidate, never a link: the type of the value is not known.
+- F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
 - A variable that has a value before it is given a module, `let x = null; x = require(…)`, is not followed: `x.f()` is counted as external.
 - A project function called in a variable's declaration, `const total = compute()`, is called by the file, not by `total`, so users of `total` do not reach `compute` through calls.
 - `export default mongoose.model(…)` and `module.exports = mongoose.model(…)` have no entity, so until F11 makes the model entity, a schema change reaches no user of such a file through a symbol link. F11 must cover both forms.
