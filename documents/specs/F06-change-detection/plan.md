@@ -96,19 +96,20 @@ Each task fits in one session and one commit, and leaves the build passing. Test
 - [ ] **T1** `runStages`, `indexRevision`, `order.ts`, and `compareRevisions` with a first `detectChanges`: entities matched by path, kind and name; added, modified and deleted with IDs and ranges; sorted; no detail kinds yet. Runs end to end on `mern-orders`. Test: `compare-revisions.test.ts`. Covers: AC1, AC4, AC21 (base equal to head)
 - [ ] **T2** Matching in full: renamed paths, files by path alone, packages by folder, entities that share a name, and `complexityChange`. Test: `match.test.ts`. Covers: AC7, AC8, AC18, AC2 (IDs)
 - [ ] **T3** `withTree` and `parts.ts` for entities: `signature`, `body`, `markup`, `declaration` and `exports`, decorators included. Test: `entity-details.test.ts`, `mern-orders.test.ts`. Covers: AC9 (entities), AC22
-- [ ] **T4** Files and documents: `imports`, `exports`, `body`, `renamed`, `markup`, `resource-links`, and renames that change the grammar. Test: `file-details.test.ts`, `rename.test.ts`. Covers: AC2, AC3, AC6, AC9 (files), AC11, AC23
-- [ ] **T5** `component-use` and `member`. Test: `components.test.ts`. Covers: AC10, AC12, AC13
-- [ ] **T6** `style` and `rule-order`; `route`, `schema` and `data-access` on hand-written indexes. Test: `styles.test.ts`, `routes-and-data.test.ts`. Covers: AC5, AC14, AC19
-- [ ] **T7** Files that were not read fully: fallback reasons, findings held back, `CHANGE_NOT_FULLY_ANALYZED`. Test: `incomplete.test.ts`. Covers: AC15, AC16, AC17, AC24
-- [ ] **T8** Paired evidence, with every rule of a selector and with a byte order mark. Test: `evidence.test.ts`. Covers: AC20
-- [ ] **T9** Every input list in another order gives the same bytes; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
+- [ ] **T4** Files and documents: `imports`, `exports`, `body`, `renamed`, `markup`, `resource-links`. Test: `file-details.test.ts`. Covers: AC3, AC6, AC9 (files), AC11
+- [ ] **T5** Renames, including those that change the grammar. Test: `rename.test.ts`, with a `.js` file with JSX renamed to `.tsx` and a rename where no grammar reads both texts. Covers: AC2, AC23, and an unedited `.js` file renamed to `.ts` gives exactly `renamed`
+- [ ] **T6** `component-use` and `member`. Test: `components.test.ts`. Covers: AC10, AC12, AC13
+- [ ] **T7** `style` and `rule-order`; `route`, `schema` and `data-access` on hand-written indexes. Test: `styles.test.ts`, `routes-and-data.test.ts`. Covers: AC5, AC14, AC19
+- [ ] **T8** Files that were not read fully: fallback reasons, findings held back, `CHANGE_NOT_FULLY_ANALYZED`. Test: `incomplete.test.ts`. Covers: AC15, AC16, AC17, AC24
+- [ ] **T9** Paired evidence, with every rule of a selector and with a byte order mark. Test: `evidence.test.ts`. Covers: AC20
+- [ ] **T10** Every input list in another order gives the same bytes; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
 
-Coverage: AC1 T1; AC2 T2, T4; AC3 T4; AC4 T1; AC5 T6; AC6 T4; AC7 T2; AC8 T2; AC9 T3, T4; AC10 T5; AC11 T4; AC12 T5; AC13 T5; AC14 T6; AC15 T7; AC16 T7; AC17 T7; AC18 T2; AC19 T6; AC20 T8; AC21 T1, T9; AC22 T3; AC23 T4; AC24 T7.
+Coverage: AC1 T1; AC2 T2, T5; AC3 T4; AC4 T1; AC5 T7; AC6 T4; AC7 T2; AC8 T2; AC9 T3, T4; AC10 T6; AC11 T4; AC12 T6; AC13 T6; AC14 T7; AC15 T8; AC16 T8; AC17 T8; AC18 T2; AC19 T7; AC20 T9; AC21 T1, T10; AC22 T3; AC23 T5; AC24 T8.
 
 ## Notes on testing
 
-- Before T7, a file with a syntax error can give false added and deleted entities. Nothing uses `detectChanges` until F07, and the feature merges as a whole.
-- T4 also tests an unedited `.js` file with parameters and a class renamed to `.ts`: exactly `renamed`.
+- Before T8, a file with a syntax error can give false added and deleted entities. Nothing uses `detectChanges` until F07, and the feature merges as a whole.
+- T5 also tests an unedited `.js` file with parameters and a class renamed to `.ts`: exactly `renamed`. It tests a `.js` file with JSX renamed to `.tsx`, and a rename where no grammar reads both texts, so that the stored hashes are used.
 - AC16 needs a low file limit, so its test runs `runStages` with its own snapshot stage. `compareRevisions` gets no option for it.
 - Expected results are written by hand from the spec, never copied from the output.
 
