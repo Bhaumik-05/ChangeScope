@@ -30,6 +30,14 @@ reproduced.
   1,001 files, 200 classes have a `save` method, so each of the 200 `m.save()` calls lists 200
   candidates and the index is 7.5 MB. It took 3.9 s, so time is not the problem. Found on 2026-12-28.
 
+- **A method with a common name adds unresolved entries.** Since 2026-12-28 F03 makes `method`
+  entities for the functions of `exports.api = { get() {} }`, of nested objects and of Mongoose
+  schemas. One named `get` makes each `get` call on a value of unknown type `unknown-receiver` instead
+  of external, such as `app.get('/')`, `req.get('h')` and `http.get()` after
+  `const http = axios.create()`. `const api = { get() {} }` already did this. No link is wrong. In a
+  generated project of 1,000 files that each export `api.get` and call `get` on an unknown value, the
+  index grew from 5.4 MB to 92 MB, because each call lists 1,000 candidates. It took no longer.
+
 ## A silent call
 
 - **`const s = require('./m'); s(1)`, where `m` only sets `exports.a`, is not reported.** The same call
@@ -44,9 +52,3 @@ reproduced.
 
 - **F03 gives no entity, and no limitation, for a function with a parameter typed
   `import('./c').T[]`** (tree-sitter parse). Its links then have the file as their source.
-- **F03 gives no entity for a function in a nested object,** `export const api = { users: { list: () =>
-  request('/u') } }`. `api.users.list()` links to `api`, and the call of `request` belongs to the file,
-  so a change to `request` does not reach the callers of `list` through symbol links.
-- **F03 gives no entity for a Mongoose instance method,** `UserSchema.methods.matchPassword =
-  function () {}`. `user.matchPassword()` is counted as external, and what the method calls belongs to
-  the file.

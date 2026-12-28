@@ -136,6 +136,28 @@ export function exportedInline(value: Node): Node | undefined {
   return wrapperCall(value)?.react ? wrappedFunction(value) : undefined;
 }
 
+/** `Schema(…)` or `m.Schema(…)`, with or without `new`: how Mongoose makes a schema. */
+export function isSchema(value: Node): boolean {
+  if (value.type !== 'new_expression' && value.type !== 'call_expression') return false;
+  const made = value.childForFieldName(
+    value.type === 'new_expression' ? 'constructor' : 'function',
+  );
+  return /^([^.]+\.)?Schema$/.test((made && dottedName(made)) ?? '');
+}
+
+/** The `X`, `methods` or `statics`, and `name` of `X.methods.name = …`, and what is assigned. */
+export function schemaAssignment(expression: Node | undefined) {
+  if (expression?.type !== 'assignment_expression') return undefined;
+  const left = expression.childForFieldName('left');
+  const right = expression.childForFieldName('right');
+  const nameNode = left?.type === 'member_expression' && left.childForFieldName('property');
+  if (!left || !right || !nameNode) return undefined;
+  const [schema, part, name, ...rest] = dottedName(left)?.split('.') ?? [];
+  if (!schema || !name || rest.length > 0) return undefined;
+  if (part !== 'methods' && part !== 'statics') return undefined;
+  return { schema, part, name, nameNode, value: unwrap(right) };
+}
+
 const memberReads = new Set(['member_expression', 'subscript_expression']);
 
 /** `require(…)` or `import(…)`, also awaited or with members read from it. */
