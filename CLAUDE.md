@@ -48,6 +48,7 @@ What exists after F01 to F05 and F13 T1–T9:
 | `packages/engine/` | The analysis engine. `indexRepository` runs F02, F03 and the F04 resolver |
 | `packages/engine/src/git/` | F02: `resolveRevisions` (with the merge base), `readSnapshot` (the files of one commit with their types, packages, roles, layers, skip reasons and configuration files) and `readDiff` (changed files and hunks), all read from Git without checkout |
 | `packages/engine/src/parse/` | F03: `parseSources` (async) turns the files of one revision into entities, limitations and per-file records, and `enclosingEntity` finds what holds a position. `indexRepository` runs it as the parse stage |
+| `packages/engine/src/resolve/` | F04: `resolveScripts` links the JavaScript and TypeScript entities of one revision, with evidence, unresolved references and the external call count. It holds every TypeScript compiler call |
 | `packages/engine/src/pipelines/` | Stage types, `assembleIndex` (checks, drops bad edges, merges, sorts) and `runIndexing`, which take their stages as arguments |
 | `packages/engine/src/graph/` | `buildGraph` and `DependencyGraph`, `neighbours`, `GraphStore` and the in-memory store. It may not import `node:`, network or database packages, `apps` or other engine folders |
 | `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |

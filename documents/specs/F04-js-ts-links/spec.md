@@ -1,12 +1,12 @@
 # F04 — JS/TS links with evidence
 
-**Status:** Verified <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Shipped <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-26
 Approved: spec, Raj Mevawala, 2026-12-26
 Approved: plan, Bhaumik-05, 2026-12-26
 Approved: spec revision, dhruvrajsinh9765, 2026-12-28
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
-**Depends on:** F03 (Shipped). F02 supplies the input in a real run but has no spec yet; F04 is built and tested on inputs given by the test.
+**Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
 
 ## Goal
