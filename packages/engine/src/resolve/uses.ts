@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { isExportTarget, unwrap, wrappers } from './syntax.ts';
+import { isExportTarget, isRequire, unwrap, wrappers } from './syntax.ts';
 
 /** What is done with a name: it decides the edge type, the rule and the source of the link. */
 export type UseKind =
@@ -110,8 +110,8 @@ export function usesIn(file: ts.SourceFile, find: Find, explain: Explain): Uses 
   };
 
   /**
-   * Notes a use of the name that `node` writes, or of the default export of the module that it
-   * names; false when it leads to no declaration that a link or a report is made of.
+   * Notes a use of the name that `node` writes, or of what the module that it names or requires
+   * exports; false when it leads to no declaration that a link or a report is made of.
    */
   function use(
     kind: UseKind,
@@ -124,7 +124,7 @@ export function usesIn(file: ts.SourceFile, find: Find, explain: Explain): Uses 
     if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) name = node;
     else if (ts.isPropertyAccessExpression(node)) name = node.name;
     else if (ts.isQualifiedName(node)) name = node.right;
-    else if (ts.isImportTypeNode(node)) name = node;
+    else if (ts.isImportTypeNode(node) || isRequire(node)) name = node;
     const targetId = name && find(name, asType);
     const found = { kind, at, ...(declaring && { declaring }) };
     if (name && targetId !== undefined) uses.push({ ...found, targetId, name });

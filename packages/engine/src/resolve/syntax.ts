@@ -31,6 +31,10 @@ export function loadedModule(node: ts.Expression): string | undefined {
   return loads && specifier && ts.isStringLiteralLike(specifier) ? specifier.text : undefined;
 }
 
+/** Whether a node is `require('m')`, which stands for what the module assigns to `module.exports`. */
+export const isRequire = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && loadedModule(node) !== undefined;
+
 /** The specifier that a declaration takes its value from: an `import`, or a `require`. */
 export function importedSpecifier(declaration: ts.Declaration): string | undefined {
   const written = (specifier: ts.Expression) =>

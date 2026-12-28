@@ -830,7 +830,12 @@ export function follower(following: Following) {
       });
     }
     if (!ts.isIdentifier(written)) return false;
-    const [first] = symbolOf(written)?.declarations ?? [];
+    const symbol = symbolOf(written);
+    // A global is external. `module` and `exports` are what this module itself exports.
+    if (!symbol || isGlobalName(symbol, written.getSourceFile(), pathOf)) {
+      return !/^(module|exports)$/.test(written.text);
+    }
+    const [first] = symbol.declarations ?? [];
     return !!first && bindingLeadsOut(first, names);
   }
 

@@ -15,7 +15,7 @@ import { type Found, follower, isGlobalName, means, type Value } from './follow.
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
-import { importedSpecifier, isInherited, isSet, unwrap } from './syntax.ts';
+import { importedSpecifier, isInherited, isRequire, isSet, unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 import { type Explain, type Find, type Missing, type UseKind, usesIn } from './uses.ts';
 
@@ -342,6 +342,8 @@ function resolveWithout(
     let receiver = unwrap(callee);
     while (ts.isPropertyAccessExpression(receiver) || ts.isElementAccessExpression(receiver)) {
       receiver = unwrap(receiver.expression);
+      // A module that is required here is not reported itself: only its members are used.
+      if (isRequire(receiver)) return false;
       const name = ts.isPropertyAccessExpression(receiver) ? receiver.name : receiver;
       if (find(name, false) !== undefined) return false;
       if (explain(name)?.reason === 'no-entity') return true;
@@ -354,6 +356,14 @@ function resolveWithout(
     const noEntity: Missing = { reason: 'no-entity', candidates: [] };
     const lacks = lacksEntityFrom(from);
     return (name: ts.Node): Missing | undefined => {
+      if (isRequire(name)) {
+        const value = follow.evaluate(name);
+        if (!value) return undefined;
+        // The module itself can be several things, as `checkImports` reports for a binding.
+        const several = 'module' in value ? follow.wholesOf(value.module) : [];
+        const candidates = several.flatMap((each) => targetOf(each, from) ?? []);
+        return candidates.length > 0 ? { reason: 'ambiguous', candidates } : noEntity;
+      }
       if (!ts.isImportTypeNode(name)) return lacks(name) ? noEntity : undefined;
       const found = importedType(from, name);
       if (!Array.isArray(found)) return found;
@@ -494,6 +504,10 @@ function resolveWithout(
         const target = scriptOf(from, name.text);
         const found = target === undefined ? undefined : follow.lookup(target, 'default', false);
         return found && found !== 'opaque' ? targetNamed(name, found.values) : undefined;
+      }
+      if (isRequire(name)) {
+        const value = follow.evaluate(name);
+        return value && targetNamed(name, [value]);
       }
       if (!ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return undefined;
       const parent = name.parent;

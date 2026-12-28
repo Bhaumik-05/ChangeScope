@@ -95,6 +95,7 @@ Not covered by the prototype: a function in a `.ts` file that returns an instanc
 | Wrap-up: a later spread did not override a property; `memo(forwardRef(Page))` was `no-entity`; the calls on `let x; x = require(…)` were external | Followed |
 | Wrap-up: a mock set in a test file made the application's call `ambiguous` | What a test sets counts only for uses in tests |
 | Wrap-up: `cart` of `export default { cart: slice.reducer }` had no link | It stands for `slice`, when the property and the object have no entity |
+| Verification: `require('./m')(…)`, `new (require('./m'))()` and `extends require('./m')` had no link to what the module exports, and no report | Linked; else `no-entity` or `ambiguous`. A global that a module exports is external |
 | Wrap-up: 3,000 chained variables or terms of `\|\|` failed the revision | The file is left out, with `PARSE_ERROR` |
 
 What was left is in [follow-ups.md](follow-ups.md).

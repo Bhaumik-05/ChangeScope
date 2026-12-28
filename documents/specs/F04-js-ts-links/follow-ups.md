@@ -24,6 +24,17 @@ reproduced.
 - **`Object.assign(module.exports, x)` is read only when `x` is an object literal.** With
   `require('./a')`, a variable or a spread, taking a name that it adds is `unknown-export`.
 
+## Large output
+
+- **A common method name lists every method of that name at each call.** In a generated project of
+  1,001 files, 200 classes have a `save` method, so each of the 200 `m.save()` calls lists 200
+  candidates and the index is 7.5 MB. It took 3.9 s, so time is not the problem. Found on 2026-12-28.
+
+## A silent call
+
+- **`const s = require('./m'); s(1)`, where `m` only sets `exports.a`, is not reported.** The same call
+  written as `require('./m')(1)` is `no-entity`. Such a call fails when it runs.
+
 ## A choice to revisit
 
 - **`import … from '..'`** with both `src.js` and `src/index.js` resolves to `src.js`. That is the
@@ -33,3 +44,9 @@ reproduced.
 
 - **F03 gives no entity, and no limitation, for a function with a parameter typed
   `import('./c').T[]`** (tree-sitter parse). Its links then have the file as their source.
+- **F03 gives no entity for a function in a nested object,** `export const api = { users: { list: () =>
+  request('/u') } }`. `api.users.list()` links to `api`, and the call of `request` belongs to the file,
+  so a change to `request` does not reach the callers of `list` through symbol links.
+- **F03 gives no entity for a Mongoose instance method,** `UserSchema.methods.matchPassword =
+  function () {}`. `user.matchPassword()` is counted as external, and what the method calls belongs to
+  the file.
