@@ -1,5 +1,6 @@
 import type { Entity } from '@cs/contracts';
-import type { CallableParts, EntityParts } from '../parse/parts.ts';
+import type { CallableParts, EntityParts, FileParts } from '../parse/parts.ts';
+import type { ExportRecord, ImportRecord, ParsedFile } from '../parse/types.ts';
 import type { DetailKind } from './types.ts';
 
 /** What differs between the parts of a function: its signature, its body and its JSX. */
@@ -45,6 +46,58 @@ export function entityDetails(
     const keywordAlone =
       sameOwn && (baseParts.exportedAs === 'nothing') !== (headParts.exportedAs === 'nothing');
     if (!keywordAlone) kinds.push('declaration');
+  }
+  return kinds.sort();
+}
+
+/** What a file or document is explained by: its records and its parts. */
+export interface FileContent {
+  records: ParsedFile | undefined;
+  parts: FileParts | undefined;
+}
+
+/** Whether two lists hold the same records, wherever and in whatever order they are written. */
+function sameRecords(
+  base: readonly (ImportRecord | ExportRecord)[] = [],
+  head: readonly (ImportRecord | ExportRecord)[] = [],
+): boolean {
+  const written = (records: readonly (ImportRecord | ExportRecord)[]) =>
+    JSON.stringify(records.map(({ range, ...record }) => JSON.stringify(record)).sort());
+  return written(base) === written(head);
+}
+
+/** What differs between two versions of a file or document whose own hashes differ. */
+function contentDetails(head: Entity, before: FileContent, after: FileContent): DetailKind[] {
+  const kinds: DetailKind[] = [];
+  const [from, to] = [before.parts, after.parts];
+  if (from?.document && to?.document) {
+    if (from.document.markup !== to.document.markup) kinds.push('markup');
+    if (JSON.stringify(from.document.addresses) !== JSON.stringify(to.document.addresses)) {
+      kinds.push('resource-links');
+    }
+  } else if (from?.body !== undefined && to?.body !== undefined) {
+    if (from.body !== to.body) kinds.push('body');
+    if (!sameRecords(before.records?.imports, after.records?.imports)) kinds.push('imports');
+    if (!sameRecords(before.records?.exports, after.records?.exports)) kinds.push('exports');
+  }
+  // Such as two imports in another order.
+  if (kinds.length === 0) kinds.push(head.kind === 'document' ? 'markup' : 'body');
+  return kinds;
+}
+
+/**
+ * The detail kinds of a modified file or document (FR-19), sorted. The records also hold what is
+ * written inside its entities, so they count only when the file's own hash differs.
+ */
+export function fileDetails(
+  base: Entity,
+  head: Entity,
+  contentOf: (side: 'base' | 'head') => FileContent,
+): DetailKind[] {
+  // A file is matched with another path only when the diff reports it as renamed.
+  const kinds: DetailKind[] = base.path === head.path ? [] : ['renamed'];
+  if (base.contentHash !== head.contentHash) {
+    kinds.push(...contentDetails(head, contentOf('base'), contentOf('head')));
   }
   return kinds.sort();
 }

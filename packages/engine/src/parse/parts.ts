@@ -1,8 +1,10 @@
 import type { Node } from 'web-tree-sitter';
 import { elements } from './component.ts';
+import { cssEntities } from './css.ts';
 import type { Parsers } from './grammars.ts';
 import { contentHash } from './hash.ts';
-import { firstCode, isComment } from './names.ts';
+import { type DocumentParts, documentParts } from './html.ts';
+import { commonJsAssignment, firstCode, isComment, isImportBinding, unwrap } from './names.ts';
 import { isCallable } from './nested.ts';
 import { lineIndex } from './positions.ts';
 import { type Declaration, signatureTypes } from './script.ts';
@@ -35,6 +37,15 @@ export interface EntityParts {
   /** How the declaration itself is exported. An export list does not count. */
   exportedAs: 'nothing' | 'export' | 'default';
   callable?: CallableParts;
+}
+
+/** The parts of a file, and those of the entities in it that were asked for. */
+export interface FileParts {
+  /** By key. Only the entities of a script have parts. */
+  entities: ReadonlyMap<string, EntityParts>;
+  /** The hash of the file's own tokens outside import and export statements; not of a document. */
+  body?: string;
+  document?: DocumentParts;
 }
 
 const classTypes = new Set(['class_declaration', 'abstract_class_declaration', 'class']);
@@ -174,18 +185,59 @@ function callableParts(
   };
 }
 
+/** Whether an `export` statement exports a list, a module or an expression, not a declaration. */
+const exportsNoDeclaration = (statement: Node) =>
+  statement.childForFieldName('source') !== null ||
+  statement.childForFieldName('value') !== null ||
+  statement.children.some((c) => c.type === 'export_clause' || c.type === '=');
+
 /**
- * The parts of each entity of a file whose key is in `wanted`, by key. The file is parsed again,
- * because the index holds only the hash of each whole entity.
+ * The import and export statements of a file, whose changes its records tell. One inside another
+ * statement is part of that statement too, so only those of the module itself are here.
  */
-export function partsOfEntities(
+function importsAndExports(root: Node): number[] {
+  return root.namedChildren.flatMap((statement) => {
+    if (statement.type === 'import_statement') return [statement.id];
+    if (statement.type === 'expression_statement') {
+      return commonJsAssignment(firstCode(statement) ?? null) ? [statement.id] : [];
+    }
+    if (statement.type === 'export_statement' && exportsNoDeclaration(statement)) {
+      return [statement.id];
+    }
+    const variables =
+      statement.type === 'export_statement'
+        ? statement.childForFieldName('declaration')
+        : statement;
+    return (variables?.namedChildren ?? [])
+      .filter((node) => {
+        const written = node.type === 'variable_declarator' && node.childForFieldName('value');
+        if (!written) return false;
+        const value = unwrap(written);
+        return isImportBinding(commonJsAssignment(value)?.value ?? value);
+      })
+      .map((node) => node.id);
+  });
+}
+
+const bodyHash = (root: Node, text: string, declared: ReadonlySet<number>) =>
+  contentHash([root], text, new Set([...declared, ...importsAndExports(root)]));
+
+/**
+ * The parts of a file, and of each of its entities whose key is in `wanted`. The file is parsed
+ * again, because the index holds only the hash of each whole entity.
+ */
+export function partsOfFile(
   file: ParseFile,
   grammar: Grammar,
   parsers: Parsers,
   wanted: ReadonlySet<string>,
-): Map<string, EntityParts> {
-  if (grammar === 'html' || grammar === 'css') return new Map();
+): FileParts {
   return withTree(file, grammar, parsers, (root, text) => {
+    if (grammar === 'html') return { entities: new Map(), document: documentParts(root, text) };
+    if (grammar === 'css') {
+      const { declared } = cssEntities('', file, root, text, lineIndex(text));
+      return { entities: new Map(), body: bodyHash(root, text, declared) };
+    }
     const { entities, found, declared } = scriptEntities('', file, root, text, lineIndex(text));
     // The names of one destructuring share their tokens, which are hashed once.
     const hashes = new Map<string, string>();
@@ -207,6 +259,6 @@ export function partsOfEntities(
         }),
       });
     }
-    return parts;
+    return { entities: parts, body: bodyHash(root, text, declared) };
   });
 }

@@ -1,9 +1,9 @@
 import type { ChangedEntity, Entity } from '@cs/contracts';
 import { compare } from '../order.ts';
 import { loadParsers, type Parsers } from '../parse/grammars.ts';
-import { type EntityParts, partsOfEntities } from '../parse/parts.ts';
+import { type FileParts, partsOfFile } from '../parse/parts.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
-import { entityDetails } from './details.ts';
+import { entityDetails, type FileContent, fileDetails } from './details.ts';
 import { type EntityPair, isWholeFile, matchEntities, renamedPaths } from './match.ts';
 import type { ChangeInput, ChangeResult } from './types.ts';
 
@@ -63,32 +63,31 @@ function changeOf(
   };
 }
 
-type PartsOf = (entity: Entity) => EntityParts | undefined;
-
 /**
- * Reads the parts of the `changed` entities of one revision. Each of their files is parsed once,
- * when the first of its entities is asked for.
+ * Reads the records and parts of the file that holds an entity, with the parts of its `changed`
+ * entities. Each file is parsed once, when it is first asked for.
  */
-function partsReader(
+function contentReader(
   { index, parsed, texts }: IndexedRevision,
   changed: readonly Entity[],
   parsers: Parsers,
-): PartsOf {
+): (entity: Entity) => FileContent {
   const wanted = new Set(changed.map(({ key }) => key));
-  const grammars = new Map(parsed.map(({ path, grammar }) => [path, grammar]));
+  const records = new Map(parsed.map((file) => [file.path, file]));
   const sources = new Map(index.files.map((file) => [file.path, file]));
-  const read = new Map<string, ReadonlyMap<string, EntityParts>>();
-  return ({ key, path, layer }) => {
-    let parts = read.get(path);
-    if (parts === undefined) {
-      const [source, grammar, text] = [sources.get(path), grammars.get(path), texts.get(path)];
-      parts =
-        source && grammar && text !== undefined
-          ? partsOfEntities({ ...source, layer, text }, grammar, parsers, wanted)
-          : new Map<string, EntityParts>();
-      read.set(path, parts);
+  const read = new Map<string, FileContent>();
+  return ({ path, layer }) => {
+    let content = read.get(path);
+    if (content === undefined) {
+      const [source, file, text] = [sources.get(path), records.get(path), texts.get(path)];
+      const parts: FileParts | undefined =
+        source && file && text !== undefined
+          ? partsOfFile({ ...source, layer, text }, file.grammar, parsers, wanted)
+          : undefined;
+      content = { records: file, parts };
+      read.set(path, content);
     }
-    return parts.get(key);
+    return content;
   };
 }
 
@@ -110,14 +109,22 @@ export async function detectChanges({ base, head, diff }: ChangeInput): Promise<
   ).filter(isChanged);
   const parsers = await loadParsers();
   const sideOf = (side: 'base' | 'head') => pairs.flatMap((pair) => pair[side] ?? []);
-  const baseParts = partsReader(base, sideOf('base'), parsers);
-  const headParts = partsReader(head, sideOf('head'), parsers);
-  const changedEntities = pairs
-    .map((pair) =>
-      changeOf(pair, (before, after) =>
-        entityDetails(before, after, baseParts(before), headParts(after)),
-      ),
-    )
-    .sort(compareChanges);
+  const baseContent = contentReader(base, sideOf('base'), parsers);
+  const headContent = contentReader(head, sideOf('head'), parsers);
+  const detailsOf = (before: Entity, after: Entity) => {
+    if (isWholeFile(after)) {
+      return fileDetails(before, after, (side) =>
+        side === 'base' ? baseContent(before) : headContent(after),
+      );
+    }
+    const partsIn = ({ parts }: FileContent, { key }: Entity) => parts?.entities.get(key);
+    return entityDetails(
+      before,
+      after,
+      partsIn(baseContent(before), before),
+      partsIn(headContent(after), after),
+    );
+  };
+  const changedEntities = pairs.map((pair) => changeOf(pair, detailsOf)).sort(compareChanges);
   return { changedEntities, limitations: [] };
 }
