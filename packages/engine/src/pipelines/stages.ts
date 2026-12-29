@@ -3,10 +3,11 @@ import type {
   Entity,
   Layer,
   Limitation,
+  RepositoryIndex,
   SourceFile,
   UnresolvedReference,
 } from '@cs/contracts';
-import type { ParsedSources } from '../parse/types.ts';
+import type { ParsedFile, ParsedSources } from '../parse/types.ts';
 
 /*
  * What the stages of indexing hand to each other (F05 spec, "What F05 expects from other features").
@@ -63,6 +64,18 @@ export interface StageResults {
   snapshot: SnapshotResult;
   parse: ParseResult;
   resolvers: readonly ResolverOutput[];
+}
+
+/**
+ * One revision with what a comparison needs beside its index (F06). The records and the texts stay
+ * in memory: neither reaches an index or a report.
+ */
+export interface IndexedRevision {
+  index: RepositoryIndex;
+  /** The records of each parsed file. */
+  parsed: readonly ParsedFile[];
+  /** The text of each parsable file, by path. */
+  texts: ReadonlyMap<string, string>;
 }
 
 /** What a run is asked for: a repository and a ref (or commit SHA). Nothing else (FR-16). */

@@ -1,4 +1,4 @@
-import { ChangeScopeError, type Entity, type Limitation } from '@cs/contracts';
+import type { Entity, Limitation } from '@cs/contracts';
 import { cssEntities } from './css.ts';
 import { createEntity } from './entity.ts';
 import { errorNodes } from './errors.ts';
@@ -6,7 +6,6 @@ import { loadParsers, type Parsers } from './grammars.ts';
 import { contentHash } from './hash.ts';
 import { htmlDocument } from './html.ts';
 import { lineIndex } from './positions.ts';
-import { blankComments, hiddenFromParser, parseRepaired } from './repair.ts';
 import { scriptEntities } from './script-entities.ts';
 import type {
   ExportRecord,
@@ -19,6 +18,7 @@ import type {
   ParseFile,
   ParseInput,
 } from './types.ts';
+import { withTree } from './with-tree.ts';
 
 /** What a file holds besides the file or document itself. */
 interface Extracted {
@@ -58,21 +58,14 @@ function packageEntity(commitSha: string, { folder, layer }: PackageFolder): Ent
   });
 }
 
-function parseFile(
+/** The entities, records and syntax errors of one file, as the given grammar reads it. */
+export function parseFile(
   commitSha: string,
   file: ParseFile,
   grammar: Grammar,
   parsers: Parsers,
 ): { entities: Entity[]; limitations: Limitation[] } & Omit<ParsedFile, 'path' | 'grammar'> {
-  // The mark is not part of the text: columns and hashes are the same without it.
-  const written = file.text.replace(/^\uFEFF/, '');
-  const text = grammar === 'css' ? blankComments(written) : written;
-  const parser = parsers.get(grammar);
-  const copy = grammar === 'css' ? hiddenFromParser(text) : text;
-  const tree = parser && parseRepaired(parser, copy, grammar);
-  if (!tree) throw new ChangeScopeError('PARSE_FAILED', `${file.path} could not be parsed.`);
-
-  try {
+  return withTree(file, grammar, parsers, (root, text) => {
     const rangeAt = lineIndex(text);
     const name = lastPart(file.path);
     const entity = (kind: 'file' | 'document', hash: string) =>
@@ -87,7 +80,7 @@ function parseFile(
         exported: false,
         contentHash: hash,
       });
-    const errors = errorNodes(tree.rootNode).map((node) => ({
+    const errors = errorNodes(root).map((node) => ({
       code: 'PARSE_ERROR',
       message: 'The file has a syntax error here.',
       path: file.path,
@@ -95,7 +88,7 @@ function parseFile(
     }));
 
     if (grammar === 'html') {
-      const html = htmlDocument(file, tree.rootNode, text, rangeAt);
+      const html = htmlDocument(file, root, text, rangeAt);
       return {
         entities: [entity('document', html.contentHash)],
         limitations: [...errors, ...html.limitations],
@@ -112,18 +105,16 @@ function parseFile(
       imports = [],
       exports = [],
       names = [],
-    }: Extracted = extract(commitSha, file, tree.rootNode, text, rangeAt);
+    }: Extracted = extract(commitSha, file, root, text, rangeAt);
     return {
-      entities: [entity('file', contentHash([tree.rootNode], text, declared)), ...entities],
+      entities: [entity('file', contentHash([root], text, declared)), ...entities],
       limitations: errors,
       imports,
       exports,
       names,
       references: [],
     };
-  } finally {
-    tree.delete();
-  }
+  });
 }
 
 /**

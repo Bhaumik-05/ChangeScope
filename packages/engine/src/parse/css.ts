@@ -68,6 +68,35 @@ function namesIn(selectors: Node): string[] {
   return [...names];
 }
 
+/** The rules without an error, in source order, each with the names that its selector mentions. */
+function namedRules({ rules }: Stylesheet) {
+  return rules.flatMap((rule) => {
+    const selectors = selectorsOf(rule.node);
+    return rule.node.hasError || !selectors ? [] : [{ rule, selectors, names: namesIn(selectors) }];
+  });
+}
+
+/**
+ * The text of the rules that mention each class and ID name, in source order (F06). A rule inside
+ * another one for the same name is part of its text. `source` is the text that the offsets of the
+ * tree point into, with its comments.
+ */
+export function selectorTexts(root: Node, source: string): Map<string, string> {
+  const texts = new Map<string, { written: string[]; end: number }>();
+  for (const { rule, names } of namedRules(read(root))) {
+    const start = rule.node.startIndex;
+    const end = endOf(rule.node);
+    for (const name of names) {
+      const held = texts.get(name) ?? { written: [], end: 0 };
+      if (start < held.end) continue;
+      held.written.push(source.slice(start, end));
+      held.end = end;
+      texts.set(name, held);
+    }
+  }
+  return new Map([...texts].map(([name, { written }]) => [name, written.join('\n')]));
+}
+
 /** The rules of the stylesheet, and the at-rules that hold nothing but rules. */
 function ruleNodes({ rules, statements }: Stylesheet): Set<number> {
   const declared = new Set(rules.filter((r) => !r.node.hasError).map((r) => r.node.id));
@@ -149,10 +178,7 @@ export function cssEntities(
 
   const mentions = new Map<string, [Rule, ...Rule[]]>();
   const styleRules: Entity[] = [];
-  for (const rule of stylesheet.rules) {
-    const selectors = selectorsOf(rule.node);
-    if (rule.node.hasError || !selectors) continue;
-    const names = namesIn(selectors);
+  for (const { rule, selectors, names } of namedRules(stylesheet)) {
     for (const name of names) {
       const earlier = mentions.get(name);
       if (earlier) earlier.push(rule);

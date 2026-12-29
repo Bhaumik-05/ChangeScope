@@ -13,6 +13,7 @@ import {
   nulFields,
   packageOf,
   parsableTypes,
+  unsupportedTypes,
 } from './paths.ts';
 import { resolveCommit } from './resolve.ts';
 import { assignRole, layerOfRole } from './roles.ts';
@@ -47,9 +48,6 @@ async function readTree(repositoryPath: string, commitSha: string) {
     .sort((a, b) => compare(a.path, b.path));
   return { entries, leftOut: records.length - readable.length };
 }
-
-/** File types that hold code or styles which the parser does not read yet. */
-const unsupportedTypes = ['mjs', 'cjs', 'mts', 'cts', 'vue', 'svelte', 'scss', 'sass', 'less'];
 
 /** What the tree as a whole says is not analyzed (NFR-06). */
 function typeLimitations(kept: readonly TreeEntry[]): Limitation[] {

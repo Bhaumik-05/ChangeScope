@@ -63,22 +63,41 @@ function markupOf(root: Node): Node[] {
   return found;
 }
 
-/** A tag written one way, whatever its case, quotes and layout. */
-function canonicalTag(tag: Node): string {
-  const attributes = attributesOf(tag).map(({ name, value }) => [
-    name,
+/** What a tag loads, and the attribute that holds its address. */
+function loadedBy(tag: Node, attributes: readonly Attribute[]) {
+  const element = tagName(tag);
+  if (element === 'script') return { type: 'script', attribute: 'src' } as const;
+  const rel = attributes.find((a) => a.name === 'rel')?.value.toLowerCase() ?? '';
+  return element === 'link' && rel.split(/\s+/).includes('stylesheet')
+    ? ({ type: 'stylesheet', attribute: 'href' } as const)
+    : undefined;
+}
+
+/**
+ * A tag written one way, whatever its case, quotes and layout. The address of a script or stylesheet
+ * is put in `addresses` instead, when that is given.
+ */
+function canonicalTag(tag: Node, addresses?: string[]): string {
+  const written = attributesOf(tag);
+  const loaded = addresses && loadedBy(tag, written);
+  const attributes = written.map(({ name, value }) => {
     // A class list is a set of names, so the space between them is layout.
-    name === 'class' ? value.trim().split(/\s+/).join(' ') : value.replaceAll('\r\n', '\n'),
-  ]);
+    if (name === 'class') return [name, value.trim().split(/\s+/).join(' ')];
+    const text = value.replaceAll('\r\n', '\n');
+    if (name !== loaded?.attribute) return [name, text];
+    addresses?.push(`${loaded.type} ${text}`);
+    return [name];
+  });
   const closing = tag.type === 'end_tag' || tag.type === 'erroneous_end_tag';
   return JSON.stringify([closing ? '/' : '', tagName(tag), attributes]);
 }
 
 /**
  * SHA-256 over the document as the page would render it: comments and layout are left out, a run
- * of space is one space, and there is none next to a block element.
+ * of space is one space, and there is none next to a block element. With `addresses`, those of the
+ * scripts and stylesheets are left out and put there.
  */
-function documentHash(nodes: readonly Node[], text: string): string {
+function documentHash(nodes: readonly Node[], text: string, addresses?: string[]): string {
   const hash = createHash('sha256');
   let end = 0;
   let chunk = '';
@@ -115,7 +134,7 @@ function documentHash(nodes: readonly Node[], text: string): string {
       hash.update(`doctype ${JSON.stringify(node.text.toLowerCase().replace(/\s+/g, ' '))};`);
       continue;
     }
-    hash.update(`tag ${canonicalTag(node)};`);
+    hash.update(`tag ${canonicalTag(node, addresses)};`);
     if (verbatim.has(name)) {
       if (node.type === 'start_tag') shownAsWritten += 1;
       else if (node.type === 'end_tag') shownAsWritten = Math.max(shownAsWritten - 1, 0);
@@ -160,18 +179,12 @@ function blankTemplates(value: string): string {
 
 /** The references of one tag: what it loads, and its literal ids and class names. */
 function referencesOf(tag: Node, rangeAt: (start: number, end: number) => Range): HtmlReference[] {
-  const element = tagName(tag);
   const attributes = attributesOf(tag);
-  const rel = attributes.find((a) => a.name === 'rel')?.value.toLowerCase() ?? '';
-  const loads =
-    element === 'script'
-      ? (['script', 'src'] as const)
-      : element === 'link' && rel.split(/\s+/).includes('stylesheet')
-        ? (['stylesheet', 'href'] as const)
-        : undefined;
+  const loaded = loadedBy(tag, attributes);
 
   return attributes.flatMap(({ name, value, start }): HtmlReference[] => {
-    const type = name === loads?.[1] ? loads[0] : name === 'id' || name === 'class' ? name : null;
+    const type =
+      name === loaded?.attribute ? loaded.type : name === 'id' || name === 'class' ? name : null;
     if (!type) return [];
     const literal = blankTemplates(value);
     const names =
@@ -202,6 +215,19 @@ function hasInlineCode(nodes: readonly Node[]): boolean {
     }
     return isStartTag(node) && attributesOf(node).some((a) => /^on[a-z]+$/.test(a.name));
   });
+}
+
+/** The parts of a document that are compared apart (F06). */
+export interface DocumentParts {
+  /** The hash of everything but the addresses. */
+  markup: string;
+  /** What each script and stylesheet is loaded from, as written, in source order. */
+  addresses: string[];
+}
+
+export function documentParts(root: Node, text: string): DocumentParts {
+  const addresses: string[] = [];
+  return { markup: documentHash(markupOf(root), text, addresses), addresses };
 }
 
 /** What an HTML file refers to, what it holds that is not analyzed, and its hash. */

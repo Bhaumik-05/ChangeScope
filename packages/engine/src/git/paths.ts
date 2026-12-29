@@ -45,6 +45,19 @@ export const parsableTypes: ReadonlySet<string> = new Set([
   'css',
 ]);
 
+/** File types that hold code or styles which the parser does not read yet. */
+export const unsupportedTypes = [
+  'mjs',
+  'cjs',
+  'mts',
+  'cts',
+  'vue',
+  'svelte',
+  'scss',
+  'sass',
+  'less',
+];
+
 /** `package.json`, `tsconfig*.json` or `jsconfig*.json`, matched as written. */
 export const isConfigName = (name: string) =>
   name === 'package.json' || /^[tj]sconfig.*\.json$/.test(name);

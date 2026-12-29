@@ -1,8 +1,8 @@
 import type { RepositoryIndex } from '@cs/contracts';
 import { readSnapshot } from '../git/snapshot.ts';
 import { parseSources } from '../parse/parse-sources.ts';
-import { runIndexing } from './run-indexing.ts';
-import type { Resolver, Stages } from './stages.ts';
+import { runIndexing, runStages } from './run-indexing.ts';
+import type { IndexedRevision, Resolver, Stages } from './stages.ts';
 
 /**
  * The stages on real data: F02, F03 and the F04 resolver. F10 and F11 add their resolvers here.
@@ -34,4 +34,9 @@ export async function indexRepository(
   ref: string,
 ): Promise<RepositoryIndex> {
   return runIndexing(await defaultStages(), { repositoryPath, ref });
+}
+
+/** The same index, with the parse records and the texts that a comparison needs (F06). */
+export async function indexRevision(repositoryPath: string, ref: string): Promise<IndexedRevision> {
+  return runStages(await defaultStages(), { repositoryPath, ref });
 }
