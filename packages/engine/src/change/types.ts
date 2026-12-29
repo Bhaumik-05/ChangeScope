@@ -2,7 +2,7 @@ import type { ChangedEntity, Limitation } from '@cs/contracts';
 import type { DiffResult } from '../git/diff.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
 
-/** What kind of change an entity has (FR-19). Later tasks of F06 add the rest of the closed list. */
+/** What kind of change an entity has (FR-19). The list is closed. */
 export type DetailKind =
   | 'signature'
   | 'body'
@@ -13,7 +13,12 @@ export type DetailKind =
   | 'exports'
   | 'member'
   | 'resource-links'
-  | 'renamed';
+  | 'style'
+  | 'rule-order'
+  | 'renamed'
+  | 'route'
+  | 'schema'
+  | 'data-access';
 
 /** The effective base, the head and the Git difference between them. */
 export interface ChangeInput {

@@ -1,7 +1,25 @@
-import type { Entity } from '@cs/contracts';
+import type { Entity, EntityKind } from '@cs/contracts';
 import type { CallableParts, EntityParts, FileParts } from '../parse/parts.ts';
 import type { ExportRecord, ImportRecord, ParsedFile } from '../parse/types.ts';
 import type { DetailKind } from './types.ts';
+
+/** The kinds that are explained by their hash alone, each with its detail kind. */
+const detailOfKind: Partial<Record<EntityKind, DetailKind>> = {
+  selector: 'style',
+  'style-rule': 'style',
+  endpoint: 'route',
+  schema: 'schema',
+  model: 'data-access',
+  collection: 'data-access',
+};
+
+/**
+ * The detail kinds of an entity that was added or deleted: none, except for the routes and schemas
+ * that the scoring rules count (SRS §3.6).
+ */
+export function oneSidedDetails({ kind }: Entity): DetailKind[] {
+  return kind === 'endpoint' ? ['route'] : kind === 'schema' ? ['schema'] : [];
+}
 
 /** What differs between the parts of a function: its signature, its body and its JSX. */
 function callableDetails(base: CallableParts, head: CallableParts): DetailKind[] {
@@ -22,8 +40,8 @@ function callableDetails(base: CallableParts, head: CallableParts): DetailKind[]
 }
 
 /**
- * The detail kinds of a modified entity of a script (FR-19), sorted. Without the parts of both
- * sides, only a change of `exported` can be told.
+ * The detail kinds of a modified entity other than a file or document (FR-19), sorted. Without the
+ * parts of both sides, only a change of `exported` can be told for the entities of a script.
  */
 export function entityDetails(
   base: Entity,
@@ -33,7 +51,10 @@ export function entityDetails(
 ): DetailKind[] {
   const exportsDiffer = base.exported !== head.exported;
   const kinds: DetailKind[] = exportsDiffer ? ['exports'] : [];
-  if (base.contentHash === head.contentHash || !baseParts || !headParts) return kinds;
+  if (base.contentHash === head.contentHash) return kinds;
+  const ofKind = detailOfKind[head.kind];
+  if (ofKind) return [...kinds, ofKind].sort();
+  if (!baseParts || !headParts) return kinds;
 
   const sameOwn = baseParts.own === headParts.own;
   if (baseParts.callable && headParts.callable) {

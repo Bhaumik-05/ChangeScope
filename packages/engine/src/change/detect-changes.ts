@@ -4,9 +4,10 @@ import { loadParsers, type Parsers } from '../parse/grammars.ts';
 import { type FileParts, partsOfFile } from '../parse/parts.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
 import { componentChanges } from './components.ts';
-import { entityDetails, type FileContent, fileDetails } from './details.ts';
+import { entityDetails, type FileContent, fileDetails, oneSidedDetails } from './details.ts';
 import { type EntityPair, isWholeFile, matchEntities, renamedPaths } from './match.ts';
 import { withSameGrammar } from './same-grammar.ts';
+import { reorderedStylesheets } from './styles.ts';
 import type { ChangeInput, ChangeResult, DetailKind } from './types.ts';
 
 /**
@@ -37,7 +38,7 @@ function changeOf(
     return {
       key: head.key,
       changeKind: 'added',
-      detailKinds: [],
+      detailKinds: oneSidedDetails(head),
       headId: head.id,
       headRange: head.range,
       ...complexityChange(pair),
@@ -47,7 +48,7 @@ function changeOf(
     return {
       key: base.key,
       changeKind: 'deleted',
-      detailKinds: [],
+      detailKinds: oneSidedDetails(base),
       baseId: base.id,
       baseRange: base.range,
       ...complexityChange(pair),
@@ -115,18 +116,25 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
     matched.filter(isChanged),
     renames,
   );
-  // Nothing links a class component to its methods, so it is reported when one of them changed.
+  const reordered = reorderedStylesheets(matched, renames);
+  const hasOtherOrder = ({ kind, path }: Entity) => kind === 'file' && reordered.has(path);
+  // Two changes that no hash of the entity itself shows: nothing links a class component to its
+  // methods, and the order of the rules is not part of a stylesheet's own tokens.
   const pairs = matched.filter(
-    (pair) => isChanged(pair) || (pair.base && pair.head && hasMember(pair.base, pair.head)),
+    (pair) =>
+      isChanged(pair) ||
+      (pair.base && pair.head && (hasMember(pair.base, pair.head) || hasOtherOrder(pair.head))),
   );
   const sideOf = (side: 'base' | 'head') => pairs.flatMap((pair) => pair[side] ?? []);
   const baseContent = contentReader(base, sideOf('base'), parsers);
   const headContent = contentReader(head, sideOf('head'), parsers);
   const detailsOf = (before: Entity, after: Entity) => {
     if (isWholeFile(after)) {
-      return fileDetails(before, after, (side) =>
+      const kinds = fileDetails(before, after, (side) =>
         side === 'base' ? baseContent(before) : headContent(after),
       );
+      if (hasOtherOrder(after)) kinds.push('rule-order');
+      return kinds.sort();
     }
     const partsIn = ({ parts }: FileContent, { key }: Entity) => parts?.entities.get(key);
     const kinds: DetailKind[] = entityDetails(
