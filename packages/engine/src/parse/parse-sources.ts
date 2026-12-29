@@ -58,7 +58,8 @@ function packageEntity(commitSha: string, { folder, layer }: PackageFolder): Ent
   });
 }
 
-function parseFile(
+/** The entities, records and syntax errors of one file, as the given grammar reads it. */
+export function parseFile(
   commitSha: string,
   file: ParseFile,
   grammar: Grammar,

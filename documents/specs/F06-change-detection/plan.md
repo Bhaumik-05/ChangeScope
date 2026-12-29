@@ -74,6 +74,7 @@ Approving the plan approves these.
 | `packages/engine/src/parse/css.ts`, `html.ts` | The texts of the rules of a selector; the document hash without addresses |
 | `packages/engine/src/change/types.ts` | New: input, output, detail kinds and codes |
 | `packages/engine/src/change/match.ts` | New: path translation, pairing |
+| `packages/engine/src/change/same-grammar.ts` | New: the hashes and records of a renamed file whose grammar changed, read again by one grammar |
 | `packages/engine/src/change/details.ts` | New: detail kinds of entities and files |
 | `packages/engine/src/change/components.ts` | New: `component-use`, `member` |
 | `packages/engine/src/change/incomplete.ts` | New: state of each file, fallback reasons, limitation |
@@ -97,7 +98,7 @@ Each task fits in one session and one commit, and leaves the build passing. Test
 - [x] **T2** Matching in full: renamed paths, files by path alone, packages by folder, entities that share a name, and `complexityChange`. Test: `match.test.ts`. Covers: AC7, AC8, AC18, AC2 (IDs)
 - [x] **T3** `withTree` and `parts.ts` for entities: `signature`, `body`, `markup`, `declaration` and `exports`, decorators included. Test: `entity-details.test.ts`, `mern-orders.test.ts`. Covers: AC9 (entities), AC22
 - [x] **T4** Files and documents: `imports`, `exports`, `body`, `renamed`, `markup`, `resource-links`. Test: `file-details.test.ts`. Covers: AC3, AC6, AC9 (files), AC11
-- [ ] **T5** Renames, including those that change the grammar. Test: `rename.test.ts`, with a `.js` file with JSX renamed to `.tsx` and a rename where no grammar reads both texts. Covers: AC2, AC23, and an unedited `.js` file renamed to `.ts` gives exactly `renamed`
+- [x] **T5** Renames, including those that change the grammar. Test: `rename.test.ts`, with a `.js` file with JSX renamed to `.tsx` and a rename where no grammar reads both texts. Covers: AC2, AC23, and an unedited `.js` file renamed to `.ts` gives exactly `renamed`
 - [ ] **T6** `component-use` and `member`. Test: `components.test.ts`. Covers: AC10, AC12, AC13
 - [ ] **T7** `style` and `rule-order`; `route`, `schema` and `data-access` on hand-written indexes. Test: `styles.test.ts`, `routes-and-data.test.ts`. Covers: AC5, AC14, AC19
 - [ ] **T8** Files that were not read fully: fallback reasons, findings held back, `CHANGE_NOT_FULLY_ANALYZED`. Test: `incomplete.test.ts`. Covers: AC15, AC16, AC17, AC24

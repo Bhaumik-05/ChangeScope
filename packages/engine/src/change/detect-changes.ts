@@ -5,6 +5,7 @@ import { type FileParts, partsOfFile } from '../parse/parts.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
 import { entityDetails, type FileContent, fileDetails } from './details.ts';
 import { type EntityPair, isWholeFile, matchEntities, renamedPaths } from './match.ts';
+import { withSameGrammar } from './same-grammar.ts';
 import type { ChangeInput, ChangeResult } from './types.ts';
 
 /**
@@ -101,13 +102,11 @@ function compareChanges(a: ChangedEntity, b: ChangedEntity): number {
 }
 
 /** The entities that were added, modified or deleted between two indexed revisions (FR-18). */
-export async function detectChanges({ base, head, diff }: ChangeInput): Promise<ChangeResult> {
-  const pairs = matchEntities(
-    base.index.entities,
-    head.index.entities,
-    renamedPaths(diff.files),
-  ).filter(isChanged);
+export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
   const parsers = await loadParsers();
+  const renames = renamedPaths(input.diff.files);
+  const { base, head } = withSameGrammar(input, renames, parsers);
+  const pairs = matchEntities(base.index.entities, head.index.entities, renames).filter(isChanged);
   const sideOf = (side: 'base' | 'head') => pairs.flatMap((pair) => pair[side] ?? []);
   const baseContent = contentReader(base, sideOf('base'), parsers);
   const headContent = contentReader(head, sideOf('head'), parsers);

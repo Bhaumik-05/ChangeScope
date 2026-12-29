@@ -284,6 +284,21 @@ describe('body (AC6, AC9)', { timeout: 60_000 }, () => {
   ])('%s', check);
 });
 
+describe('a statement and an exported function (AC9)', { timeout: 60_000 }, () => {
+  it('gives the file exactly `body` and `exports`, because its own tokens differ', async () => {
+    const { changedEntities } = await changesIn(
+      'a.js',
+      'go(1);\n',
+      'go(2);\nexport function f() {}\n',
+    );
+
+    expect(changedEntities.map((e) => [e.changeKind, e.key, e.detailKinds])).toEqual([
+      ['modified', '.|a.js|file|a.js', ['body', 'exports']],
+      ['added', '.|a.js|function|f', []],
+    ]);
+  });
+});
+
 describe('documents (AC9)', { timeout: 60_000 }, () => {
   const page = (inside: string) => `<!doctype html>\n<html><body>${inside}</body></html>`;
 
