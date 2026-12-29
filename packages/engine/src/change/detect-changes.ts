@@ -3,10 +3,11 @@ import { compare } from '../order.ts';
 import { loadParsers, type Parsers } from '../parse/grammars.ts';
 import { type FileParts, partsOfFile } from '../parse/parts.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
+import { componentChanges } from './components.ts';
 import { entityDetails, type FileContent, fileDetails } from './details.ts';
 import { type EntityPair, isWholeFile, matchEntities, renamedPaths } from './match.ts';
 import { withSameGrammar } from './same-grammar.ts';
-import type { ChangeInput, ChangeResult } from './types.ts';
+import type { ChangeInput, ChangeResult, DetailKind } from './types.ts';
 
 /**
  * Head minus base. An entity that does not exist on one side counts as 0 there. One that exists
@@ -18,7 +19,7 @@ function complexityChange({ base, head }: EntityPair): { complexityChange?: numb
   return before === undefined || after === undefined ? {} : { complexityChange: after - before };
 }
 
-/** Whether a pair is reported. A different range, package or layer is no change. */
+/** Whether a pair changed by itself. A different range, package or layer is no change. */
 function isChanged({ base, head }: EntityPair): boolean {
   if (base === undefined || head === undefined) return true;
   // The entities in a renamed file do not change by it.
@@ -106,7 +107,18 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
   const parsers = await loadParsers();
   const renames = renamedPaths(input.diff.files);
   const { base, head } = withSameGrammar(input, renames, parsers);
-  const pairs = matchEntities(base.index.entities, head.index.entities, renames).filter(isChanged);
+  const matched = matchEntities(base.index.entities, head.index.entities, renames);
+  const { hasMember, hasOtherUse } = componentChanges(
+    base.index,
+    head.index,
+    matched,
+    matched.filter(isChanged),
+    renames,
+  );
+  // Nothing links a class component to its methods, so it is reported when one of them changed.
+  const pairs = matched.filter(
+    (pair) => isChanged(pair) || (pair.base && pair.head && hasMember(pair.base, pair.head)),
+  );
   const sideOf = (side: 'base' | 'head') => pairs.flatMap((pair) => pair[side] ?? []);
   const baseContent = contentReader(base, sideOf('base'), parsers);
   const headContent = contentReader(head, sideOf('head'), parsers);
@@ -117,12 +129,15 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
       );
     }
     const partsIn = ({ parts }: FileContent, { key }: Entity) => parts?.entities.get(key);
-    return entityDetails(
+    const kinds: DetailKind[] = entityDetails(
       before,
       after,
       partsIn(baseContent(before), before),
       partsIn(headContent(after), after),
     );
+    if (hasOtherUse(before, after)) kinds.push('component-use');
+    if (hasMember(before, after)) kinds.push('member');
+    return kinds.sort();
   };
   const changedEntities = pairs.map((pair) => changeOf(pair, detailsOf)).sort(compareChanges);
   return { changedEntities, limitations: [] };

@@ -7,9 +7,11 @@ export type DetailKind =
   | 'signature'
   | 'body'
   | 'markup'
+  | 'component-use'
   | 'declaration'
   | 'imports'
   | 'exports'
+  | 'member'
   | 'resource-links'
   | 'renamed';
 
