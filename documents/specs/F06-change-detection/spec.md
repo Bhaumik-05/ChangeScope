@@ -270,10 +270,13 @@ Each one can be checked by a test. Never renumber them.
 - An inline change of export form, such as `export function a` to `export default function a`, is reported on the entity as `declaration`, and not on the file.
 - When several entities share a name and none of the changed ones has an equal hash, they are paired in source order. If the first of two is deleted and the second edited, the result is the first as `modified` and the second as `deleted`.
 - `baseRange` and `headRange` of a selector are those of its first rule, so in a report they can show the same text when a later rule changed. Showing the other rules needs a contract change.
+- When only the condition of a surrounding `@media` rule changes, the selector is `modified` with `style`, but its base and head evidence show the same text.
 - A component from a library has no `RENDERS` link, so starting to use one is `markup` without `component-use`.
 - A longer chain of re-exporting files is not followed for `component-use`. If a component comes through `ui/index.js`, which exports it from `cards/index.js`, and only the second is broken, the missing link counts, and an edited component can get a false `component-use`.
 - What F03 lists as changing a hash without a change in meaning, or the reverse, applies here too.
 - Git decides what is a rename. Below 50% similarity, or past its rename limit, the file is deleted and added, with all its entities.
+- When two files swap names, or a new file takes the old path of a renamed one, Git reports no rename, so their entities are deleted and added.
+- When a rename changes the grammar and no grammar reads both versions, unedited code can be reported as `modified`.
 - A changed Mongoose schema method or static, such as `userSchema.methods.matchPassword`, is reported as `modified`, but its callers have only an `unknown-receiver` unresolved reference (F04), so impact does not reach them.
 
 ## Open questions

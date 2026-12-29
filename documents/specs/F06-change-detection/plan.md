@@ -2,7 +2,7 @@
 
 ## Approach
 
-`detectChanges({ base, head, diff })` in `packages/engine/src/change/` takes what the earlier stages return and gives `changedEntities`, `evidence` and `limitations`. It is asynchronous only because loading the grammars is.
+`detectChanges({ base, head, diff })` in `packages/engine/src/change/` takes what the earlier stages return and gives `changedEntities` and `limitations`. `compareRevisions` returns the evidence beside them, through `pairedEvidence`, so that source text stays out of the result used for reports. `detectChanges` and `pairedEvidence` are asynchronous only because loading the grammars is.
 
 1. **Match** every entity of the two indexes by translated path, kind and qualified name, and pair those that share a name. Hashes, `exported` and the diff decide what is added, modified or deleted.
 2. **Explain** only what is modified. The texts of those files are parsed again, and F03's `contentHash` is run over parts of each declaration: its parameters, its body without JSX, its JSX, and so on. A part whose hash differs gives a detail kind. Comments, layout and quotes are therefore ignored exactly as in F03, with no second set of rules.
@@ -104,7 +104,7 @@ Each task fits in one session and one commit, and leaves the build passing. Test
 - [x] **T7** `style` and `rule-order`; `route`, `schema` and `data-access` on hand-written indexes. Test: `styles.test.ts`, `routes-and-data.test.ts`. Covers: AC5, AC14, AC19
 - [x] **T8** Files that were not read fully: fallback reasons, findings held back, `CHANGE_NOT_FULLY_ANALYZED`. Test: `incomplete.test.ts`. Covers: AC15, AC16, AC17, AC24
 - [x] **T9** Paired evidence, with every rule of a selector and with a byte order mark. Test: `evidence.test.ts`. Covers: AC20
-- [ ] **T10** Every input list in another order gives the same bytes; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
+- [x] **T10** Every input list in another order gives the same bytes; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
 
 Coverage: AC1 T1; AC2 T2, T5; AC3 T4; AC4 T1; AC5 T7; AC6 T4; AC7 T2; AC8 T2; AC9 T3, T4; AC10 T6; AC11 T4; AC12 T6; AC13 T6; AC14 T7; AC15 T8; AC16 T8; AC17 T8; AC18 T2; AC19 T7; AC20 T9; AC21 T1, T10; AC22 T3; AC23 T5; AC24 T8.
 
