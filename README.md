@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04) and graph indexing (F05) are complete and verified.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05) and change detection (F06) are complete and verified.
 
 ## Timeline
 
@@ -14,7 +14,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
-| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05) | 🚧 In progress |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05); change detection (F06) | 🚧 In progress |
 
 ### Week 3 (18–26 December)
 
@@ -25,6 +25,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F03 Parsing and entities (verified):** spec and plan approved; all 9 build tasks done, covering JavaScript/TypeScript declarations, React components and hooks, signatures and complexity, content hashes, CSS, HTML, and import/export records, followed by fixes from several rounds of verification.
 - **F04 JavaScript/TypeScript links (verified):** imports, calls, references, rendered components and hook uses between `.js`, `.jsx`, `.ts` and `.tsx` entities, with the source ranges that prove each one. What cannot be resolved is listed with a reason.
 - **F05 Graph indexing (verified):** input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and indexing of a real commit, which the runner prints.
+- **F06 Change detection (verified):** the entities that were added, modified or deleted between two revisions, also through file renames, with the kind of each change. Files that could not be read fully are reported as limitations. The runner does not show it yet.
 
 ## Documentation
 
