@@ -103,7 +103,7 @@ Each task fits in one session and one commit, and leaves the build passing. Test
 - [x] **T6** `component-use` and `member`. Test: `components.test.ts`. Covers: AC10, AC12, AC13
 - [x] **T7** `style` and `rule-order`; `route`, `schema` and `data-access` on hand-written indexes. Test: `styles.test.ts`, `routes-and-data.test.ts`. Covers: AC5, AC14, AC19
 - [x] **T8** Files that were not read fully: fallback reasons, findings held back, `CHANGE_NOT_FULLY_ANALYZED`. Test: `incomplete.test.ts`. Covers: AC15, AC16, AC17, AC24
-- [ ] **T9** Paired evidence, with every rule of a selector and with a byte order mark. Test: `evidence.test.ts`. Covers: AC20
+- [x] **T9** Paired evidence, with every rule of a selector and with a byte order mark. Test: `evidence.test.ts`. Covers: AC20
 - [ ] **T10** Every input list in another order gives the same bytes; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
 
 Coverage: AC1 T1; AC2 T2, T5; AC3 T4; AC4 T1; AC5 T7; AC6 T4; AC7 T2; AC8 T2; AC9 T3, T4; AC10 T6; AC11 T4; AC12 T6; AC13 T6; AC14 T7; AC15 T8; AC16 T8; AC17 T8; AC18 T2; AC19 T7; AC20 T9; AC21 T1, T10; AC22 T3; AC23 T5; AC24 T8.

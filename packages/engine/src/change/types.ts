@@ -30,6 +30,17 @@ export interface ChangeInput {
   diff: DiffResult;
 }
 
+/**
+ * The source text of a changed entity on each side, absent where there is no such side (FR-19). It
+ * is kept apart from `ChangeResult`, so that no text reaches what is written from that (NFR-02).
+ */
+export interface ChangeEvidence {
+  baseId?: string;
+  headId?: string;
+  base?: string;
+  head?: string;
+}
+
 export interface ChangeResult {
   /** Sorted by `key`, `changeKind`, `baseId` and `headId`. */
   changedEntities: ChangedEntity[];

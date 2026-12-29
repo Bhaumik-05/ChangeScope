@@ -1,12 +1,26 @@
 import type { Range } from '@cs/contracts';
 
+/** Where each line starts. A byte order mark is not part of the first. */
+function lineStarts(text: string): number[] {
+  const starts = [text.startsWith('\uFEFF') ? 1 : 0];
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return starts;
+}
+
+/** Reads the text that a range covers. The lines are found once, for all ranges of a file. */
+export function textReader(text: string): (range: Range) => string {
+  const starts = lineStarts(text);
+  const offset = (line: number, column: number) => (starts[line - 1] ?? 0) + column - 1;
+  return ({ startLine, startColumn, endLine, endColumn }) =>
+    text.slice(offset(startLine, startColumn), offset(endLine, endColumn));
+}
+
 /**
  * Gives the same ranges as `rangeOf` in the contracts, but reads the text once instead of from the
  * start for every position, which is too slow for a large file.
  */
 export function lineIndex(text: string): (startOffset: number, endOffset: number) => Range {
-  const starts = [text.startsWith('\uFEFF') ? 1 : 0];
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  const starts = lineStarts(text);
 
   function positionAt(offset: number): { line: number; column: number } {
     let low = 0;

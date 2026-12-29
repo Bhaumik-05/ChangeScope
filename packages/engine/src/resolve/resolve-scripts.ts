@@ -8,6 +8,7 @@ import {
 } from '@cs/contracts';
 import ts from 'typescript';
 import { enclosingEntity } from '../parse/enclosing.ts';
+import { textReader } from '../parse/positions.ts';
 import type { ResolverOutput } from '../pipelines/stages.ts';
 import { callClassifier } from './calls.ts';
 import { readConfigs } from './config.ts';
@@ -93,14 +94,6 @@ function edgeOf(
   if (kind === 'jsx') return component ? ['RENDERS', 'jsx'] : ['REFERENCES', 'jsx'];
   if (kind === 'element') return component ? ['RENDERS', 'jsx'] : ['REFERENCES', 'reference'];
   return ['REFERENCES', kind];
-}
-
-/** The text that a range covers. */
-function textAt(text: string, { startLine, startColumn, endLine, endColumn }: Range): string {
-  const starts = [0];
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
-  const offset = (line: number, column: number) => (starts[line - 1] ?? 0) + column - 1;
-  return text.slice(offset(startLine, startColumn), offset(endLine, endColumn));
 }
 
 /** The kinds that own what is written in them outside a callable. */
@@ -569,7 +562,7 @@ function resolveWithout(
   ) {
     const reference = {
       sourceId,
-      expression: shorten(textAt(text, range)),
+      expression: shorten(textReader(text)(range)),
       reason,
       range,
       candidateTargetIds: candidates.sort(),

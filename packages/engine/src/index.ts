@@ -1,5 +1,6 @@
 export { detectChanges } from './change/detect-changes.ts';
-export type { ChangeInput, ChangeResult } from './change/types.ts';
+export { pairedEvidence } from './change/evidence.ts';
+export type { ChangeEvidence, ChangeInput, ChangeResult } from './change/types.ts';
 export { type ChangedFile, type DiffResult, type Hunk, readDiff } from './git/diff.ts';
 export { resolveCommit } from './git/resolve.ts';
 export { type Revisions, resolveRevisions } from './git/revisions.ts';
