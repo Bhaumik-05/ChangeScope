@@ -12,7 +12,8 @@ const ownScope = new Set([
   'class_declaration',
   'class',
 ]);
-const elements = new Set(['jsx_element', 'jsx_self_closing_element']);
+/** The nodes that are JSX. A fragment is an element without a name. */
+export const elements = new Set(['jsx_element', 'jsx_self_closing_element']);
 const elementCalls = new Set(['createElement', 'React.createElement']);
 const eitherSide = new Set(['&&', '||', '??']);
 

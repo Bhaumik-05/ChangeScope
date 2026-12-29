@@ -6,12 +6,13 @@ import { createEntity, numberKeys } from './entity.ts';
 import { contentHash } from './hash.ts';
 import { isCallable, nestedIn } from './nested.ts';
 import { exportsOf, importsOf } from './records.ts';
-import { declarationsOf } from './script.ts';
+import { type Declaration, declarationsOf } from './script.ts';
 import type { ParseFile, Records } from './types.ts';
 
 /**
  * The entities declared in a JavaScript or TypeScript file, and the nodes that make them up, which
- * are not part of the file's own tokens.
+ * are not part of the file's own tokens. `found` holds the declaration of each entity, in the same
+ * order.
  */
 export function scriptEntities(
   commitSha: string,
@@ -19,7 +20,7 @@ export function scriptEntities(
   root: Node,
   text: string,
   rangeAt: (start: number, end: number) => Range,
-): { entities: Entity[]; declared: Set<number> } & Records {
+): { entities: Entity[]; found: Declaration[]; declared: Set<number> } & Records {
   const declarations = declarationsOf(root);
   const { found, declared, separate } = nestedIn(declarations);
   const reactBases = reactBaseNames(root);
@@ -61,6 +62,7 @@ export function scriptEntities(
   const numbered = numberKeys(commitSha, entities);
   return {
     entities: numbered,
+    found,
     declared,
     imports,
     exports: exportsOf(root, rangeAt, wrappable),

@@ -2,6 +2,9 @@ import type { ChangedEntity, Limitation } from '@cs/contracts';
 import type { DiffResult } from '../git/diff.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
 
+/** What kind of change an entity has (FR-19). Later tasks of F06 add the rest of the closed list. */
+export type DetailKind = 'signature' | 'body' | 'markup' | 'declaration' | 'exports';
+
 /** The effective base, the head and the Git difference between them. */
 export interface ChangeInput {
   base: IndexedRevision;

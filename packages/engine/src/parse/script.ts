@@ -51,7 +51,7 @@ const declarationKinds = new Map<string, EntityKind>([
 ]);
 
 const methodTypes = new Set(['method_definition', 'method_signature', 'abstract_method_signature']);
-const signatureTypes = new Set([
+export const signatureTypes = new Set([
   'function_signature',
   'method_signature',
   'abstract_method_signature',
