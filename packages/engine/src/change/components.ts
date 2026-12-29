@@ -1,4 +1,4 @@
-import type { Entity, Range, RepositoryIndex } from '@cs/contracts';
+import type { Dependency, Entity, Range, RepositoryIndex } from '@cs/contracts';
 import { notFullyRead } from './incomplete.ts';
 import type { EntityPair } from './match.ts';
 
@@ -53,16 +53,42 @@ function componentsOfMembers(entities: readonly Entity[]): Map<string, string> {
   return owners;
 }
 
-/** What each entity renders, by its ID. */
-function renderedBy({ dependencies }: RepositoryIndex): Map<string, string[]> {
-  const rendered = new Map<string, string[]>();
+/** The IDs that each entity has links of one type to, by its ID. */
+function linksOf({ dependencies }: RepositoryIndex, wanted: Dependency['type']) {
+  const links = new Map<string, string[]>();
   for (const { type, sourceId, targetId } of dependencies) {
-    if (type !== 'RENDERS') continue;
-    const held = rendered.get(sourceId);
+    if (type !== wanted) continue;
+    const held = links.get(sourceId);
     if (held) held.push(targetId);
-    else rendered.set(sourceId, [targetId]);
+    else links.set(sourceId, [targetId]);
   }
-  return rendered;
+  return links;
+}
+
+/**
+ * Whether a link that one revision has can be missing in the other only because a file could not be
+ * read there. `index` is the revision that has the link, `unread` holds the files of the other, and
+ * `pathThere` gives the path there of a file here.
+ */
+function lossUnknown(
+  index: RepositoryIndex,
+  unread: ReadonlySet<string>,
+  pathThere: (path: string) => string,
+): (source: Entity, targetId: string) => boolean {
+  const pathOf = new Map(index.entities.map(({ id, path }) => [id, path]));
+  const imported = new Map<string, Set<string>>();
+  for (const [id, targets] of linksOf(index, 'IMPORTS')) {
+    imported.set(pathOf.get(id) ?? '', new Set(targets.map((target) => pathOf.get(target) ?? '')));
+  }
+  const isUnread = (path: string) => unread.has(pathThere(path));
+  return (source, targetId) => {
+    const target = pathOf.get(targetId) ?? '';
+    if (isUnread(source.path) || isUnread(target)) return true;
+    const direct = imported.get(source.path) ?? new Set();
+    // Only a component that comes through another file can be lost by an error in that file.
+    if (target === source.path || direct.has(target)) return false;
+    return [...direct].some(isUnread);
+  };
 }
 
 /** What F06 tells about React components beyond their own code (FR-19). */
@@ -90,15 +116,13 @@ export function componentChanges(
     ]),
   );
 
-  const [rendersBefore, rendersAfter] = [renderedBy(base), renderedBy(head)];
-  const [unreadBefore, unreadAfter] = [notFullyRead(base), notFullyRead(head)];
+  const [rendersBefore, rendersAfter] = [linksOf(base, 'RENDERS'), linksOf(head, 'RENDERS')];
   const oldPaths = new Map([...renames].map(([oldPath, path]) => [path, oldPath]));
-  const targets = { base: new Map<string, Entity>(), head: new Map<string, Entity>() };
+  const lostUnknown = lossUnknown(base, notFullyRead(head), (path) => renames.get(path) ?? path);
+  const gainUnknown = lossUnknown(head, notFullyRead(base), (path) => oldPaths.get(path) ?? path);
   /** The ID in head of each matched entity of base. */
   const matches = new Map<string, string>();
   for (const pair of pairs) {
-    if (pair.base) targets.base.set(pair.base.id, pair.base);
-    if (pair.head) targets.head.set(pair.head.id, pair.head);
     if (pair.base && pair.head) matches.set(pair.base.id, pair.head.id);
   }
 
@@ -117,16 +141,10 @@ export function componentChanges(
       const old = rendersBefore.get(from.id) ?? [];
       const current = rendersAfter.get(to.id) ?? [];
       const [held, holds] = [new Set(old.map((id) => matches.get(id) ?? id)), new Set(current)];
-      // A link that is missing because a file could not be read says nothing.
-      const lost = old.some((id) => {
-        const path = targets.base.get(id)?.path ?? '';
-        return !holds.has(matches.get(id) ?? id) && !unreadAfter.has(renames.get(path) ?? path);
-      });
-      const gained = current.some((id) => {
-        const path = targets.head.get(id)?.path ?? '';
-        return !held.has(id) && !unreadBefore.has(oldPaths.get(path) ?? path);
-      });
-      return (lost && !unreadAfter.has(to.path)) || (gained && !unreadBefore.has(from.path));
+      return (
+        old.some((id) => !holds.has(matches.get(id) ?? id) && !lostUnknown(from, id)) ||
+        current.some((id) => !held.has(id) && !gainUnknown(to, id))
+      );
     },
   };
 }

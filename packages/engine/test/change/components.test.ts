@@ -199,6 +199,59 @@ describe('component-use (AC10)', { timeout: 60_000 }, () => {
     );
   });
 
+  describe('through a file that exports it again', () => {
+    const app = (...body: string[]) =>
+      lines(
+        "import { Button, Card } from './ui';",
+        'export function App() {',
+        ...body,
+        '  return <p><Button /><Card /></p>;',
+        '}',
+      );
+    const filesOf = (page: string, ...exported: string[]): Files => ({
+      'app.jsx': page,
+      'ui/Button.jsx': 'export function Button() { return <i />; }\n',
+      'ui/Card.jsx': 'export function Card() { return <b />; }\n',
+      'ui/index.js': lines("export { Button } from './Button.jsx';", ...exported),
+    });
+    const intact = "export { Card } from './Card.jsx';";
+    const broken = "export { Card from './Card.jsx';";
+    const ofApp = (all: string[]) => all.filter((entry) => entry.includes('app.jsx'));
+
+    it.each([
+      ['head', intact, broken],
+      ['base', broken, intact],
+    ])('ignores a link that a syntax error there hides in %s', async (side, before, after) => {
+      const [base, head] = [filesOf(app(), before), filesOf(app('log();'), after)];
+      const hidden = await revisionOf(side === 'head' ? head : base, 'c'.repeat(40));
+      const rendered = hidden.index.dependencies.filter((d) => d.type === 'RENDERS');
+      expect(rendered.map((d) => d.targetId)).not.toContainEqual(expect.stringMatching(/Card$/));
+
+      expect(ofApp(await reported(base, head))).toEqual(['modified app.jsx|component|App: body']);
+    });
+
+    it('counts a link that is missing because the intact file no longer exports it', async () => {
+      const [base, head] = [filesOf(app(), intact), filesOf(app('log();'))];
+
+      expect(ofApp(await reported(base, head))).toEqual([
+        'modified app.jsx|component|App: body component-use',
+      ]);
+    });
+
+    it('counts a component of its own file while another import is broken', async () => {
+      const page = (own: string) =>
+        lines(
+          "import { Card } from './ui';",
+          'function Own() { return <i />; }',
+          `export function App() { return <p>${own}<Card /></p>; }`,
+        );
+
+      expect(
+        ofApp(await reported(filesOf(page('<Own />'), intact), filesOf(page(''), broken))),
+      ).toEqual(['modified app.jsx|component|App: component-use markup']);
+    });
+  });
+
   it('ignores the links that are missing because its own file is nested too deeply', async () => {
     const deep = `const deep = ${'['.repeat(600)}${']'.repeat(600)};\n`;
     const head = pageOf('log();', 'return <p><One /><Two /></p>;') + deep;
@@ -258,6 +311,16 @@ describe('member (AC12)', { timeout: 60_000 }, () => {
     expect(await reported(of(1), of(2))).toEqual([
       'modified a.jsx|component|App: member',
       `modified a.jsx|function|${name}: body`,
+    ]);
+  });
+
+  it('is given when a named function inside a class field is edited', async () => {
+    const of = (value: number) =>
+      classOf('Component', `load = wrap(() => { function pick() { return ${value}; } pick(); });`);
+
+    expect(await reported(of(1), of(2))).toEqual([
+      'modified a.jsx|component|App: member',
+      'modified a.jsx|function|App.pick: body',
     ]);
   });
 

@@ -116,6 +116,7 @@ The list is closed. Categories are those of FR-19.
 - Records are compared without their ranges.
 - An **import statement** is an `import` declaration, an `@import`, or a declarator that F03 records as an import, such as `const x = require('x')`. An **export statement** is an export list, an `export … from`, an `export default` of an expression, or an assignment to `module.exports`, `module.exports.x` or `exports.x`. An import inside another statement is both: adding `app.use(require('./r'))` gives `imports` and `body`.
 - `component-use` ignores a target whose file is broken or not analyzed on the side where the link is missing (see "Files that were not read fully").
+- `component-use` also ignores a missing link when a file that the component's own file imports directly is broken or not analyzed on the side where the link is missing, such as a `ui/index.js` that exports the target again. Those files are found from the `IMPORTS` links of the side that has the `RENDERS` link. This does not apply to a target in the component's own file, or in a file that it imports directly: such a link does not depend on another file.
 - A `file` whose hash differs with none of `imports`, `exports` and `body` found, such as two imports in another order, gets `body`. A `document` in the same position gets `markup`.
 - An added or deleted entity has no detail kind, except `route` for an endpoint and `schema` for a schema, because the scoring rules count changed routes and schemas (SRS §3.6).
 
@@ -269,6 +270,7 @@ Each one can be checked by a test. Never renumber them.
 - When several entities share a name and none of the changed ones has an equal hash, they are paired in source order. If the first of two is deleted and the second edited, the result is the first as `modified` and the second as `deleted`.
 - `baseRange` and `headRange` of a selector are those of its first rule, so in a report they can show the same text when a later rule changed. Showing the other rules needs a contract change.
 - A component from a library has no `RENDERS` link, so starting to use one is `markup` without `component-use`.
+- A longer chain of re-exporting files is not followed for `component-use`. If a component comes through `ui/index.js`, which exports it from `cards/index.js`, and only the second is broken, the missing link counts, and an edited component can get a false `component-use`.
 - What F03 lists as changing a hash without a change in meaning, or the reverse, applies here too.
 - Git decides what is a rename. Below 50% similarity, or past its rename limit, the file is deleted and added, with all its entities.
 - A changed Mongoose schema method or static, such as `userSchema.methods.matchPassword`, is reported as `modified`, but its callers have only an `unknown-receiver` unresolved reference (F04), so impact does not reach them.
