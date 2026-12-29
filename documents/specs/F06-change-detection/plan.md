@@ -102,7 +102,7 @@ Each task fits in one session and one commit, and leaves the build passing. Test
 - [x] **T5** Renames, including those that change the grammar. Test: `rename.test.ts`, with a `.js` file with JSX renamed to `.tsx` and a rename where no grammar reads both texts. Covers: AC2, AC23, and an unedited `.js` file renamed to `.ts` gives exactly `renamed`
 - [x] **T6** `component-use` and `member`. Test: `components.test.ts`. Covers: AC10, AC12, AC13
 - [x] **T7** `style` and `rule-order`; `route`, `schema` and `data-access` on hand-written indexes. Test: `styles.test.ts`, `routes-and-data.test.ts`. Covers: AC5, AC14, AC19
-- [ ] **T8** Files that were not read fully: fallback reasons, findings held back, `CHANGE_NOT_FULLY_ANALYZED`. Test: `incomplete.test.ts`. Covers: AC15, AC16, AC17, AC24
+- [x] **T8** Files that were not read fully: fallback reasons, findings held back, `CHANGE_NOT_FULLY_ANALYZED`. Test: `incomplete.test.ts`. Covers: AC15, AC16, AC17, AC24
 - [ ] **T9** Paired evidence, with every rule of a selector and with a byte order mark. Test: `evidence.test.ts`. Covers: AC20
 - [ ] **T10** Every input list in another order gives the same bytes; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
 

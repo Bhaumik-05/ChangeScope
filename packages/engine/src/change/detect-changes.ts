@@ -5,10 +5,11 @@ import { type FileParts, partsOfFile } from '../parse/parts.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
 import { componentChanges } from './components.ts';
 import { entityDetails, type FileContent, fileDetails, oneSidedDetails } from './details.ts';
+import { findIncomplete } from './incomplete.ts';
 import { type EntityPair, isWholeFile, matchEntities, renamedPaths } from './match.ts';
 import { withSameGrammar } from './same-grammar.ts';
 import { reorderedStylesheets } from './styles.ts';
-import type { ChangeInput, ChangeResult, DetailKind } from './types.ts';
+import type { ChangeInput, ChangeResult, DetailKind, FallbackReason } from './types.ts';
 
 /**
  * Head minus base. An entity that does not exist on one side counts as 0 there. One that exists
@@ -66,6 +67,24 @@ function changeOf(
   };
 }
 
+/** The entry of a file whose change is known, but not what it is. A side that was not read has no ID. */
+function fallbackOf(
+  { base, head }: EntityPair,
+  path: string,
+  reason: FallbackReason,
+): ChangedEntity {
+  const isRenamed = base !== undefined && base.path !== path;
+  const detailKinds: DetailKind[] = isRenamed ? ['renamed'] : [];
+  return {
+    key: (head ?? base).key,
+    changeKind: 'modified',
+    detailKinds,
+    ...(base && { baseId: base.id, baseRange: base.range }),
+    ...(head && { headId: head.id, headRange: head.range }),
+    fallbackReason: reason,
+  };
+}
+
 /**
  * Reads the records and parts of the file that holds an entity, with the parts of its `changed`
  * entities. Each file is parsed once, when it is first asked for.
@@ -109,18 +128,43 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
   const renames = renamedPaths(input.diff.files);
   const { base, head } = withSameGrammar(input, renames, parsers);
   const matched = matchEntities(base.index.entities, head.index.entities, renames);
+  const { fallbacks, isUnknown, hidesExports, limitations } = findIncomplete(
+    base.index,
+    head.index,
+    input.diff.files,
+    matched,
+    renames,
+  );
+  const fallbackEntries: ChangedEntity[] = [];
+  // What can be told from the files as they were read.
+  const known = matched.flatMap((pair): EntityPair[] => {
+    const either = pair.head ?? pair.base;
+    if (isWholeFile(either)) {
+      const path = pair.head?.path ?? renames.get(either.path) ?? either.path;
+      const reason = fallbacks.get(path);
+      if (reason) {
+        fallbackEntries.push(fallbackOf(pair, path, reason));
+        return [];
+      }
+    }
+    if (isUnknown(pair)) return [];
+    // An error in an export list makes intact functions look as if they were not exported.
+    return pair.base && pair.head && hidesExports(pair.head.path)
+      ? [{ base: pair.base, head: { ...pair.head, exported: pair.base.exported } }]
+      : [pair];
+  });
   const { hasMember, hasOtherUse } = componentChanges(
     base.index,
     head.index,
     matched,
-    matched.filter(isChanged),
+    known.filter(isChanged),
     renames,
   );
   const reordered = reorderedStylesheets(matched, renames);
   const hasOtherOrder = ({ kind, path }: Entity) => kind === 'file' && reordered.has(path);
   // Two changes that no hash of the entity itself shows: nothing links a class component to its
   // methods, and the order of the rules is not part of a stylesheet's own tokens.
-  const pairs = matched.filter(
+  const pairs = known.filter(
     (pair) =>
       isChanged(pair) ||
       (pair.base && pair.head && (hasMember(pair.base, pair.head) || hasOtherOrder(pair.head))),
@@ -147,6 +191,6 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
     if (hasMember(before, after)) kinds.push('member');
     return kinds.sort();
   };
-  const changedEntities = pairs.map((pair) => changeOf(pair, detailsOf)).sort(compareChanges);
-  return { changedEntities, limitations: [] };
+  const entries = pairs.map((pair) => changeOf(pair, detailsOf));
+  return { changedEntities: [...fallbackEntries, ...entries].sort(compareChanges), limitations };
 }

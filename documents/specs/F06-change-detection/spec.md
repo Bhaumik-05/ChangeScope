@@ -266,6 +266,7 @@ Each one can be checked by a test. Never renumber them.
 
 - A CSS move that leaves the first ranges in the same order is not detected: `.a`, `.b`, `.a` becoming `.a`, `.a`, `.b`. Neither is a move of a selector that was also edited; that selector is reported as `modified` itself.
 - `rule-order` is reported even when the two rules can never apply to the same element.
+- When a stylesheet has identical style rules and one of them is added or deleted, those rules are left out of the `rule-order` comparison, because nothing tells which one it was. A real move of one of them in the same edit is not reported.
 - An inline change of export form, such as `export function a` to `export default function a`, is reported on the entity as `declaration`, and not on the file.
 - When several entities share a name and none of the changed ones has an equal hash, they are paired in source order. If the first of two is deleted and the second edited, the result is the first as `modified` and the second as `deleted`.
 - `baseRange` and `headRange` of a selector are those of its first rule, so in a report they can show the same text when a later rule changed. Showing the other rules needs a contract change.

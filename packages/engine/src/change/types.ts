@@ -20,6 +20,9 @@ export type DetailKind =
   | 'schema'
   | 'data-access';
 
+/** Why a file is reported as modified without knowing what changed in it. */
+export type FallbackReason = 'not-analyzed' | 'syntax-error';
+
 /** The effective base, the head and the Git difference between them. */
 export interface ChangeInput {
   base: IndexedRevision;
