@@ -1,6 +1,6 @@
 # F06 — Change detection
 
-**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Verified <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Raj Mevawala, 2026-12-28
 Approved: plan, dhruvrajsinh9765, 2026-12-29
 **Requirements:** FR-18, FR-19. Touches NFR-02, NFR-04, NFR-06.
@@ -274,6 +274,7 @@ Each one can be checked by a test. Never renumber them.
 - A component from a library has no `RENDERS` link, so starting to use one is `markup` without `component-use`.
 - A longer chain of re-exporting files is not followed for `component-use`. If a component comes through `ui/index.js`, which exports it from `cards/index.js`, and only the second is broken, the missing link counts, and an edited component can get a false `component-use`.
 - What F03 lists as changing a hash without a change in meaning, or the reverse, applies here too.
+- In a file that is not UTF-8, an edit that only changes an invalid byte is not seen, because F02 reads every such byte as the same replacement character. F06 reports no entity and no limitation. Only the `INVALID_UTF8` limitation of the index hints at it.
 - Git decides what is a rename. Below 50% similarity, or past its rename limit, the file is deleted and added, with all its entities.
 - When two files swap names, or a new file takes the old path of a renamed one, Git reports no rename, so their entities are deleted and added.
 - When a rename changes the grammar and no grammar reads both versions, unedited code can be reported as `modified`.

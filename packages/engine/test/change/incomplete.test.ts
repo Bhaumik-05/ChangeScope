@@ -403,6 +403,18 @@ describe('files that are not analyzed (AC24)', { timeout: 60_000 }, () => {
     expect(result.changes.limitations).toEqual([limitation('a.mjs', unreadType('head'), 3)]);
   });
 
+  it.each([
+    ['a type that is not parsed', 'a.mjs', 'a.js', unreadType('base')],
+    ['a build folder', 'dist/a.js', 'src/a.js', skippedIn('base', 'build-output')],
+  ])('keeps `renamed` of a file renamed from %s', async (_, from, to, cause) => {
+    const result = await compareFiles({ [from]: one + two }, { [from]: null, [to]: one + two });
+
+    expect(result.diff.files).toMatchObject([{ status: 'renamed', oldPath: from }]);
+    expect(reported(result)).toEqual([`modified ${to}|file|a.js: renamed [not-analyzed] head`]);
+    // The file and its two functions.
+    expect(result.changes.limitations).toEqual([limitation(to, cause, 3)]);
+  });
+
   it('says nothing about files that are left out by design', async () => {
     const files = (text: string) => ({
       'node_modules/m/index.js': text,

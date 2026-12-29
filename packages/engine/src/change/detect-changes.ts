@@ -70,10 +70,9 @@ function changeOf(
 /** The entry of a file whose change is known, but not what it is. A side that was not read has no ID. */
 function fallbackOf(
   { base, head }: EntityPair,
-  path: string,
+  isRenamed: boolean,
   reason: FallbackReason,
 ): ChangedEntity {
-  const isRenamed = base !== undefined && base.path !== path;
   const detailKinds: DetailKind[] = isRenamed ? ['renamed'] : [];
   return {
     key: (head ?? base).key,
@@ -126,6 +125,8 @@ function compareChanges(a: ChangedEntity, b: ChangedEntity): number {
 export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
   const parsers = await loadParsers();
   const renames = renamedPaths(input.diff.files);
+  // From the diff, because a file that base did not analyze has no entity with the old path.
+  const renamedTo = new Set(renames.values());
   const { base, head } = withSameGrammar(input, renames, parsers);
   const matched = matchEntities(base.index.entities, head.index.entities, renames);
   const { fallbacks, isUnknown, hidesExports, limitations } = findIncomplete(
@@ -143,7 +144,7 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
       const path = pair.head?.path ?? renames.get(either.path) ?? either.path;
       const reason = fallbacks.get(path);
       if (reason) {
-        fallbackEntries.push(fallbackOf(pair, path, reason));
+        fallbackEntries.push(fallbackOf(pair, renamedTo.has(path), reason));
         return [];
       }
     }
