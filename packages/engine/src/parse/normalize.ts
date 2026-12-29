@@ -55,6 +55,14 @@ export function simplified(node: Node, parent: Node | null, hasChain: HasChain):
   }
 }
 
+/** What reads on from its first child, as `.c` does in `a.c`. */
+const readsOn = new Set([
+  'member_expression',
+  'subscript_expression',
+  'call_expression',
+  'non_null_expression',
+]);
+
 function simplerOnce(node: Node, parent: Node | null, hasChain: HasChain): Node | undefined {
   const inside = notComments(node);
   const [only] = inside;
@@ -64,8 +72,14 @@ function simplerOnce(node: Node, parent: Node | null, hasChain: HasChain): Node 
   switch (node.type) {
     case 'parenthesized_expression':
     case 'parenthesized_type':
-      // `(a?.b).c` ends the optional chain, so these parentheses have a meaning.
-      return hasChain(node) ? undefined : only;
+      // `(a?.b).c` ends the optional chain, so these parentheses have a meaning. Those of an index,
+      // as in `c[(a?.b)]`, do not: only what starts its parent is read on from.
+      return parent &&
+        readsOn.has(parent.type) &&
+        parent.startIndex === node.startIndex &&
+        hasChain(node)
+        ? undefined
+        : only;
     case 'union_type':
     case 'intersection_type':
       return only;

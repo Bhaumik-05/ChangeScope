@@ -118,6 +118,34 @@ class K { m() { return call(1, 2) } }
   });
 });
 
+describe('parentheses around an optional chain (AC9)', () => {
+  const body = (code: string) => `function f() {\n  ${code};\n}\n`;
+
+  it.each([
+    ['returned JSX', 'return <p>{a?.b}</p>', 'return (\n    <p>{a?.b}</p>\n  )'],
+    ['JSX of an arrow function', 'g(() => <p>{a?.b}</p>)', 'g(() => (<p>{a?.b}</p>))'],
+    [
+      'JSX in a map',
+      'return <ul>{a.map((x) => <li>{x?.b}</li>)}</ul>',
+      'return <ul>{a.map((x) => (<li>{x?.b}</li>))}</ul>',
+    ],
+    ['a returned chain', 'return a?.b', 'return (a?.b)'],
+    ['an index', 'return a[b?.c]', 'return a[(b?.c)]'],
+  ])('do not change a hash around %s', async (_name, plain, wrapped) => {
+    expect(await changed(body(plain), body(wrapped))).toEqual([]);
+  });
+
+  it.each([
+    ['a property', 'return (a?.b).c', 'return a?.b.c'],
+    ['a call', 'return (a?.b)()', 'return a?.b()'],
+    ['an index', 'return (a?.b)[0]', 'return a?.b[0]'],
+    ['a property, when doubled', 'return ((a?.b)).c', 'return a?.b.c'],
+    ['a non-null assertion', 'return (a?.b)!.c', 'return a?.b!.c'],
+  ])('change the hash before %s', async (_name, wrapped, plain) => {
+    expect(await changed(body(wrapped), body(plain))).toEqual(['function f']);
+  });
+});
+
 describe('a space written as {" "} (AC9)', () => {
   const view = (inner: string) => `const A = ({ n }) => ${inner};\n`;
 

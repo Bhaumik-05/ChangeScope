@@ -35,7 +35,7 @@ Run on 2026-12-25 outside the repository, with `web-tree-sitter` 0.27.3 and the 
 | After an unclosed brace | Kept as parsed. A broken node that is a recognized declaration prefixes the names inside it (`b.c`); one that is not adds nothing (`c`). Non-function variables after the break are lost, as they look local |
 | Declarations without a body (`declare function`, abstract method) | An entity. If an implementation with the same key follows, they are one entity |
 | Range of a declaration | Ends before a trailing `;`. A statement with several declarators gives each variable its declarator's range |
-| Parentheses | Dropped, except around an optional chain, where `(a?.b).c` differs from `a?.b.c` |
+| Parentheses | Dropped, except around code with a `?.` that the parent reads on from (a property, index, call or `!`), where `(a?.b).c` differs from `a?.b.c`. `return (a?.b)` is `return a?.b` |
 | Text in the hash | Any non-blank text between child nodes is a token. JSX text follows React's whitespace rule. CSS descendant selectors keep their node type |
 | HTML whitespace | Verbatim in `<pre>` and `<textarea>`. Elsewhere a run becomes one space, and is dropped next to the tag of a block element (a fixed list) |
 | Line and column | A line index built once per file. `rangeOf` rescans from the start on each call, which is too slow for a 1 MB file. A test compares the two |
