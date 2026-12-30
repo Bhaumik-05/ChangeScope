@@ -93,7 +93,7 @@ The defaults are depth 10 and 5,000 impacts. Both are configurable, and both app
 
 ### Callers that could not be followed (NFR-06, FR-21)
 
-When a changed or affected entity is a candidate of an unresolved reference in the same revision, there is no impact from that reference. Instead there is one `POSSIBLE_DEPENDENTS_NOT_FOLLOWED` limitation for that entity and revision, with the path and range of the entity. Its message holds the qualified name, the revision and the number of distinct callers. Callers in test files and the entity itself are not counted; a caller that is an impact by another path is. When the count is 0 there is no limitation.
+When a changed or affected entity is a candidate of an unresolved reference in the same revision, there is no impact from that reference. Instead there is one `POSSIBLE_DEPENDENTS_NOT_FOLLOWED` limitation for that entity and revision, with the path and range of the entity. Its message holds the qualified name, the revision and the number of distinct callers. Callers in test files and the entity itself are not counted; a caller that is an impact by another path is. When the count is 0 there is no limitation. "Changed" means here an entity where impact starts, so a file that was only renamed counts only when it is itself affected.
 
 The report's list of unresolved references comes from F08. F07 does not repeat it, nor the diagnostics of the indexes. A caller in a file that could not be read has no links, so it cannot be found; the `PARSE_ERROR` or the skip reason in the index is what tells the reader.
 
