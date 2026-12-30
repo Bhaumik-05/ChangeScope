@@ -6,9 +6,11 @@
 
 For each revision:
 
-1. **Trace.** One breadth-first walk from all starts at once, against the links, gives every other entity its distance. Its path and causes are then built from those of its neighbours one step nearer. Links from test files are left out before the walk.
-2. **Changed entities that depend on another change.** The walk gives each start the distance 0, so for each start a second, short walk goes forward to the nearest *other* start.
-3. **Cut.** The walk itself has no limit. The result is sorted by distance and ID and then cut at the depth and the entity limit. What was cut is therefore known, and `truncated` needs no guess.
+1. **Distances.** One breadth-first walk from all starts at once, against the links, gives every entity its nearest start and its nearest other one. So a start also gets its distance to another change. Links from test files are left out.
+2. **Cut.** The walk itself has no limit. The result is sorted by distance and ID and then cut at the depth and the entity limit. What was cut is therefore known, and `truncated` needs no guess.
+3. **Paths.** Only for what is kept, the path and causes are built from those of the neighbours one step nearer. For a start, they are looked for from it, only along the shortest paths to the nearest other starts.
+
+Changed by verification on 2026-12-30: paths were made before the cut, and each start had a walk of its own over all that it uses. Both were too slow on large graphs. The results are the same.
 
 After both revisions: the limitations for callers that could not be followed, and the combined list, which pairs entities with F06's `matchEntities`.
 
