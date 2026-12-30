@@ -28,7 +28,7 @@ export const BASE = 'a'.repeat(40);
 export const HEAD = 'b'.repeat(40);
 
 /** A function whose ID is the SHA and its name. The layer is `test` when the name starts so. */
-function entityOf(sha: string, name: string): Entity {
+export function entityOf(sha: string, name: string): Entity {
   return {
     id: `${sha}:${name}`,
     key: name,

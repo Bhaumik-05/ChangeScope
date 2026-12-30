@@ -4,6 +4,7 @@ import { compareLimitations } from '../order.ts';
 import { cutImpacts, limitsFrom } from './limits.ts';
 import { trace } from './trace.ts';
 import type { ImpactInput, ImpactLimits, ImpactResult } from './types.ts';
+import { unfollowedCallers } from './unfollowed.ts';
 
 /** Whether a file or document was renamed and nothing else is known to have changed in it. */
 const isOnlyRenamed = ({ detailKinds, fallbackReason }: ChangedEntity) =>
@@ -26,7 +27,8 @@ function impactsIn(
   limits: ImpactLimits,
 ) {
   const graph = buildGraph(index);
-  const impacts = trace(graph, startsIn(revision, changed))
+  const starts = startsIn(revision, changed);
+  const impacts = trace(graph, starts)
     .map(
       ({ entityId, steps, causes }): Impact => ({
         entityId,
@@ -40,7 +42,15 @@ function impactsIn(
       }),
     )
     .sort((a, b) => a.distance - b.distance || (a.entityId < b.entityId ? -1 : 1));
-  return cutImpacts(revision, graph, impacts, limits);
+  const cut = cutImpacts(revision, graph, impacts, limits);
+  const affected = cut.impacts.map(({ entityId }) => entityId);
+  return {
+    impacts: cut.impacts,
+    limitations: [
+      ...cut.limitations,
+      ...unfollowedCallers(revision, graph, [...starts, ...affected]),
+    ],
+  };
 }
 
 /**
