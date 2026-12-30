@@ -115,6 +115,7 @@ describe('references written by hand', () => {
 
     expect(analyze(input)).toEqual({
       impacts: [],
+      affected: [],
       limitations: revisions.map((revision) => notFollowed('endpoint', revision, 1)),
     });
   });

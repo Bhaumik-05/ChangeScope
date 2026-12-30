@@ -90,7 +90,7 @@ T1 and T2 are **separate pull requests**, merged before the rest of F07 is. Both
 - [x] **T5** The remaining SRS §3.5 rows and where impact starts: files, renames, fallbacks, broken callers. Test: `starts.test.ts`, `srs-rows.test.ts`. Covers: AC3, AC4, AC6, AC7, AC8, AC13, AC14, AC20
 - [x] **T6** Limits, `truncated` and the two limit limitations. Test: `limits.test.ts`. Covers: AC15, AC16, AC17
 - [x] **T7** `POSSIBLE_DEPENDENTS_NOT_FOLLOWED`. Test: `unfollowed.test.ts`. Covers: AC9
-- [ ] **T8** The combined list, renames included. Test: `affected.test.ts`. Covers: AC19
+- [x] **T8** The combined list, renames included. Test: `affected.test.ts`. Covers: AC19
 - [ ] **T9** Class components and constructors through Git. Test: `class-members.test.ts`. Covers: AC18
 - [ ] **T10** Every input list in another order gives the same bytes; no source text in the output; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
 

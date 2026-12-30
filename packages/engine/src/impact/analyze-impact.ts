@@ -1,6 +1,7 @@
 import type { ChangedEntity, Impact, RepositoryIndex, Revision } from '@cs/contracts';
 import { buildGraph } from '../graph/build-graph.ts';
 import { compareLimitations } from '../order.ts';
+import { combineAffected } from './affected.ts';
 import { cutImpacts, limitsFrom } from './limits.ts';
 import { trace } from './trace.ts';
 import type { ImpactInput, ImpactLimits, ImpactResult } from './types.ts';
@@ -59,15 +60,18 @@ function impactsIn(
  * them, and one that is not a whole number of at least 1 fails with `INVALID_LIMIT`.
  */
 export function analyzeImpact(
-  { base, head, changes }: ImpactInput,
+  input: ImpactInput,
   limits: Partial<ImpactLimits> = {},
 ): ImpactResult {
+  const { base, head, changes } = input;
   const { changedEntities } = changes;
   const applied = limitsFrom(limits);
   const inBase = impactsIn('base', base.index, changedEntities, applied);
   const inHead = impactsIn('head', head.index, changedEntities, applied);
+  const impacts = [...inBase.impacts, ...inHead.impacts];
   return {
-    impacts: [...inBase.impacts, ...inHead.impacts],
+    impacts,
+    affected: combineAffected(input, impacts),
     limitations: [...inBase.limitations, ...inHead.limitations].sort(compareLimitations),
   };
 }

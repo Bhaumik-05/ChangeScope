@@ -1,4 +1,4 @@
-import type { Impact, Limitation } from '@cs/contracts';
+import type { Impact, Layer, Limitation } from '@cs/contracts';
 import type { ChangeInput, ChangeResult } from '../change/types.ts';
 
 /** Both indexed revisions and what changed between them: the result of `compareRevisions`. */
@@ -14,8 +14,27 @@ export interface ImpactLimits {
   maxEntities: number;
 }
 
+/** How an entity is affected in one revision. */
+export type Reach = Pick<Impact, 'distance' | 'inferred'>;
+
+/** An entity that is an impact in at least one revision. `key` and `layer` are those in head, if any. */
+export interface AffectedEntity {
+  key: string;
+  layer: Layer;
+  /** The entity in each revision where it exists, also where it is no impact. */
+  baseId?: string;
+  headId?: string;
+  /** Absent where the entity is no impact. */
+  base?: Reach;
+  head?: Reach;
+  /** Whether it uses a changed entity itself, in either revision. */
+  direct: boolean;
+}
+
 export interface ImpactResult {
   /** Sorted by revision (base first), distance and `entityId`. */
   impacts: Impact[];
+  /** Grouped by layer in the order of `LayerSchema`, then sorted by `key`, `baseId` and `headId`. */
+  affected: AffectedEntity[];
   limitations: Limitation[];
 }
