@@ -80,7 +80,7 @@ A gate is passed by a working demonstration.
 
 Run `/clear` between steps. Use one branch per feature, such as `raj/F02-git-ingestion`, and merge at least weekly. A change to `packages/contracts` gets its own small pull request, because it affects everyone.
 
-**Done** means that every acceptance criterion has a passing test, `pnpm check` passes, limitations are reported and a teammate has approved.
+**Done** means that every acceptance criterion has a passing test or is listed as unmet in `follow-ups.md`, `pnpm check` passes, limitations are reported and a teammate has approved.
 
 ## Risks
 
