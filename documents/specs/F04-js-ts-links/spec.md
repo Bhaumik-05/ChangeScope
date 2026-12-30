@@ -6,6 +6,7 @@ Approved: spec, Raj Mevawala, 2026-12-26
 Approved: plan, Bhaumik-05, 2026-12-26
 Approved: spec revision, dhruvrajsinh9765, 2026-12-28
 Amended: AC5 and known limitations, after F03 made entities for functions of objects and schemas, dhruvrajsinh9765, 2026-12-28
+Amended: `member` links, AC17, by decision [0005](../../decisions/0005-class-member-links.md), accepted by the team, 2026-12-30. Not built yet: a pull request of its own adds them before F07.
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -105,6 +106,7 @@ One use gives one type.
 | Any other use: a value passed or read, or a type | `REFERENCES` | `reference` |
 | A class or interface `extends` or `implements` another | `REFERENCES` | `extends`, `implements` |
 | `lazy(() => import('m'))` or `React.lazy(…)`: from that binding to the default export of `m` | `REFERENCES` | `lazy-import` |
+| A class component and each of its own methods; any other class and its own constructor. This is not a use: it follows from the declaration. | `REFERENCES` | `member` |
 
 These are not uses and give no edge: the name in its own declaration, import and export clauses, `export default x`, and `module.exports` or `exports.x` assignments. A function that calls itself has a `CALLS` edge to itself.
 
@@ -119,6 +121,7 @@ These are not uses and give no edge: the name in its own declaration, import and
 | Any other use outside a callable, in the declaration of a module-level `variable`, `type`, `interface`, `class` or class component | That declaration. For a destructuring, each of its variables. |
 | Anywhere else | The file |
 | `extends` and `implements` | The class or interface |
+| `member` | The class or class component. The evidence is the range of the method. |
 
 So in `export const Order = model('Order', OrderSchema)` the variable `Order` references `OrderSchema`, while a call of a project function there would belong to the file. Anonymous callbacks, including inline route handlers and test callbacks, belong to what encloses them.
 
@@ -145,7 +148,7 @@ What a file with the role `test` (F02) sets a variable or property to is not cou
 
 ### Evidence and unresolved references
 
-Every dependency has at least one evidence range: the use, or the import statement. An `UnresolvedReference` has its source (as above; the file for a module), the expression cut with `shorten`, one of the reasons named here, its range and its candidates, sorted. It holds no other source text (NFR-02).
+Every dependency has at least one evidence range: the use, the import statement or, for `member`, the method. An `UnresolvedReference` has its source (as above; the file for a module), the expression cut with `shorten`, one of the reasons named here, its range and its candidates, sorted. It holds no other source text (NFR-02).
 
 The same input in any order gives the same output (NFR-04).
 
@@ -209,6 +212,7 @@ Each one can be checked by a test. Never renumber them.
 - **AC14** (NFR-06) Given a skipped target, a default export with no entity, a declaration with a syntax error and an unreadable `tsconfig.json`, then each gives the reason or limitation named here and the other links are unaffected.
 - **AC15** (NFR-01) Given a repository whose configuration and source files would write a marker when run, and a working directory whose `node_modules` holds a package that the source imports, then no marker is written and the output is the same as from an empty directory.
 - **AC16** (NFR-02, NFR-04) Given the same input twice with files in another order, then the output is byte-identical once assembled; dependencies and unresolved references pass their contract schemas, and hold no source text beyond the cut expression.
+- **AC17** (FR-11, SRS §3.3) Given a class component with a constructor, a `render` and a function-valued field, then it has one `REFERENCES` with the rule `member` to each. Given an ordinary class with a constructor and a method, then it has one to the constructor and none to the method. Given two classes of one name in a file, and a class nested in a method, then each links only to the methods written in its own body.
 
 ## Known limitations
 
@@ -231,5 +235,5 @@ None is BLOCKING.
 2. **References in a variable's declaration. Decided by the owner on 2026-12-26:** they belong to the variable; calls stay with the function or file.
 3. Not blocking: the same rule is applied to `type`, `interface` and `class` declarations, so a change to a type reaches the types built on it. Recommended: keep.
 4. Not blocking: a default export wrapped by a call, such as `connect(…)(Page)`, loses the link to `Page`. Recommended: keep as `no-entity`, and revisit if the accuracy check at G2 finds it often.
-5. Not blocking (for F07): nothing links a class component to its own methods, so a change in `render` does not reach those who render the class. F07 or F06 has to treat it.
+5. **Closed by decision [0005](../../decisions/0005-class-member-links.md):** nothing linked a class component to its own methods, so a change in `render` did not reach those who render the class. The `member` links do.
 6. Not blocking (for F10): `app.use(require('./routes'))` and CSS module imports. F04 gives only `IMPORTS` for the first.

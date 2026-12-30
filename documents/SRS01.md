@@ -606,7 +606,7 @@ A dependency points from the consumer to what it uses. Impact analysis follows e
 
 | Relationship | Direction and evidence |
 | --- | --- |
-| `IMPORTS`, `CALLS`, `REFERENCES` | Module → imported module for `IMPORTS`. Module or symbol → resolved declaration for `CALLS` and `REFERENCES`. Inheritance is a reference with rule `extends` or `implements`. |
+| `IMPORTS`, `CALLS`, `REFERENCES` | Module → imported module for `IMPORTS`. Module or symbol → resolved declaration for `CALLS` and `REFERENCES`. Inheritance is a reference with rule `extends` or `implements`. A class component also references each of its own methods, and any other class its own constructor, with rule `member`. |
 | `RENDERS`, `USES_HOOK` | React component → bound JSX component or custom hook. |
 | `LOADS_SCRIPT`, `LOADS_STYLE`, `USES_STYLE` | Document or component → local asset or selector. A direct binding can be resolved. A unique literal class match is inferred. |
 | `REQUESTS` | Client function → Express endpoint. Match a statically identified service, HTTP method and path template. Mark the match as inferred. |
@@ -954,6 +954,12 @@ BugsJS is not a training source, because it contains only server-side projects. 
 - Supported free-tier Gemini model and request limits for the deployment project.
 
 ## 9. Change History
+
+### Amendment, 30 December 2026
+
+| Ref | Change | Affected |
+| --- | --- | --- |
+| [0005](decisions/0005-class-member-links.md) | A class component references its own methods, and any other class its own constructor, so that impact reaches their users | §3.3 |
 
 ### Version 3.0, 22 December 2026
 
