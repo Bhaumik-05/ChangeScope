@@ -1,6 +1,12 @@
 import type { Dependency } from '@cs/contracts';
 import type { DependencyGraph } from '../graph/graph.ts';
 
+/** An entity that depends on a changed one other than itself, and over how many links at least. */
+export interface Found {
+  entityId: string;
+  distance: number;
+}
+
 /** How an entity depends on the nearest changed ones. */
 export interface Trace {
   entityId: string;
@@ -64,64 +70,101 @@ function traceOf(entityId: string, reached: ReadonlyMap<string, Reached>): Trace
   return { entityId, steps: steps.reverse(), causes: [...(first?.causes ?? [])].sort() };
 }
 
+const inTest = (graph: DependencyGraph, id: string) => graph.node(id)?.entity.layer === 'test';
+
+/** What an entity depends on. A link from a test file is not followed (SRS §3.3). */
+const usedBy = (graph: DependencyGraph, id: string) =>
+  inTest(graph, id) ? [] : graph.outgoing(id);
+
+/** A changed entity that another one depends on, or is. */
+interface Near {
+  changed: string;
+  distance: number;
+}
+
 /**
- * The entities that depend on one of `changed`, other than themselves (FR-20). A link from a test
- * file is not followed (SRS §3.3).
+ * For each entity that depends on a changed one, the nearest and the nearest other than that. Two are
+ * enough to know how far any entity is from the changes other than a given one.
  */
-export function trace(graph: DependencyGraph, changed: readonly string[]): Trace[] {
-  const starts = new Set(changed);
-  const inTest = (id: string) => graph.node(id)?.entity.layer === 'test';
-  const usedBy = (id: string) => (inTest(id) ? [] : graph.outgoing(id));
+export type Nearest = ReadonlyMap<string, readonly Near[]>;
 
-  // One breadth-first walk from all changed entities at once gives every other entity its distance.
-  // What is nearer comes first, so it has its best path when what depends on it asks for that.
-  const reached = new Map([...starts].map((id) => [id, changedAt(id)]));
-  const distances = new Map([...starts].map((id) => [id, 0]));
-  for (const [id, distance] of distances) {
-    if (distance > 0) {
-      const path = best(usedBy(id), reached, distance);
-      if (path) reached.set(id, path);
-    }
+/** One breadth-first walk from all changed entities at once, which passes each entity twice at most. */
+export function nearestChanges(graph: DependencyGraph, changed: readonly string[]): Nearest {
+  const nearest = new Map<string, Near[]>();
+  const queue: [string, Near][] = [];
+  const reach = (id: string, near: Near) => {
+    const held = nearest.get(id) ?? [];
+    if (held.length === 2 || held[0]?.changed === near.changed) return;
+    nearest.set(id, [...held, near]);
+    queue.push([id, near]);
+  };
+  for (const id of new Set(changed)) reach(id, { changed: id, distance: 0 });
+  // The queue grows while it is read.
+  for (const [id, near] of queue) {
+    const next = { ...near, distance: near.distance + 1 };
     for (const { sourceId } of graph.incoming(id)) {
-      if (!distances.has(sourceId) && !inTest(sourceId)) distances.set(sourceId, distance + 1);
+      if (!inTest(graph, sourceId)) reach(sourceId, next);
     }
   }
+  return nearest;
+}
 
-  const traces = [...reached.keys()]
-    .filter((id) => !starts.has(id))
-    .map((id) => traceOf(id, reached));
-  for (const id of starts) {
-    const path = traceOfChanged(id);
-    if (path) traces.push(path);
-  }
-  return traces;
+/** The distance of an entity to the nearest changed one that is not `except`. */
+const distanceOf = (nearest: Nearest, id: string, except: string) =>
+  nearest.get(id)?.find(({ changed }) => changed !== except)?.distance;
 
-  /** A changed entity is at distance 0 of itself, so the others are looked for from it. */
-  function traceOfChanged(entityId: string): Trace | undefined {
-    const seen = new Set([entityId]);
+/** The entities that depend on a changed one other than themselves (FR-20), nearest first, by ID. */
+export function affectedIn(nearest: Nearest): Found[] {
+  return [...nearest.keys()]
+    .flatMap((entityId) => {
+      const distance = distanceOf(nearest, entityId, entityId);
+      return distance === undefined ? [] : { entityId, distance };
+    })
+    .sort((a, b) => a.distance - b.distance || compare(a.entityId, b.entityId));
+}
+
+/**
+ * The path and causes of each of `affected`, in that order. It is the start of what `affectedIn`
+ * gives, so what is nearer has its best path when an entity that depends on it asks for that.
+ */
+export function trace(
+  graph: DependencyGraph,
+  nearest: Nearest,
+  affected: readonly Found[],
+): Trace[] {
+  const isChanged = (id: string) => nearest.get(id)?.[0]?.distance === 0;
+  const reached = new Map<string, Reached>();
+  for (const id of nearest.keys()) if (isChanged(id)) reached.set(id, changedAt(id));
+
+  return affected.map(({ entityId, distance }) => {
+    if (isChanged(entityId)) return traceOf(entityId, reachedFromChanged(entityId, distance));
+    const path = best(usedBy(graph, entityId), reached, distance);
+    if (path) reached.set(entityId, path);
+    return traceOf(entityId, reached);
+  });
+
+  /**
+   * A changed entity is at distance 0 of itself, so the best paths to the others are looked for from
+   * it. Only what is on a shortest path to one of them is visited.
+   */
+  function reachedFromChanged(entityId: string, distance: number): Map<string, Reached> {
     const levels = [[entityId]];
-    for (let level = levels[0]; level && level.length > 0; level = levels.at(-1)) {
-      const next: string[] = [];
-      for (const id of level) {
-        for (const { targetId } of usedBy(id)) {
-          if (seen.has(targetId)) continue;
-          seen.add(targetId);
-          next.push(targetId);
+    for (let left = distance - 1; left >= 0; left -= 1) {
+      const next = new Set<string>();
+      for (const id of levels.at(-1) ?? []) {
+        for (const { targetId } of usedBy(graph, id)) {
+          if (distanceOf(nearest, targetId, entityId) === left) next.add(targetId);
         }
       }
-      const others = next.filter((id) => starts.has(id));
-      if (others.length > 0) {
-        const found = new Map(others.map((id) => [id, changedAt(id)]));
-        for (const [i, ids] of levels.toReversed().entries()) {
-          for (const id of ids) {
-            const path = best(usedBy(id), found, i + 1);
-            if (path) found.set(id, path);
-          }
-        }
-        return traceOf(entityId, found);
-      }
-      levels.push(next);
+      levels.push([...next]);
     }
-    return undefined;
+    const found = new Map((levels.pop() ?? []).map((id) => [id, changedAt(id)]));
+    for (const [i, ids] of levels.toReversed().entries()) {
+      for (const id of ids) {
+        const path = best(usedBy(graph, id), found, i + 1);
+        if (path) found.set(id, path);
+      }
+    }
+    return found;
   }
 }

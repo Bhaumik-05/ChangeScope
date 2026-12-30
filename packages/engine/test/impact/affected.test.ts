@@ -147,6 +147,25 @@ describe('the combined list of hand-written graphs', () => {
     ]);
   });
 
+  it('sorts two that share a key by the base ID before the head ID', () => {
+    // The first `f` of base is `f#2` in head, and the second is deleted. By head ID alone, the
+    // deleted one, which has none, would come first.
+    const place = { path: 'f.js', qualifiedName: 'f' };
+    const input = withFields(
+      withFields(linked(['f -> s', 'f#2 -> s'], ['s'], ['f#2 -> s']), 'base', {
+        f: { ...place, contentHash: 'first' },
+        'f#2': { ...place, contentHash: 'second' },
+      }),
+      'head',
+      { 'f#2': { ...place, contentHash: 'first' } },
+    );
+
+    expect(analyze(input).affected).toMatchObject([
+      { key: 'f#2', baseId: `${BASE}:f`, headId: `${HEAD}:f#2` },
+      { key: 'f#2', baseId: `${BASE}:f#2` },
+    ]);
+  });
+
   it('shows an inferred impact, and none in the revision where a limit left it out', () => {
     const links = ['a -> s', 'b -> a'];
     const input = linked([...links, 'user ~> s'], ['s'], [...links, 'user -> b']);

@@ -2,8 +2,8 @@ import type { ChangedEntity, Dependency, Impact, RepositoryIndex, Revision } fro
 import { buildGraph } from '../graph/build-graph.ts';
 import { compareLimitations, compareRanges } from '../order.ts';
 import { combineAffected } from './affected.ts';
-import { cutImpacts, limitsFrom } from './limits.ts';
-import { trace } from './trace.ts';
+import { cutAffected, limitsFrom } from './limits.ts';
+import { affectedIn, nearestChanges, trace } from './trace.ts';
 import type { ImpactInput, ImpactLimits, ImpactResult } from './types.ts';
 import { unfollowedCallers } from './unfollowed.ts';
 
@@ -35,30 +35,30 @@ function impactsIn(
 ) {
   const graph = buildGraph(index);
   const starts = startsIn(revision, changed);
-  const impacts = trace(graph, starts)
-    .map(
+  const nearest = nearestChanges(graph, starts);
+  // Paths are made after the cut: those of a deep graph would not fit in memory.
+  const { kept, truncated, limitations } = cutAffected(
+    revision,
+    graph,
+    affectedIn(nearest),
+    limits,
+  );
+  return {
+    impacts: trace(graph, nearest, kept).map(
       ({ entityId, steps, causes }): Impact => ({
         entityId,
         revision,
         revisionSha: index.commitSha,
         distance: steps.length,
         inferred: steps.some((step) => step.status === 'inferred'),
-        truncated: false,
-        evidencePath: { steps },
+        truncated: truncated.has(entityId),
+        evidencePath: { steps: steps.map(withSortedEvidence) },
         causedBy: [...causes],
       }),
-    )
-    .sort((a, b) => a.distance - b.distance || (a.entityId < b.entityId ? -1 : 1));
-  const cut = cutImpacts(revision, graph, impacts, limits);
-  const affected = cut.impacts.map(({ entityId }) => entityId);
-  return {
-    impacts: cut.impacts.map((impact) => ({
-      ...impact,
-      evidencePath: { steps: impact.evidencePath.steps.map(withSortedEvidence) },
-    })),
+    ),
     limitations: [
-      ...cut.limitations,
-      ...unfollowedCallers(revision, graph, [...starts, ...affected]),
+      ...limitations,
+      ...unfollowedCallers(revision, graph, [...starts, ...kept.map(({ entityId }) => entityId)]),
     ],
   };
 }

@@ -1,5 +1,6 @@
-import { ChangeScopeError, type Impact, type Limitation, type Revision } from '@cs/contracts';
+import { ChangeScopeError, type Limitation, type Revision } from '@cs/contracts';
 import type { DependencyGraph } from '../graph/graph.ts';
+import type { Found } from './trace.ts';
 import type { ImpactLimits } from './types.ts';
 
 /** The SRS §5.1 values for one revision (NFR-03). */
@@ -17,27 +18,28 @@ export function limitsFrom(given: Partial<ImpactLimits>): ImpactLimits {
 }
 
 /**
- * Cuts the impacts of one revision, which are sorted by distance and ID, at the limits. An impact is
- * marked when one that was cut depends on it directly. When both limits are exceeded, the entity
- * limit is the one that is named, because the walk would have stopped there (FR-20).
+ * Cuts what is affected in one revision, sorted by distance and ID, at the limits. `truncated` holds
+ * the IDs that one that was cut depends on directly. When both limits are exceeded, the entity limit
+ * is the one that is named, because the walk would have stopped there (FR-20).
  */
-export function cutImpacts(
+export function cutAffected(
   revision: Revision,
   graph: DependencyGraph,
-  impacts: readonly Impact[],
+  affected: readonly Found[],
   { maxDepth, maxEntities }: ImpactLimits,
-): { impacts: Impact[]; limitations: Limitation[] } {
-  const near = impacts.filter(({ distance }) => distance <= maxDepth);
+): { kept: Found[]; truncated: ReadonlySet<string>; limitations: Limitation[] } {
+  const near = affected.filter(({ distance }) => distance <= maxDepth);
   const kept = near.slice(0, maxEntities);
-  if (kept.length === impacts.length) return { impacts: kept, limitations: [] };
+  if (kept.length === affected.length) return { kept, truncated: new Set(), limitations: [] };
 
-  // Nothing in a test file is an impact, so no link from one is seen here.
-  const leftOut = impacts.slice(kept.length);
-  const cutAfter = new Set(
-    leftOut.flatMap(({ entityId }) => graph.outgoing(entityId).map(({ targetId }) => targetId)),
-  );
+  // Nothing in a test file is affected, so no link from one is seen here.
+  const truncated = new Set<string>();
+  for (const { entityId } of affected.slice(kept.length)) {
+    for (const { targetId } of graph.outgoing(entityId)) truncated.add(targetId);
+  }
   return {
-    impacts: kept.map((impact) => ({ ...impact, truncated: cutAfter.has(impact.entityId) })),
+    kept,
+    truncated,
     limitations: [
       kept.length < near.length
         ? {
