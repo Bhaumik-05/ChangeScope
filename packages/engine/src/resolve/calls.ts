@@ -21,8 +21,8 @@ export interface Calling extends Omit<Following, 'isExternal' | 'isTest'> {
   isEither(value: Value, name: string): boolean;
   /** Whether what is written is passed on from a package by modules of the project. */
   leadsOut(expression: ts.Expression): boolean;
-  /** The entity of a value, when the file has a path of imports to it. */
-  targetOf(value: Value, from: string): string | undefined;
+  /** The entities of a value, when the file has a path of imports to it. */
+  targetsOf(value: Value, from: string): string[];
   entities: readonly Entity[];
   /** The entities that `owner.name` can be, when `owner` can be of several types. */
   eitherOf(owner: ts.Expression, name: string, from: string): string[] | undefined;
@@ -41,7 +41,7 @@ const external: CallOutcome = { external: true };
  * target"): external, unresolved, or nothing to report.
  */
 export function callClassifier(calling: Calling) {
-  const { checker, pathOf, moduleOf, named, evaluate, leadsOut, targetOf } = calling;
+  const { checker, pathOf, moduleOf, named, evaluate, leadsOut, targetsOf } = calling;
 
   const methods = new Map<string, string[]>();
   for (const entity of calling.entities) {
@@ -100,7 +100,7 @@ export function callClassifier(calling: Calling) {
     if (declarations.length > 0 && declarations.every((d) => !pathOf(d.getSourceFile()))) {
       return external;
     }
-    const types = new Set(declarations.flatMap((node) => targetOf({ node }, from) ?? []));
+    const types = new Set(declarations.flatMap((node) => targetsOf({ node }, from)));
     if (types.size > 1) return { reason: 'ambiguous', candidates: [...types] };
     const candidates = methods.get(access.name.text);
     return candidates ? { reason: 'unknown-receiver', candidates: [...candidates] } : external;

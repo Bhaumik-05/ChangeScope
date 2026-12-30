@@ -107,6 +107,55 @@ describe('callers of a method through a value of unknown type', { timeout: 60_00
   });
 });
 
+describe('callers of a function that its file declares twice', { timeout: 60_000 }, () => {
+  it('are counted for the changed one, in its own file and in another', async () => {
+    const twice = (value: number) =>
+      lines(
+        'function x() { return 1; }',
+        `function x() { return ${value}; }`,
+        'function user() { return x(); }',
+        'module.exports = { x };',
+      );
+    const { impacts, limitations } = analyze(
+      await compareFiles(
+        {
+          'm.js': twice(2),
+          'u.js': lines("const { x } = require('./m');", 'function go() { return x(); }'),
+        },
+        { 'm.js': twice(3) },
+      ),
+    );
+
+    expect(impacts).toEqual([]);
+    expect(limitations).toEqual(
+      revisions.map((revision) => ({
+        code: 'POSSIBLE_DEPENDENTS_NOT_FOLLOWED',
+        message: `Callers of x in ${revision} that could not be followed: 2.`,
+        path: 'm.js',
+        range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 27 },
+      })),
+    );
+  });
+
+  it('are followed as usual when the function only has overloads', async () => {
+    const overloaded = (value: number) =>
+      lines(
+        'export function x(a: string): number;',
+        'export function x(a: number): number;',
+        `export function x(a: any) { return ${value}; }`,
+        'export function user() { return x(1); }',
+      );
+    const { impacts, limitations } = analyze(
+      await compareFiles({ 'm.ts': overloaded(1) }, { 'm.ts': overloaded(2) }),
+    );
+
+    for (const revision of revisions) {
+      expect(rowsIn(revision, impacts)).toEqual(['m.ts:user -> m.ts:x (m.ts:x)']);
+    }
+    expect(limitations).toEqual([]);
+  });
+});
+
 describe('references written by hand', () => {
   it('give no impact for a request with two candidate endpoints (AC9)', () => {
     const input = withReferences(linked(['app -> other'], ['endpoint']), [

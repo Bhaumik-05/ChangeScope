@@ -1,6 +1,13 @@
 import ts from 'typescript';
 import { type Exported, isConditional, type ModuleTable, moduleTable } from './exports.ts';
-import { importedSpecifier, loadedModule, takesByName, unwrap, wrappers } from './syntax.ts';
+import {
+  declaredAlike,
+  importedSpecifier,
+  loadedModule,
+  takesByName,
+  unwrap,
+  wrappers,
+} from './syntax.ts';
 
 /** What a binding leads to: a module taken whole, or a declaration or value that is written. */
 export type Value =
@@ -103,10 +110,18 @@ export function follower(following: Following) {
 
   const one = (value: Value | undefined): Value[] => (value ? [value] : []);
 
-  /** The values that are not the same declaration or module. */
+  /**
+   * The values that are not the same declaration or module. Functions that are declared alike are
+   * one value: they are overloads, or each use of them is reported.
+   */
   function distinct(values: readonly Value[]): Value[] {
     const found = new Map<unknown, Value>();
-    for (const value of values) found.set('module' in value ? value.module : value.node, value);
+    for (const value of values) {
+      if ('module' in value) found.set(value.module, value);
+      else if (ts.isFunctionDeclaration(value.node)) {
+        found.set(declaredAlike(value.node)[0], value);
+      } else found.set(value.node, value);
+    }
     return [...found.values()];
   }
 
