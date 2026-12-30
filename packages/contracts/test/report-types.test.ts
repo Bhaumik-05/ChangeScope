@@ -81,7 +81,7 @@ const impact = {
   inferred: true,
   truncated: false,
   evidencePath: { steps: [step] },
-  causedBy: [key],
+  causedBy: [changed.headId],
 };
 
 const testFile = { path: 'server/test/orders.test.ts', framework: 'vitest', package: 'server' };
@@ -173,6 +173,11 @@ describe('AC3 report types: valid and invalid samples', () => {
 
   it('requires an impact to name at least one cause', () => {
     expect(ImpactSchema.safeParse({ ...impact, causedBy: [] }).success).toBe(false);
+  });
+
+  // The schema cannot tell an ID from a key, so this checks the sample that shows the meaning.
+  it('F07 AC11: names a cause by the ID of a changed entity in the revision of the impact', () => {
+    expect(impact.causedBy).toEqual([changed.headId]);
   });
 });
 

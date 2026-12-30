@@ -1,6 +1,6 @@
 # F07 — Impact and evidence paths
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Raj Mevawala, 2026-12-30
 Approved: plan, dhruvrajsinh9765, 2026-12-30
 **Requirements:** FR-20, FR-21. Touches NFR-02, NFR-03, NFR-04, NFR-06.

@@ -81,7 +81,7 @@ export const ImpactSchema = z.strictObject({
   inferred: z.boolean(),
   truncated: z.boolean(),
   evidencePath: EvidencePathSchema,
-  /** Keys of the changed entities that cause it. */
+  /** IDs, in this revision, of the nearest changed entities that cause it. */
   causedBy: z.array(nonEmpty).min(1),
 });
 export type Impact = z.infer<typeof ImpactSchema>;
