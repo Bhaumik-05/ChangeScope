@@ -19,7 +19,7 @@ export type {
 export { neighbours } from './graph/neighbours.ts';
 export type { GraphStore } from './graph/store.ts';
 export { analyzeImpact } from './impact/analyze-impact.ts';
-export type { ImpactInput, ImpactResult } from './impact/types.ts';
+export type { ImpactInput, ImpactLimits, ImpactResult } from './impact/types.ts';
 export { enclosingEntity, type Position } from './parse/enclosing.ts';
 export { parseSources } from './parse/parse-sources.ts';
 export type * from './parse/types.ts';

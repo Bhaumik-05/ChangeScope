@@ -1,7 +1,9 @@
 import type { ChangedEntity, Impact, RepositoryIndex, Revision } from '@cs/contracts';
 import { buildGraph } from '../graph/build-graph.ts';
+import { compareLimitations } from '../order.ts';
+import { cutImpacts, limitsFrom } from './limits.ts';
 import { trace } from './trace.ts';
-import type { ImpactInput, ImpactResult } from './types.ts';
+import type { ImpactInput, ImpactLimits, ImpactResult } from './types.ts';
 
 /** Whether a file or document was renamed and nothing else is known to have changed in it. */
 const isOnlyRenamed = ({ detailKinds, fallbackReason }: ChangedEntity) =>
@@ -21,32 +23,41 @@ function impactsIn(
   revision: Revision,
   index: RepositoryIndex,
   changed: readonly ChangedEntity[],
-): Impact[] {
-  return trace(buildGraph(index), startsIn(revision, changed))
-    .map(({ entityId, steps, causes }) => ({
-      entityId,
-      revision,
-      revisionSha: index.commitSha,
-      distance: steps.length,
-      inferred: steps.some((step) => step.status === 'inferred'),
-      truncated: false,
-      evidencePath: { steps },
-      causedBy: [...causes],
-    }))
+  limits: ImpactLimits,
+) {
+  const graph = buildGraph(index);
+  const impacts = trace(graph, startsIn(revision, changed))
+    .map(
+      ({ entityId, steps, causes }): Impact => ({
+        entityId,
+        revision,
+        revisionSha: index.commitSha,
+        distance: steps.length,
+        inferred: steps.some((step) => step.status === 'inferred'),
+        truncated: false,
+        evidencePath: { steps },
+        causedBy: [...causes],
+      }),
+    )
     .sort((a, b) => a.distance - b.distance || (a.entityId < b.entityId ? -1 : 1));
+  return cutImpacts(revision, graph, impacts, limits);
 }
 
 /**
  * What the changes between two revisions may affect, with an evidence path for each entity (FR-20,
- * FR-21). Base and head are walked apart, so no path has links of both.
+ * FR-21). Base and head are walked apart, so no path has links of both. The limits apply to each of
+ * them, and one that is not a whole number of at least 1 fails with `INVALID_LIMIT`.
  */
-export function analyzeImpact({ base, head, changes }: ImpactInput): ImpactResult {
+export function analyzeImpact(
+  { base, head, changes }: ImpactInput,
+  limits: Partial<ImpactLimits> = {},
+): ImpactResult {
   const { changedEntities } = changes;
+  const applied = limitsFrom(limits);
+  const inBase = impactsIn('base', base.index, changedEntities, applied);
+  const inHead = impactsIn('head', head.index, changedEntities, applied);
   return {
-    impacts: [
-      ...impactsIn('base', base.index, changedEntities),
-      ...impactsIn('head', head.index, changedEntities),
-    ],
-    limitations: [],
+    impacts: [...inBase.impacts, ...inHead.impacts],
+    limitations: [...inBase.limitations, ...inHead.limitations].sort(compareLimitations),
   };
 }

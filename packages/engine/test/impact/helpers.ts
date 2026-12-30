@@ -7,7 +7,7 @@ import {
   type RepositoryIndex,
 } from '@cs/contracts';
 import { expect } from 'vitest';
-import { analyzeImpact, type ImpactInput } from '../../src/index.ts';
+import { analyzeImpact, type ImpactInput, type ImpactLimits } from '../../src/index.ts';
 
 /** A comparison of two indexes that are written by hand, with what is changed between them. */
 export function comparisonOf(
@@ -71,11 +71,18 @@ function indexOfLinks(commitSha: string, links: readonly string[], alone: readon
   } satisfies RepositoryIndex;
 }
 
-/** A comparison where both revisions have these links, and the named entities are modified. */
-export function linked(links: readonly string[], changed: readonly string[]): ImpactInput {
+/**
+ * A comparison where the named entities are modified. Both revisions have these links, unless head
+ * has its own.
+ */
+export function linked(
+  links: readonly string[],
+  changed: readonly string[],
+  headLinks = links,
+): ImpactInput {
   return comparisonOf(
     indexOfLinks(BASE, links, changed),
-    indexOfLinks(HEAD, links, changed),
+    indexOfLinks(HEAD, headLinks, changed),
     changed.map((key) => ({
       key,
       changeKind: 'modified',
@@ -130,8 +137,8 @@ function checkImpact(impact: Impact, { base, head }: ImpactInput) {
 }
 
 /** Analyzes the impact, and checks what holds for every impact of every test. */
-export function analyze(input: ImpactInput) {
-  const result = analyzeImpact(input);
+export function analyze(input: ImpactInput, limits?: Partial<ImpactLimits>) {
+  const result = analyzeImpact(input, limits);
   for (const impact of result.impacts) checkImpact(impact, input);
   return result;
 }
