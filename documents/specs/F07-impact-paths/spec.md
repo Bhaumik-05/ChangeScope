@@ -1,7 +1,8 @@
 # F07 — Impact and evidence paths
 
-**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Raj Mevawala, 2026-12-30
+Approved: plan, dhruvrajsinh9765, 2026-12-30
 **Requirements:** FR-20, FR-21. Touches NFR-02, NFR-03, NFR-04, NFR-06.
 **Depends on:** F05 (Shipped), F06 (Shipped). Needs the `member` links of decision [0005](../../decisions/0005-class-member-links.md) (Accepted).
 **Owner:** Dhruvraj
