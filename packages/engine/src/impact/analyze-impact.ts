@@ -14,7 +14,7 @@ function impactsIn(
   changed: readonly ChangedEntity[],
 ): Impact[] {
   return trace(buildGraph(index), startsIn(revision, changed))
-    .map(({ entityId, steps, causeId }) => ({
+    .map(({ entityId, steps, causes }) => ({
       entityId,
       revision,
       revisionSha: index.commitSha,
@@ -22,7 +22,7 @@ function impactsIn(
       inferred: steps.some((step) => step.status === 'inferred'),
       truncated: false,
       evidencePath: { steps },
-      causedBy: [causeId],
+      causedBy: [...causes],
     }))
     .sort((a, b) => a.distance - b.distance || (a.entityId < b.entityId ? -1 : 1));
 }
