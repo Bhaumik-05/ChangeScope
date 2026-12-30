@@ -85,7 +85,7 @@ T1 and T2 are **separate pull requests**, merged before the rest of F07 is. Both
 
 - [x] **T1** Contract: the comment on `causedBy`, and the sample in the test uses an ID. Test: `packages/contracts/test/report-types.test.ts`. Covers: AC11 (meaning of the field)
 - [x] **T2** F04: `member` links, `ENGINE_VERSION` 0.2.0, the two existing tests, the known limitation for unnamed classes. Test: `packages/engine/test/resolve/members.test.ts`. Covers: F04 AC17; needed by AC18
-- [ ] **T3** `analyzeImpact` end to end: starts, both graphs apart, test files left out, distance, one shortest path, sorting. Runs on the real `mern-orders` and on the hand-written one. Test: `mern-orders.test.ts`. Covers: AC1, AC2
+- [x] **T3** `analyzeImpact` end to end: starts, both graphs apart, test files left out, distance, one shortest path, sorting. Runs on the real `mern-orders` and on the hand-written one. Test: `mern-orders.test.ts`. Covers: AC1, AC2
 - [ ] **T4** Which path and which causes: fewest inferred links, tie-breaks, `causedBy`, changed entities as impacts, cycles. Also compares 2,000 seeded random graphs with a brute-force search. Test: `paths.test.ts`. Covers: AC5, AC10, AC11, AC12
 - [ ] **T5** The remaining SRS §3.5 rows and where impact starts: files, renames, fallbacks, broken callers. Test: `starts.test.ts`, `srs-rows.test.ts`. Covers: AC3, AC4, AC6, AC7, AC8, AC13, AC14, AC20
 - [ ] **T6** Limits, `truncated` and the two limit limitations. Test: `limits.test.ts`. Covers: AC15, AC16, AC17
