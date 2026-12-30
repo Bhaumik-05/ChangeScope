@@ -1,11 +1,11 @@
 # F07 — Impact and evidence paths
 
-**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Shipped <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Raj Mevawala, 2026-12-30
 Approved: plan, dhruvrajsinh9765, 2026-12-30
 **Requirements:** FR-20, FR-21. Touches NFR-02, NFR-03, NFR-04, NFR-06.
 **Depends on:** F05 (Shipped), F06 (Shipped). Needs the `member` links of decision [0005](../../decisions/0005-class-member-links.md) (Accepted).
-**Owner:** Dhruvraj
+**Owner:** Bhaumik
 
 ## Goal
 
@@ -93,7 +93,7 @@ The defaults are depth 10 and 5,000 impacts. Both are configurable, and both app
 
 ### Callers that could not be followed (NFR-06, FR-21)
 
-When a changed or affected entity is a candidate of an unresolved reference in the same revision, there is no impact from that reference. Instead there is one `POSSIBLE_DEPENDENTS_NOT_FOLLOWED` limitation for that entity and revision, with the path and range of the entity. Its message holds the qualified name, the revision and the number of distinct callers. Callers in test files and the entity itself are not counted; a caller that is an impact by another path is. When the count is 0 there is no limitation.
+When a changed or affected entity is a candidate of an unresolved reference in the same revision, there is no impact from that reference. Instead there is one `POSSIBLE_DEPENDENTS_NOT_FOLLOWED` limitation for that entity and revision, with the path and range of the entity. Its message holds the qualified name, the revision and the number of distinct callers. Callers in test files and the entity itself are not counted; a caller that is an impact by another path is. When the count is 0 there is no limitation. "Changed" means here an entity where impact starts, so a file that was only renamed counts only when it is itself affected.
 
 The report's list of unresolved references comes from F08. F07 does not repeat it, nor the diagnostics of the indexes. A caller in a file that could not be read has no links, so it cannot be found; the `PARSE_ERROR` or the skip reason in the index is what tells the reader.
 

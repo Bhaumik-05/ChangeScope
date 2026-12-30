@@ -6,9 +6,11 @@
 
 For each revision:
 
-1. **Trace.** One breadth-first walk from all starts at once, against the links, gives every other entity its distance. Its path and causes are then built from those of its neighbours one step nearer. Links from test files are left out before the walk.
-2. **Changed entities that depend on another change.** The walk gives each start the distance 0, so for each start a second, short walk goes forward to the nearest *other* start.
-3. **Cut.** The walk itself has no limit. The result is sorted by distance and ID and then cut at the depth and the entity limit. What was cut is therefore known, and `truncated` needs no guess.
+1. **Distances.** One breadth-first walk from all starts at once, against the links, gives every entity its nearest start and its nearest other one. So a start also gets its distance to another change. Links from test files are left out.
+2. **Cut.** The walk itself has no limit. The result is sorted by distance and ID and then cut at the depth and the entity limit. What was cut is therefore known, and `truncated` needs no guess.
+3. **Paths.** Only for what is kept, the path and causes are built from those of the neighbours one step nearer. For a start, they are looked for from it, only along the shortest paths to the nearest other starts.
+
+Changed by verification on 2026-12-30: paths were made before the cut, and each start had a walk of its own over all that it uses. Both were too slow on large graphs. The results are the same.
 
 After both revisions: the limitations for callers that could not be followed, and the combined list, which pairs entities with F06's `matchEntities`.
 
@@ -85,14 +87,14 @@ T1 and T2 are **separate pull requests**, merged before the rest of F07 is. Both
 
 - [x] **T1** Contract: the comment on `causedBy`, and the sample in the test uses an ID. Test: `packages/contracts/test/report-types.test.ts`. Covers: AC11 (meaning of the field)
 - [x] **T2** F04: `member` links, `ENGINE_VERSION` 0.2.0, the two existing tests, the known limitation for unnamed classes. Test: `packages/engine/test/resolve/members.test.ts`. Covers: F04 AC17; needed by AC18
-- [ ] **T3** `analyzeImpact` end to end: starts, both graphs apart, test files left out, distance, one shortest path, sorting. Runs on the real `mern-orders` and on the hand-written one. Test: `mern-orders.test.ts`. Covers: AC1, AC2
-- [ ] **T4** Which path and which causes: fewest inferred links, tie-breaks, `causedBy`, changed entities as impacts, cycles. Also compares 2,000 seeded random graphs with a brute-force search. Test: `paths.test.ts`. Covers: AC5, AC10, AC11, AC12
-- [ ] **T5** The remaining SRS §3.5 rows and where impact starts: files, renames, fallbacks, broken callers. Test: `starts.test.ts`, `srs-rows.test.ts`. Covers: AC3, AC4, AC6, AC7, AC8, AC13, AC14, AC20
-- [ ] **T6** Limits, `truncated` and the two limit limitations. Test: `limits.test.ts`. Covers: AC15, AC16, AC17
-- [ ] **T7** `POSSIBLE_DEPENDENTS_NOT_FOLLOWED`. Test: `unfollowed.test.ts`. Covers: AC9
-- [ ] **T8** The combined list, renames included. Test: `affected.test.ts`. Covers: AC19
-- [ ] **T9** Class components and constructors through Git. Test: `class-members.test.ts`. Covers: AC18
-- [ ] **T10** Every input list in another order gives the same bytes; no source text in the output; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
+- [x] **T3** `analyzeImpact` end to end: starts, both graphs apart, test files left out, distance, one shortest path, sorting. Runs on the real `mern-orders` and on the hand-written one. Test: `mern-orders.test.ts`. Covers: AC1, AC2
+- [x] **T4** Which path and which causes: fewest inferred links, tie-breaks, `causedBy`, changed entities as impacts, cycles. Also compares 2,000 seeded random graphs with a brute-force search. Test: `paths.test.ts`. Covers: AC5, AC10, AC11, AC12
+- [x] **T5** The remaining SRS §3.5 rows and where impact starts: files, renames, fallbacks, broken callers. Test: `starts.test.ts`, `srs-rows.test.ts`. Covers: AC3, AC4, AC6, AC7, AC8, AC13, AC14, AC20
+- [x] **T6** Limits, `truncated` and the two limit limitations. Test: `limits.test.ts`. Covers: AC15, AC16, AC17
+- [x] **T7** `POSSIBLE_DEPENDENTS_NOT_FOLLOWED`. Test: `unfollowed.test.ts`. Covers: AC9
+- [x] **T8** The combined list, renames included. Test: `affected.test.ts`. Covers: AC19
+- [x] **T9** Class components and constructors through Git. Test: `class-members.test.ts`. Covers: AC18
+- [x] **T10** Every input list in another order gives the same bytes; no source text in the output; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
 
 Coverage: AC1 T3; AC2 T3; AC3 T5; AC4 T5; AC5 T4; AC6 T5; AC7 T5; AC8 T5; AC9 T7; AC10 T4; AC11 T1, T4; AC12 T4; AC13 T5; AC14 T5; AC15 T6; AC16 T6; AC17 T6; AC18 T2, T9; AC19 T8; AC20 T5; AC21 T10.
 

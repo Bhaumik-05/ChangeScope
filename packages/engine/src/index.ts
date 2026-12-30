@@ -18,6 +18,14 @@ export type {
 } from './graph/neighbours.ts';
 export { neighbours } from './graph/neighbours.ts';
 export type { GraphStore } from './graph/store.ts';
+export { analyzeImpact } from './impact/analyze-impact.ts';
+export type {
+  AffectedEntity,
+  ImpactInput,
+  ImpactLimits,
+  ImpactResult,
+  Reach,
+} from './impact/types.ts';
 export { enclosingEntity, type Position } from './parse/enclosing.ts';
 export { parseSources } from './parse/parse-sources.ts';
 export type * from './parse/types.ts';

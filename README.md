@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05) and change detection (F06) are complete and verified.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05), change detection (F06) and impact analysis (F07) are complete and verified.
 
 ## Timeline
 
@@ -14,7 +14,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
-| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05); change detection (F06) | 🚧 In progress |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05); change detection (F06); impact and evidence paths (F07) | 🚧 In progress |
 
 ### Week 3 (18–26 December)
 
@@ -26,6 +26,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F04 JavaScript/TypeScript links (verified):** imports, calls, references, rendered components and hook uses between `.js`, `.jsx`, `.ts` and `.tsx` entities, with the source ranges that prove each one. What cannot be resolved is listed with a reason.
 - **F05 Graph indexing (verified):** input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and indexing of a real commit, which the runner prints.
 - **F06 Change detection (verified):** the entities that were added, modified or deleted between two revisions, also through file renames, with the kind of each change. Files that could not be read fully are reported as limitations. The runner does not show it yet.
+- **F07 Impact and evidence paths (verified):** the entities that a change may affect in each revision, with their distance, one evidence path and the nearest causes, within a depth and an entity limit. Callers that could not be followed are reported as limitations. The runner does not show it yet.
 
 ## Documentation
 
@@ -66,7 +67,7 @@ To try the internal runner on this repository:
 pnpm --silent runner index . --ref HEAD
 ```
 
-It prints the index of the commit as JSON: its files, entities, links, unresolved references and diagnostics. It only reads from Git and runs nothing from the repository. Links through styles, Express routes, HTTP clients and MongoDB are not found yet, and there is no impact analysis yet.
+It prints the index of the commit as JSON: its files, entities, links, unresolved references and diagnostics. It only reads from Git and runs nothing from the repository. Links through styles, Express routes, HTTP clients and MongoDB are not found yet, and the runner does not show changes or their impact yet.
 
 | Folder | Holds |
 | --- | --- |

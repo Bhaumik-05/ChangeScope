@@ -1,75 +1,17 @@
 import type { ChangedEntity, Limitation } from '@cs/contracts';
 import { describe, expect, it } from 'vitest';
+import { type Comparison, detectChanges, pairedEvidence } from '../../src/index.ts';
 import {
-  type Comparison,
-  type DiffResult,
-  detectChanges,
-  type IndexedRevision,
-  type ParsedFile,
-  pairedEvidence,
-} from '../../src/index.ts';
+  type Order,
+  reorderDiff,
+  reorderRevision,
+  reversed,
+  shuffledBy,
+} from '../helpers/reorder.ts';
 import { compareFiles, lines } from './helpers.ts';
 
 // F06 T10: AC21. The entries and their order are worked out by hand from the spec. That base equal
 // to head gives empty lists is in `compare-revisions.test.ts`.
-
-type Order = <T>(items: readonly T[]) => T[];
-
-/** A small deterministic shuffle, so a failing order can be repeated. */
-const shuffledBy =
-  (seed: number): Order =>
-  (items) => {
-    const copy = [...items];
-    let state = seed;
-    for (let i = copy.length - 1; i > 0; i -= 1) {
-      state = (state * 1103515245 + 12345) % 2147483648;
-      const j = state % (i + 1);
-      const held = copy[i] as (typeof copy)[number];
-      copy[i] = copy[j] as (typeof copy)[number];
-      copy[j] = held;
-    }
-    return copy;
-  };
-
-const reversed: Order = (items) => [...items].reverse();
-
-/** The names inside one import stay: they are in the order of the source, which counts. */
-const reorderFile = (file: ParsedFile, order: Order): ParsedFile => ({
-  ...file,
-  imports: order(file.imports),
-  exports: order(file.exports),
-  names: order(file.names),
-  references: order(file.references),
-});
-
-function reorderRevision({ index, parsed, texts }: IndexedRevision, order: Order): IndexedRevision {
-  return {
-    index: {
-      ...index,
-      files: order(index.files).map((file) => ({
-        ...file,
-        roleEvidence: order(file.roleEvidence),
-      })),
-      entities: order(index.entities),
-      dependencies: order(index.dependencies).map((link) => ({
-        ...link,
-        evidence: order(link.evidence),
-      })),
-      unresolvedReferences: order(index.unresolvedReferences).map((reference) => ({
-        ...reference,
-        candidateTargetIds: order(reference.candidateTargetIds),
-      })),
-      diagnostics: order(index.diagnostics),
-    },
-    parsed: order(parsed).map((file) => reorderFile(file, order)),
-    texts: new Map(order([...texts])),
-  };
-}
-
-const reorderDiff = ({ files, limitations }: DiffResult, order: Order): DiffResult => ({
-  files: order(files).map((file) => ({ ...file, hunks: order(file.hunks) })),
-  limitations: order(limitations),
-});
 
 /** The result and its evidence as JSON, from the inputs of a comparison in the order given. */
 async function resultOf({ base, head, diff }: Comparison, ofBase: Order, ofHead: Order) {
