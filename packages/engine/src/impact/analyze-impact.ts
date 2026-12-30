@@ -3,9 +3,18 @@ import { buildGraph } from '../graph/build-graph.ts';
 import { trace } from './trace.ts';
 import type { ImpactInput, ImpactResult } from './types.ts';
 
-/** The entities where impact starts in one revision: each changed one that exists in it (FR-20). */
+/** Whether a file or document was renamed and nothing else is known to have changed in it. */
+const isOnlyRenamed = ({ detailKinds, fallbackReason }: ChangedEntity) =>
+  detailKinds.length === 1 && detailKinds[0] === 'renamed' && fallbackReason === undefined;
+
+/**
+ * The entities where impact starts in one revision: each changed one that exists in it (FR-20),
+ * except a file that was only renamed.
+ */
 function startsIn(revision: Revision, changed: readonly ChangedEntity[]): string[] {
-  return changed.flatMap((each) => each[revision === 'base' ? 'baseId' : 'headId'] ?? []);
+  return changed.flatMap((each) =>
+    isOnlyRenamed(each) ? [] : (each[revision === 'base' ? 'baseId' : 'headId'] ?? []),
+  );
 }
 
 function impactsIn(

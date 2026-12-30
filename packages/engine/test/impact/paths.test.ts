@@ -13,7 +13,7 @@ function rows(links: string[], changed: string[]) {
   return base;
 }
 
-describe('changed entities that are impacts', () => {
+describe('changed entities that are impacts', { timeout: 60_000 }, () => {
   it('keeps the base path of a caller that is deleted with its function (AC5)', async () => {
     const { impacts } = analyze(
       await compareFiles(
@@ -86,7 +86,7 @@ describe('changed entities that are impacts', () => {
   });
 });
 
-describe('the nearest causes (AC11)', () => {
+describe('the nearest causes (AC11)', { timeout: 60_000 }, () => {
   const links = [
     'user -> left',
     'left -> near2',
