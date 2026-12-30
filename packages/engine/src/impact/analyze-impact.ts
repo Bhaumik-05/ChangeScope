@@ -1,6 +1,6 @@
-import type { ChangedEntity, Impact, RepositoryIndex, Revision } from '@cs/contracts';
+import type { ChangedEntity, Dependency, Impact, RepositoryIndex, Revision } from '@cs/contracts';
 import { buildGraph } from '../graph/build-graph.ts';
-import { compareLimitations } from '../order.ts';
+import { compareLimitations, compareRanges } from '../order.ts';
 import { combineAffected } from './affected.ts';
 import { cutImpacts, limitsFrom } from './limits.ts';
 import { trace } from './trace.ts';
@@ -20,6 +20,12 @@ function startsIn(revision: Revision, changed: readonly ChangedEntity[]): string
     isOnlyRenamed(each) ? [] : (each[revision === 'base' ? 'baseId' : 'headId'] ?? []),
   );
 }
+
+/** The same bytes for a link whatever the order of its evidence (NFR-04). */
+const withSortedEvidence = (link: Dependency): Dependency => ({
+  ...link,
+  evidence: [...link.evidence].sort(compareRanges),
+});
 
 function impactsIn(
   revision: Revision,
@@ -46,7 +52,10 @@ function impactsIn(
   const cut = cutImpacts(revision, graph, impacts, limits);
   const affected = cut.impacts.map(({ entityId }) => entityId);
   return {
-    impacts: cut.impacts,
+    impacts: cut.impacts.map((impact) => ({
+      ...impact,
+      evidencePath: { steps: impact.evidencePath.steps.map(withSortedEvidence) },
+    })),
     limitations: [
       ...cut.limitations,
       ...unfollowedCallers(revision, graph, [...starts, ...affected]),
