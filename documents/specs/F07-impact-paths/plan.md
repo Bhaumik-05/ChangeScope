@@ -91,7 +91,7 @@ T1 and T2 are **separate pull requests**, merged before the rest of F07 is. Both
 - [x] **T6** Limits, `truncated` and the two limit limitations. Test: `limits.test.ts`. Covers: AC15, AC16, AC17
 - [x] **T7** `POSSIBLE_DEPENDENTS_NOT_FOLLOWED`. Test: `unfollowed.test.ts`. Covers: AC9
 - [x] **T8** The combined list, renames included. Test: `affected.test.ts`. Covers: AC19
-- [ ] **T9** Class components and constructors through Git. Test: `class-members.test.ts`. Covers: AC18
+- [x] **T9** Class components and constructors through Git. Test: `class-members.test.ts`. Covers: AC18
 - [ ] **T10** Every input list in another order gives the same bytes; no source text in the output; layout row in `CLAUDE.md`. Test: `determinism.test.ts`. Covers: AC21
 
 Coverage: AC1 T3; AC2 T3; AC3 T5; AC4 T5; AC5 T4; AC6 T5; AC7 T5; AC8 T5; AC9 T7; AC10 T4; AC11 T1, T4; AC12 T4; AC13 T5; AC14 T5; AC15 T6; AC16 T6; AC17 T6; AC18 T2, T9; AC19 T8; AC20 T5; AC21 T10.
