@@ -65,6 +65,7 @@ Tests are in the `test/` folder of each package or app, and in `tests/` of the P
 Product code is written one feature at a time: `/cs-spec` → `/cs-approve` → `/cs-plan` → `/cs-approve` → `/cs-build` (one task per run, test first) → `/cs-verify` → `/cs-ship`. `/cs-status` shows progress. Only a developer can start `/cs-approve`.
 
 - The `spec-gate` hook blocks edits under `packages/`, `apps/`, `services/` and `fixtures/` unless the branch name contains a feature ID (for example `raj/F02-git-ingestion`) whose spec status is Planned, Building or Verified. Branches containing `/fix-` are exempt, for repairs to shipped features. Do not work around a block, for example by writing files from a shell.
+- `/cs-verify` runs once per feature. Confirmed findings are fixed in one round, each with a test, and only those fixes are rechecked. The review agents do not run again. What is still open goes into the feature's `follow-ups.md`, and the feature can then be shipped.
 - A Stop hook runs `typecheck` whenever TypeScript files have uncommitted changes.
 - A change to `packages/contracts` goes in its own small pull request, because every feature depends on it.
 - Commit messages use a tag prefix (`[ADD]`, `[IMP]`, `[UPD]`). `main` is the PR target and a teammate merges.
