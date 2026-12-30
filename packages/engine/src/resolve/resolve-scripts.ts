@@ -16,7 +16,14 @@ import { type Found, follower, isGlobalName, means, type Value } from './follow.
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
-import { importedSpecifier, isInherited, isRequire, isSet, unwrap } from './syntax.ts';
+import {
+  declaredAlike,
+  importedSpecifier,
+  isInherited,
+  isRequire,
+  isSet,
+  unwrap,
+} from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 import { type Explain, type Find, type Missing, type UseKind, usesIn } from './uses.ts';
 
@@ -275,26 +282,33 @@ function resolveWithout(
     isExternal: (from, specifier) => moduleOf(from, specifier).kind === 'external',
   });
 
-  /** The entity of a value, when the file has a path of imports to it. */
-  function targetOf(value: Value, from: string): string | undefined {
-    if ('module' in value) return undefined;
+  /**
+   * The entities of a value, when the file has a path of imports to it: several only for a function
+   * that its file declares more than once.
+   */
+  function targetsOf(value: Value, from: string): string[] {
+    if ('module' in value) return [];
     const path = sources.pathOf(value.node.getSourceFile());
-    if (path === undefined || !reaches(from).has(path)) return undefined;
-    return entityAt(value);
+    if (path === undefined || !reaches(from).has(path)) return [];
+    return entitiesAt(value);
   }
 
-  function entityAt(value: Value): string | undefined {
-    if ('module' in value) return undefined;
-    return ownEntity(value) ?? value.readFrom?.map(ownEntity).find((id) => id !== undefined);
+  function entitiesAt(value: Value): string[] {
+    if ('module' in value) return [];
+    const own = ownEntities(value);
+    if (own.length > 0) return own;
+    return value.readFrom?.map(ownEntities).find((ids) => ids.length > 0) ?? [];
   }
 
-  function ownEntity(value: Value): string | undefined {
-    if ('module' in value) return undefined;
+  function ownEntities(value: Value): string[] {
+    if ('module' in value) return [];
     for (const place of [...(value.at ?? []), value.node]) {
-      const target = entityOf(place);
-      if (target !== undefined) return target;
+      // Of overloads only one has an entity.
+      const alike = ts.isFunctionDeclaration(place) ? declaredAlike(place) : [place];
+      const targets = new Set(alike.flatMap((each) => entityOf(each) ?? []));
+      if (targets.size > 0) return [...targets];
     }
-    return undefined;
+    return [];
   }
 
   /**
@@ -314,7 +328,7 @@ function resolveWithout(
       const found = follow.step(value, name);
       if (found === 'opaque') return [];
       if (found.conflict) {
-        return { reason: 'ambiguous', candidates: found.values.flatMap((v) => entityAt(v) ?? []) };
+        return { reason: 'ambiguous', candidates: found.values.flatMap(entitiesAt) };
       }
       if (found.values.length === 0) return { reason: 'unknown-export', candidates: [] };
       values = found.values;
@@ -324,7 +338,7 @@ function resolveWithout(
 
   /** The one entity of these values; several, as for a union type, are no one target. */
   function onlyTarget(values: readonly Value[], from: string): string | undefined {
-    const found = new Set(values.flatMap((value) => targetOf(value, from) ?? []));
+    const found = new Set(values.flatMap((value) => targetsOf(value, from)));
     return found.size === 1 ? [...found][0] : undefined;
   }
 
@@ -338,7 +352,9 @@ function resolveWithout(
       const path = sources.pathOf(value.node.getSourceFile());
       return path !== undefined && reaches(from).has(path) ? [value] : [];
     });
-    return declared.some(atModuleLevel) && !declared.some((value) => targetOf(value, from));
+    return (
+      declared.some(atModuleLevel) && !declared.some((value) => targetsOf(value, from).length > 0)
+    );
   }
 
   /**
@@ -379,12 +395,14 @@ function resolveWithout(
     const noEntity: Missing = { reason: 'no-entity', candidates: [] };
     const lacks = lacksEntityFrom(from);
     return (name: ts.Node): Missing | undefined => {
+      const candidates = declaredTwice.get(name);
+      if (candidates) return { reason: 'ambiguous', candidates };
       if (isRequire(name)) {
         const value = follow.evaluate(name);
         if (!value) return undefined;
         // The module itself can be several things, as `checkImports` reports for a binding.
         const several = 'module' in value ? follow.wholesOf(value.module) : [];
-        const candidates = several.flatMap((each) => targetOf(each, from) ?? []);
+        const candidates = several.flatMap((each) => targetsOf(each, from));
         return candidates.length > 0 ? { reason: 'ambiguous', candidates } : noEntity;
       }
       if (!ts.isImportTypeNode(name)) return lacks(name) ? noEntity : undefined;
@@ -435,7 +453,7 @@ function resolveWithout(
    */
   function eitherOf(owner: ts.Expression, name: string, from: string): string[] | undefined {
     const values = follow.choices(owner, name);
-    const found = [...new Set(values.flatMap((value) => targetOf(value, from) ?? []))];
+    const found = [...new Set(values.flatMap((value) => targetsOf(value, from)))];
     return values.length > 1 && found.length > 0 ? found : undefined;
   }
 
@@ -486,23 +504,36 @@ function resolveWithout(
     const source = fileEntity(from);
     const text = sources.sourceFile(from)?.text;
     if (!range || !source || text === undefined) return;
-    const candidates = values.flatMap((value) => targetOf(value, from) ?? []);
+    const candidates = values.flatMap((value) => targetsOf(value, from));
     report(reason, source.id, text, range, candidates);
   }
 
   /** Whether a value has no entity, and an exported member stands for what it is read from. */
   const isBorrowed = (value: Value) =>
-    'node' in value && value.readFrom !== undefined && ownEntity(value) === undefined;
+    'node' in value && value.readFrom !== undefined && ownEntities(value).length === 0;
 
   /** The names that lead to what an exported member is read from, not to an entity of its own. */
   const standing = new WeakSet<ts.Node>();
 
+  /** The names that lead to a function that its file declares more than once, with all of them. */
+  const declaredTwice = new WeakMap<ts.Node, string[]>();
+
   /** The entity that a name stands for. */
   function findFrom(from: string) {
-    /** `onlyTarget` of what `name` leads to, noting a name that only stands for its target. */
+    /** The one entity of these, which each value gives, noting a name of functions declared twice. */
+    function onlyOf(name: ts.Node, targets: readonly string[][]) {
+      const found = [...new Set(targets.flat())];
+      if (targets.some((each) => each.length > 1)) declaredTwice.set(name, found);
+      return found.length === 1 ? found[0] : undefined;
+    }
+
+    /** `onlyOf` for what `name` leads to, noting a name that only stands for its target. */
     function targetNamed(name: ts.Node, values: readonly Value[]) {
       if (values.some(isBorrowed)) standing.add(name);
-      return onlyTarget(values, from);
+      return onlyOf(
+        name,
+        values.map((value) => targetsOf(value, from)),
+      );
     }
 
     /** What the compiler knows from types, for a name that our own following does not reach. */
@@ -510,17 +541,16 @@ function resolveWithout(
       const symbol = sources.checker.getSymbolAtLocation(name);
       if (!symbol || symbol.flags & ts.SymbolFlags.Alias) return undefined;
       const declarations = declarationsFor(symbol.declarations ?? [], name, asType);
-      return onlyTarget(
+      return targetNamed(
+        name,
         declarations.map((node) => ({ node })),
-        from,
       );
     }
 
     return (name: ts.Node, asType: boolean): string | undefined => {
       if (ts.isImportTypeNode(name)) {
         const found = importedType(from, name);
-        const targets = Array.isArray(found) ? found.flatMap((v) => entityAt(v) ?? []) : [];
-        return targets.length === 1 ? targets[0] : undefined;
+        return Array.isArray(found) ? onlyOf(name, found.map(entitiesAt)) : undefined;
       }
       // A module that is named, as in `lazy(() => import('m'))`, stands for its default export.
       if (ts.isStringLiteralLike(name)) {
@@ -576,9 +606,10 @@ function resolveWithout(
       // A property that holds one, of an object with an entity, is a use of that object.
       if (base && value && isBorrowed(value)) {
         const known = typed(name, asType);
-        if (known !== undefined || ownEntity(base) !== undefined) return known;
+        if (known !== undefined || ownEntities(base).length > 0) return known;
       }
-      return (value && targetNamed(name, [value])) ?? typed(name, asType);
+      const target = value && targetNamed(name, [value]);
+      return target ?? (declaredTwice.has(name) ? undefined : typed(name, asType));
     };
   }
 
@@ -624,8 +655,11 @@ function resolveWithout(
       for (const { imported, members = [] } of names) {
         if (imported === '*' && members.length === 0) {
           // The module itself can be several things: only those with an entity are candidates.
-          const candidates = follow.wholesOf(target).flatMap((v) => targetOf(v, path) ?? []);
-          if (candidates.length > 1) report('ambiguous', source.id, text, range, candidates);
+          const wholes = follow.wholesOf(target);
+          const candidates = wholes.flatMap((v) => targetsOf(v, path));
+          // One function that is declared twice is reported where it is used.
+          if (wholes.length > 1 && candidates.length > 1)
+            report('ambiguous', source.id, text, range, candidates);
         }
         let value: Value | undefined = follow.wholeOf(target);
         for (const name of imported === '*' ? members : [imported, ...members]) {
@@ -642,7 +676,7 @@ function resolveWithout(
               source.id,
               text,
               range,
-              found.values.flatMap((v) => targetOf(v, path) ?? []),
+              found.values.flatMap((v) => targetsOf(v, path)),
             );
           } else if (found.values.length === 0) {
             report('unknown-export', source.id, text, range, []);
@@ -678,7 +712,7 @@ function resolveWithout(
     loadedLater: follow.loadedLater,
     isEither,
     leadsOut: follow.leadsOut,
-    targetOf,
+    targetsOf,
     eitherOf,
     entities: parsed.entities,
   });

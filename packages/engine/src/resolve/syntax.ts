@@ -95,3 +95,29 @@ export function isSet(name: ts.Node): boolean {
     parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
   );
 }
+
+/** The function declarations of each block or file, by name. */
+const functionsOf = new WeakMap<ts.Node, Map<string, ts.FunctionDeclaration[]>>();
+
+/**
+ * The function declarations that share the name and the block of this one, itself included, in
+ * source order: its overloads, and any function that the block declares again.
+ */
+export function declaredAlike(node: ts.FunctionDeclaration): readonly ts.FunctionDeclaration[] {
+  const { name, parent } = node;
+  if (!name) return [node];
+  let byName = functionsOf.get(parent);
+  if (!byName) {
+    byName = new Map();
+    functionsOf.set(parent, byName);
+    // Read from the syntax: the compiler keeps an exported function apart from one that is not.
+    const found = byName;
+    ts.forEachChild(parent, (each) => {
+      if (!ts.isFunctionDeclaration(each) || !each.name) return;
+      const held = found.get(each.name.text);
+      if (held) held.push(each);
+      else found.set(each.name.text, [each]);
+    });
+  }
+  return byName.get(name.text) ?? [node];
+}

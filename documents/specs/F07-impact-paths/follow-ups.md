@@ -3,21 +3,6 @@
 Found by verification on 2026-12-30. None is a failure of an F07 acceptance criterion. Each was
 reproduced, except where it says otherwise.
 
-## In F04: an ambiguous call that is not reported
-
-- **A function declared twice in one file gives its callers neither a link nor an unresolved
-  reference.** This breaks "an ambiguous match becomes an unresolved reference with its candidates"
-  (`CLAUDE.md`, FR-13). F07 did not cause it.
-  - **Effect:** a change in either function reaches no caller, and no
-    `POSSIBLE_DEPENDENTS_NOT_FOLLOWED` says so. The missing impact is silent.
-  - **Reproduce:** index `function x() { return 1; }`, `function x() { return 2; }` and
-    `export function user() { return x(); }` in one `.js` file. F03 gives `x` and `x#2`, but
-    `dependencies`, `unresolvedReferences` and `diagnostics` hold nothing for the call. The same holds
-    when the function is exported twice and called from another file.
-  - **Suggested fix:** in `resolve/`, report such a use as `ambiguous` with both as candidates, with a
-    test. Decided on 2026-12-30: this is repaired in F04, in the branch
-    `bhaumik/fix-duplicate-functions`. F07 then gives the limitation without a change.
-
 ## In F04: a missing link
 
 - **A class that extends a component class of the project is an ordinary class.** Given
@@ -48,3 +33,19 @@ reproduced, except where it says otherwise.
 - No test noticed when the `baseId` step of the order of `affected` was removed.
 
 The first two are covered by `large-graphs.test.ts`, the third by `affected.test.ts`.
+
+## Repaired in F04
+
+Repaired on 2026-12-31 in the branch `bhaumik/fix-duplicate-functions`, with `ENGINE_VERSION` 0.2.1.
+F07 did not cause it, and its code did not change.
+
+- **A function declared twice in one file gave its callers neither a link nor an unresolved
+  reference**, in that file and from another file that imports it by name. A change in either function
+  reached no caller, and no `POSSIBLE_DEPENDENTS_NOT_FOLLOWED` said so. Each use is now `ambiguous`
+  with both as candidates, and F07 gives the limitation.
+- **Some callers were linked to the first of the two functions, a false link.** This happened in
+  another file, through `module.exports = { x }`, `exports.x = x`, `module.exports = x`,
+  `export default x` and an exported object that holds `x`. When the code runs, the last one counts.
+  These uses are now `ambiguous` too.
+
+Both are covered by `declared-twice.test.ts`, and the limitation by `unfollowed.test.ts`.

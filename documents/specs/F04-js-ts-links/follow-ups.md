@@ -40,6 +40,10 @@ reproduced.
 
 ## A silent call
 
+- **A function that a `var` declares twice gives its callers neither a link nor an unresolved
+  reference.** With `var v = function () { return 1; };` and `var v = function () { return 2; };`,
+  F03 gives `v` and `v#2`, but a call `v()` in that file is not reported. Two `function v() {}` are
+  `ambiguous` since 2026-12-31. Found on 2026-12-31.
 - **`const s = require('./m'); s(1)`, where `m` only sets `exports.a`, is not reported.** The same call
   written as `require('./m')(1)` is `no-entity`. Such a call fails when it runs.
 

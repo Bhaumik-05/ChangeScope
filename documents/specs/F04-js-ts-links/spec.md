@@ -7,6 +7,7 @@ Approved: plan, Bhaumik-05, 2026-12-26
 Approved: spec revision, dhruvrajsinh9765, 2026-12-28
 Amended: AC5 and known limitations, after F03 made entities for functions of objects and schemas, dhruvrajsinh9765, 2026-12-28
 Amended: `member` links, AC17, by decision [0005](../../decisions/0005-class-member-links.md), accepted by the team, 2026-12-30. Built as F07 T2.
+Amended: a function declared more than once in "Joining a binding to an entity", 2026-12-31, Bhaumik-05, to be approved with the pull request
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -48,7 +49,7 @@ Nothing of the repository is executed, installed or read from disk. The TypeScri
 
 ### Joining a binding to an entity
 
-A target is found by following the binding, then matching the **position** of its declared name to F03's `NameRecord`. It is never found by name alone (SRS §3.3, FR-13). Positions are counted as F01 counts them (byte order mark and CRLF). For overloads, the target is the one entity of the implementation. A declaration with no written name, such as `module.exports = (req, res, next) => {}`, is joined by where its statement starts, which is what its `NameRecord` holds.
+A target is found by following the binding, then matching the **position** of its declared name to F03's `NameRecord`. It is never found by name alone (SRS §3.3, FR-13). Positions are counted as F01 counts them (byte order mark and CRLF). For overloads, the target is the one entity of the implementation. A function that one block or file declares more than once, other than by overloads, has no one target: each use of it, also from another file, is unresolved `ambiguous`, with all of its declarations as candidates, and is reported where it is used, not at the import. A declaration with no written name, such as `module.exports = (req, res, next) => {}`, is joined by where its statement starts, which is what its `NameRecord` holds.
 
 A link to another file needs a chain of `import`, `require` or `export` from the use to the declaration. The compiler treats files with neither as one global script, so it could otherwise link them by name. A name with no binding in its file is external.
 
