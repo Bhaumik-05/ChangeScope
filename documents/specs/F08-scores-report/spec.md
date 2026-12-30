@@ -1,6 +1,7 @@
 # F08 — Scores and engine report
 
-**Status:** Draft <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+Approved: spec, dhruvrajsinh9765, 2026-12-31
 **Requirements:** FR-22. Touches NFR-02, NFR-03, NFR-04, NFR-06.
 **Depends on:** F06 (Shipped), F07 (Shipped). Needs decision [0006](../../decisions/0006-scoring-counting-rules.md) (Proposed; accepted with this spec).
 **Owner:** Bhaumik
