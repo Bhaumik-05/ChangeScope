@@ -158,4 +158,20 @@ describe('references written by hand', () => {
       analyze({ ...input, changes: { ...input.changes, changedEntities } }).limitations,
     ).toEqual([]);
   });
+
+  it('are reported for a file that was only renamed when another change affects it', () => {
+    const input = withReferences(linked(['moved -> s'], ['moved', 's']), ['x ? moved']);
+    const changedEntities = input.changes.changedEntities.map((each) =>
+      each.key === 'moved' ? { ...each, detailKinds: ['renamed' as const] } : each,
+    );
+    const { impacts, limitations } = analyze({
+      ...input,
+      changes: { ...input.changes, changedEntities },
+    });
+
+    for (const revision of revisions) {
+      expect(rowsIn(revision, impacts)).toEqual(['moved -> s (s)']);
+    }
+    expect(limitations).toEqual(revisions.map((revision) => notFollowed('moved', revision, 1)));
+  });
 });
