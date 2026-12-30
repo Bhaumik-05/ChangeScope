@@ -2,7 +2,7 @@
 
 **Status:** Draft <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 **Requirements:** FR-20, FR-21. Touches NFR-02, NFR-03, NFR-04, NFR-06.
-**Depends on:** F05 (Shipped), F06 (Shipped). Needs decision [0005](../../decisions/0005-class-member-links.md), which is Proposed.
+**Depends on:** F05 (Shipped), F06 (Shipped). Needs the `member` links of decision [0005](../../decisions/0005-class-member-links.md) (Accepted).
 **Owner:** Dhruvraj
 
 ## Goal
@@ -126,12 +126,12 @@ The list is grouped by layer in the order of `LayerSchema`, then sorted by `key`
 
 ## Changes to other specs
 
-Nothing here edits them or the SRS.
+For those features, unless a row says that it is done.
 
 | Where | Change |
 | --- | --- |
 | Contracts | The comment on `Impact.causedBy` says "keys". It becomes "IDs, in this revision, of the nearest changed entities that cause it". The shape stays. A pull request of its own, before F07 is built. |
-| SRS §3.3, F04, F06 | The wording in decision 0005, once accepted |
+| SRS §3.3, F04, F06 | The wording in decision 0005. Done. |
 | F08, F12 | Each decides whether impacts that are also in `changedEntities` count towards its totals (SRS §3.6 "Affected entities"; §4.2 F13 to F16 and F19). They count from `affected`, where an entity appears once. |
 | F10, F11 | Add their part of the 14 rows to the real run. With both shipped it equals `expected.json`. |
 | F20, F21 | Label `causedBy` as the nearest causes, and say that farther ones may exist |
@@ -185,7 +185,9 @@ Each one can be checked by a test. Never renumber them.
 
 ## Open questions
 
-1. **BLOCKING: the team accepts or rejects decision [0005](../../decisions/0005-class-member-links.md).** SRS §3.3 does not allow the `member` link today. The owner chose it on 2026-12-30. If it is rejected, AC18 and the first known limitation change.
+None is BLOCKING.
+
+1. **Decided:** the team accepted decision [0005](../../decisions/0005-class-member-links.md) on 2026-12-30, and SRS §3.3 now allows the `member` link.
 2. Not blocking (F08, F12): whether an impact that is also a changed entity counts towards their totals. Each decides in its own spec.
 3. Not blocking (G2): whether import-only edits of a file should spread. Kept as SRS §3.3 says. Recommended: measure on the two real projects, and change the SRS only if the noise is high.
 4. Not blocking, but the approver decides: when both limits apply, only `IMPACT_ENTITY_LIMIT` is given, because FR-20 says to stop at the limits. The alternative walks the rest of the graph only to report the depth as well. Recommended: keep.

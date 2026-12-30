@@ -1,8 +1,8 @@
 # 0005 — Links from a class to its own methods
 
-**Status:** Proposed (F07 spec, 30 December 2026)
+**Status:** Accepted by the team on 30 December 2026
 
-The SRS and the F04 spec are not edited until the team accepts this. F07's spec cannot be approved before that.
+The SRS and the F04 spec hold the wording below. The links themselves are not built yet.
 
 ## Decision
 
