@@ -163,8 +163,8 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
   );
   const reordered = reorderedStylesheets(matched, renames);
   const hasOtherOrder = ({ kind, path }: Entity) => kind === 'file' && reordered.has(path);
-  // Two changes that no hash of the entity itself shows: nothing links a class component to its
-  // methods, and the order of the rules is not part of a stylesheet's own tokens.
+  // Two changes that no hash of the entity itself shows: the methods of a class component are not
+  // part of its own tokens, and nor is the order of the rules part of a stylesheet's.
   const pairs = known.filter(
     (pair) =>
       isChanged(pair) ||

@@ -51,6 +51,7 @@ describe('JSX and hooks (AC8)', () => {
         'RENDERS app.tsx|component|View -> app.tsx|function|Lazy jsx @ 5:<Lazy />',
         `RENDERS app.tsx|component|Made -> ${button} jsx @ 6:Button`,
         `RENDERS app.tsx|method|Old.render -> ${button} jsx @ 7:<Button />`,
+        'REFERENCES app.tsx|component|Old -> app.tsx|method|Old.render member @ 7:render() { return <Button />; }',
         `CALLS app.tsx|hook|useBoth -> ${theme} call @ 8:useTheme()`,
         `CALLS app.tsx|function|plain -> ${theme} call @ 9:useTheme()`,
         `REFERENCES app.tsx|function|plain -> ${button} reference @ 9:Button`,
