@@ -2,7 +2,7 @@
 
 **Status:** Accepted by the team on 30 December 2026
 
-The SRS and the F04 spec hold the wording below. The links themselves are not built yet.
+The SRS and the F04 spec hold the wording below. The links are built as F07 T2.
 
 ## Decision
 

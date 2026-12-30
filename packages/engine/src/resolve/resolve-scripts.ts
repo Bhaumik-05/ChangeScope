@@ -96,6 +96,36 @@ function edgeOf(
   return ['REFERENCES', kind];
 }
 
+/** The classes written in a file. A list, not recursion, which a deeply nested file would overflow. */
+function classesIn(file: ts.SourceFile): ts.ClassLikeDeclaration[] {
+  const found: ts.ClassLikeDeclaration[] = [];
+  const pending: ts.Node[] = [file];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (ts.isClassLike(node)) found.push(node);
+    ts.forEachChild(node, (child) => {
+      pending.push(child);
+    });
+  }
+  return found;
+}
+
+/** The nodes that can give a class its name: itself, and what it is assigned or exported to. */
+function namedBy(declared: ts.ClassLikeDeclaration): ts.Node[] {
+  const places: ts.Node[] = [declared];
+  let value: ts.Node = declared;
+  for (let node = declared.parent; ; value = node, node = node.parent) {
+    if (ts.isExpression(node) && !ts.isBinaryExpression(node) && unwrap(node) !== node) continue;
+    const given =
+      (ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        node.right === value) ||
+      (ts.isVariableDeclaration(node) && node.initializer === value) ||
+      ts.isExportAssignment(node);
+    if (!given) return places;
+    places.push(node);
+  }
+}
+
 /** The kinds that own what is written in them outside a callable. */
 const declarationKinds = new Set(['variable', 'type', 'interface', 'class', 'component']);
 
@@ -654,9 +684,43 @@ function resolveWithout(
   });
   let externalCallCount = 0;
 
+  /**
+   * Links a class component to each of its own methods, and any other class to its own constructor
+   * (decision 0005), so that impact on them reaches what uses the class.
+   */
+  function linkMembers(file: ts.SourceFile) {
+    for (const declared of classesIn(file)) {
+      const owner = namedBy(declared)
+        .map((place) => byId.get(entityOf(place) ?? ''))
+        .find((entity) => entity?.kind === 'class' || entity?.kind === 'component');
+      if (!owner) continue;
+      for (const member of declared.members) {
+        // The compiler takes a static method of this name for a constructor too.
+        const constructs =
+          ts.isConstructorDeclaration(member) &&
+          !member.modifiers?.some((each) => each.kind === ts.SyntaxKind.StaticKeyword);
+        if (owner.kind === 'class' && !constructs) continue;
+        // F03 records a constructor at its name, which modifiers such as `private` come before.
+        const name = ts.isConstructorDeclaration(member)
+          ? member
+              .getChildren(file)
+              .find(
+                ({ kind }) =>
+                  kind === ts.SyntaxKind.ConstructorKeyword || kind === ts.SyntaxKind.StringLiteral,
+              )
+          : member;
+        const method = byId.get((name && entityOf(name)) ?? '');
+        if (method?.kind === 'method') {
+          link('REFERENCES', 'member', owner.id, method.id, method.range);
+        }
+      }
+    }
+  }
+
   function linkFile(path: string) {
     const file = sources.sourceFile(path);
     if (!file) return;
+    linkMembers(file);
     const entities = entitiesOf.get(path) ?? [];
     const find = findFrom(path);
     const explain = explainFrom(path);

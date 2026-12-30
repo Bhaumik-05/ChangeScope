@@ -6,7 +6,7 @@ Approved: spec, Raj Mevawala, 2026-12-26
 Approved: plan, Bhaumik-05, 2026-12-26
 Approved: spec revision, dhruvrajsinh9765, 2026-12-28
 Amended: AC5 and known limitations, after F03 made entities for functions of objects and schemas, dhruvrajsinh9765, 2026-12-28
-Amended: `member` links, AC17, by decision [0005](../../decisions/0005-class-member-links.md), accepted by the team, 2026-12-30. Not built yet: a pull request of its own adds them before F07.
+Amended: `member` links, AC17, by decision [0005](../../decisions/0005-class-member-links.md), accepted by the team, 2026-12-30. Built as F07 T2.
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -226,6 +226,7 @@ Each one can be checked by a test. Never renumber them.
 - Values passed through parameters, props or dependency injection are not followed. A function reached only that way has a link from where it is named, not from where it is called.
 - A function exported by CommonJS and called on a value of unknown type is counted as external: only `method` entities are candidates.
 - A property that is written in any file that is not a test counts, also by a script that the application never loads. It can make a call `ambiguous`, with no link.
+- A class with no entity has no `member` link, such as one written inside a call, `memo(class extends Component { … })`, with or without a name, or one that a function returns.
 
 ## Open questions
 

@@ -28,7 +28,7 @@ async function calls(...files: ReturnType<typeof file>[]) {
   });
   return {
     links: links.map((link) =>
-      link.replace(/ (?:call|new|reference|jsx|extends|implements) @ .*$/s, ''),
+      link.replace(/ (?:call|new|reference|jsx|extends|implements|member) @ .*$/s, ''),
     ),
     unresolved,
     external: output.externalCallCount,
@@ -73,8 +73,12 @@ describe('a function or member of a package or of a global', () => {
       ),
     ];
 
+    const links = [
+      'REFERENCES p.js|component|Page -> p.js|method|Page.componentDidMount',
+      'REFERENCES p.js|component|Page -> p.js|method|Page.constructor',
+    ];
     for (const found of await bothWays(sample, 'componentDidMount')) {
-      expect(found).toEqual({ links: [], unresolved: [], external: 2 });
+      expect(found).toEqual({ links, unresolved: [], external: 2 });
     }
   });
 
