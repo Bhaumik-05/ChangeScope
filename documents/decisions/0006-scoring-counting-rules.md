@@ -1,6 +1,6 @@
 # 0006 — What the scoring factors count
 
-**Status:** Proposed (F08 spec, 30 December 2026)
+**Status:** Accepted on 31 December 2026 by dhruvrajsinh9765, with the approval of the F08 spec
 
 SRS §3.6 gives eight factors and their weights, but not what some of them count. The owner of F08 chose these rules. They apply to the scores only. The weights and divisors stay as they are.
 

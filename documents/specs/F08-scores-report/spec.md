@@ -3,7 +3,7 @@
 **Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-31
 **Requirements:** FR-22. Touches NFR-02, NFR-03, NFR-04, NFR-06.
-**Depends on:** F06 (Shipped), F07 (Shipped). Needs decision [0006](../../decisions/0006-scoring-counting-rules.md) (Proposed; accepted with this spec).
+**Depends on:** F06 (Shipped), F07 (Shipped). Needs decision [0006](../../decisions/0006-scoring-counting-rules.md) (Accepted on 2026-12-31 with this spec).
 **Owner:** Bhaumik
 
 ## Goal
@@ -144,7 +144,7 @@ For those features, unless a row says otherwise.
 | Where | Change |
 | --- | --- |
 | F07 | Its limitations are handed over with the revision that each is about. Only this engine-internal type changes, and F08 makes the change. |
-| SRS §3.6 | The wording in decision 0006, once it is accepted and before F08 is built |
+| SRS §3.6 | The wording in decision 0006. Done on 2026-12-31. |
 | `contracts.md`, class diagram | The new fields, with the contract pull request |
 | F09 | Fills the three test lists and removes `TESTS_NOT_ANALYZED`. Updates AC2, AC18 and the text below the `mern-orders` table. The entities of its mappings are added by the rule in "Entities". |
 | F10, F11 | Update the real run in "`mern-orders`". With both shipped it equals the hand-written graph. |
@@ -205,7 +205,7 @@ Each one can be checked by a test. Never renumber them. No row of SRS §3.5 name
 
 None is BLOCKING.
 
-1. Not blocking, but the approver decides: decision [0006](../../decisions/0006-scoring-counting-rules.md) reads SRS §3.6 more narrowly than its words, above all "affected entities" and "schema fields". Approving this spec accepts it, and the SRS gets its wording in a change of its own before F08 is built.
+1. **Decided by the approver on 2026-12-31:** decision [0006](../../decisions/0006-scoring-counting-rules.md) reads SRS §3.6 more narrowly than its words, above all "affected entities" and "schema fields". It was accepted with this spec, and SRS §3.6 has its wording.
 2. **Decided by the owner on 2026-12-30:** three smaller readings in decision 0006. Added and deleted functions are no changed signatures, direct dependents of base and head are joined, and points are rounded before they are added.
 3. Not blocking (G2): the size of a report on the two real projects, because of the candidate lists. Recommended: measure before F17 stores reports, and cap the candidates in the report only if needed.
 
