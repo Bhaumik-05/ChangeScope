@@ -1,5 +1,6 @@
 import type { ReportLimitation, Revision } from '@cs/contracts';
 import type { DependencyGraph } from '../graph/graph.ts';
+import { isEligibleSource } from './eligible.ts';
 
 /**
  * One limitation for each of `entityIds`, the changed and affected entities of a revision, that an
@@ -13,7 +14,7 @@ export function unfollowedCallers(
 ): ReportLimitation[] {
   const callers = new Map(entityIds.map((id) => [id, new Set<string>()]));
   for (const { sourceId, candidateTargetIds } of graph.unresolvedReferences) {
-    if (graph.node(sourceId)?.entity.layer === 'test') continue;
+    if (!isEligibleSource(graph.node(sourceId)?.entity)) continue;
     for (const id of candidateTargetIds) {
       if (id !== sourceId) callers.get(id)?.add(sourceId);
     }
