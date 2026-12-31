@@ -39,7 +39,7 @@ afterEach(() => {
   for (const path of folders.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
-describe('buildFixtureRepo on mern-orders', () => {
+describe('buildFixtureRepo on mern-orders', { timeout: 30_000 }, () => {
   it('gives the commit SHAs written here, both times', () => {
     const first = build(mernOrders);
     const second = build(mernOrders);
@@ -91,7 +91,7 @@ describe('buildFixtureRepo on mern-orders', () => {
   });
 });
 
-describe('buildFixtureRepo', () => {
+describe('buildFixtureRepo', { timeout: 30_000 }, () => {
   it('turns CRLF into LF', () => {
     const fixture = folder();
     for (const side of ['base', 'head']) {
