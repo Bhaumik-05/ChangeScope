@@ -5,6 +5,7 @@ import {
   type Impact,
   ImpactSchema,
   type RepositoryIndex,
+  type UnresolvedReference,
 } from '@cs/contracts';
 import { expect } from 'vitest';
 import { analyzeImpact, type ImpactInput, type ImpactLimits } from '../../src/index.ts';
@@ -91,6 +92,40 @@ export function linked(
       headId: `${HEAD}:${key}`,
     })),
   );
+}
+
+/** Adds references without a proven target, written as `caller ? candidate other`, and their callers. */
+export function withReferences(
+  input: ImpactInput,
+  inBase: readonly string[],
+  inHead = inBase,
+): ImpactInput {
+  const added = (index: RepositoryIndex, references: readonly string[]): RepositoryIndex => ({
+    ...index,
+    entities: [
+      ...new Map(
+        [
+          ...references.map((each) => entityOf(index.commitSha, each.split(' ')[0] ?? '')),
+          ...index.entities,
+        ].map((entity) => [entity.id, entity]),
+      ).values(),
+    ],
+    unresolvedReferences: references.map((reference, i): UnresolvedReference => {
+      const [source, , ...candidates] = reference.split(' ');
+      return {
+        sourceId: `${index.commitSha}:${source}`,
+        expression: { text: 'x.y()', truncated: false },
+        reason: 'ambiguous',
+        range: { startLine: i + 1, startColumn: 1, endLine: i + 1, endColumn: 6 },
+        candidateTargetIds: candidates.map((name) => `${index.commitSha}:${name}`),
+      };
+    }),
+  });
+  return {
+    ...input,
+    base: { ...input.base, index: added(input.base.index, inBase) },
+    head: { ...input.head, index: added(input.head.index, inHead) },
+  };
 }
 
 const withoutSha = (id: string) => id.slice(id.indexOf(':') + 1);

@@ -1,4 +1,4 @@
-import type { Limitation, Range } from '@cs/contracts';
+import type { Limitation, Range, UnresolvedReference } from '@cs/contracts';
 
 // The order of the lists in an index and in the result of a comparison.
 
@@ -36,5 +36,17 @@ export function compareLimitations(a: Limitation, b: Limitation): number {
     compareOptionalRanges(a.range, b.range) ||
     compare(a.code, b.code) ||
     compare(a.message, b.message)
+  );
+}
+
+export function sortCandidates(u: UnresolvedReference): UnresolvedReference {
+  return { ...u, candidateTargetIds: [...u.candidateTargetIds].sort(compare) };
+}
+
+export function compareUnresolved(a: UnresolvedReference, b: UnresolvedReference): number {
+  return (
+    compare(a.sourceId, b.sourceId) ||
+    compareRanges(a.range, b.range) ||
+    compare(a.expression.text, b.expression.text)
   );
 }

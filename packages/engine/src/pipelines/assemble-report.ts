@@ -4,14 +4,16 @@ import {
   type Impact,
   type ReportEntity,
   type ReportLimitation,
+  type ReportUnresolvedReference,
   type RepositoryIndex,
 } from '@cs/contracts';
 import type { Revisions } from '../git/revisions.ts';
 import type { ImpactInput, ImpactResult } from '../impact/types.ts';
-import { compare, compareLimitations } from '../order.ts';
+import { compare, compareLimitations, compareUnresolved, sortCandidates } from '../order.ts';
 import { scoreChanges } from '../score/factors.ts';
 import { ENGINE_VERSION } from '../version.ts';
 import { checkOutput } from './check-output.ts';
+import { DANGLING_DEPENDENCY } from './stages.ts';
 
 /** Until F09 fills the lists of tests. */
 const TESTS_NOT_ANALYZED: ReportLimitation = {
@@ -40,6 +42,40 @@ function entitiesOf(
 }
 
 /**
+ * The unresolved references of the head index in its order, without their expression (NFR-02). F05
+ * does not check the candidates, so one without an entity is left out here, with a limitation.
+ */
+function unresolvedOf({ entities, unresolvedReferences }: RepositoryIndex) {
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
+  const limitations: ReportLimitation[] = [];
+  const references = unresolvedReferences
+    .map(sortCandidates)
+    .sort(
+      (a, b) =>
+        compareUnresolved(a, b) ||
+        // Without the expression, the order of equal ones must not come from the input.
+        compare(a.reason, b.reason) ||
+        compare(a.candidateTargetIds.join('\n'), b.candidateTargetIds.join('\n')),
+    )
+    .map(({ expression: _, ...reference }): ReportUnresolvedReference => {
+      const candidateTargetIds = reference.candidateTargetIds.filter((id) => byId.has(id));
+      if (candidateTargetIds.length < reference.candidateTargetIds.length) {
+        const path = byId.get(reference.sourceId)?.path;
+        limitations.push({
+          code: DANGLING_DEPENDENCY,
+          message:
+            'At least one candidate of an unresolved reference was left out because it is not an entity of this revision.',
+          ...(path !== undefined && { path }),
+          range: reference.range,
+          revisions: ['head'],
+        });
+      }
+      return { ...reference, candidateTargetIds };
+    });
+  return { references, limitations };
+}
+
+/**
  * Puts what changed, what it affects, the scores and what could not be done in one report (FR-22).
  * It holds no source text. A result that does not match the contract is `INVALID_STAGE_OUTPUT`.
  */
@@ -51,9 +87,7 @@ export function assembleReport(
   const { changedEntities } = changes;
   const impactIds = (revision: Impact['revision']) =>
     impacts.filter((impact) => impact.revision === revision).flatMap(idsOfImpact);
-  const unresolvedReferences = head.index.unresolvedReferences.map(
-    ({ expression: _, ...reference }) => reference,
-  );
+  const unresolved = unresolvedOf(head.index);
 
   const candidate: AnalysisReport = {
     ...revisions,
@@ -65,9 +99,9 @@ export function assembleReport(
     headEntities: entitiesOf(head.index, [
       ...changedEntities.map(({ headId }) => headId),
       ...impactIds('head'),
-      ...unresolvedReferences.flatMap((each) => [each.sourceId, ...each.candidateTargetIds]),
+      ...unresolved.references.flatMap((each) => [each.sourceId, ...each.candidateTargetIds]),
     ]),
-    unresolvedReferences,
+    unresolvedReferences: unresolved.references,
     changedEntities,
     impacts,
     testFiles: [],
@@ -81,6 +115,7 @@ export function assembleReport(
       ...base.index.diagnostics.map((each): ReportLimitation => ({ ...each, revisions: ['base'] })),
       ...head.index.diagnostics.map((each): ReportLimitation => ({ ...each, revisions: ['head'] })),
       ...limitations,
+      ...unresolved.limitations,
     ].sort(compareLimitations),
   };
   return checkOutput('report', AnalysisReportSchema.safeParse(candidate));

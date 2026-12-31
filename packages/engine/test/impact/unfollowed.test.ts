@@ -1,47 +1,11 @@
-import type { RepositoryIndex, UnresolvedReference } from '@cs/contracts';
 import { describe, expect, it } from 'vitest';
-import type { ImpactInput } from '../../src/index.ts';
 import { compareFiles, lines } from '../change/helpers.ts';
-import { analyze, entityOf, linked, rowsIn } from './helpers.ts';
+import { analyze, linked, rowsIn, withReferences } from './helpers.ts';
 
 // F07 T7: callers that could not be followed (AC9), each with its revision (F08 AC17). Every
 // expected result is worked out by hand from the sample or the links of its test.
 
 const revisions = ['base', 'head'] as const;
-
-/** Adds references without a proven target, written as `caller ? candidate other`, and their callers. */
-function withReferences(
-  input: ImpactInput,
-  inBase: readonly string[],
-  inHead = inBase,
-): ImpactInput {
-  const added = (index: RepositoryIndex, references: readonly string[]): RepositoryIndex => ({
-    ...index,
-    entities: [
-      ...new Map(
-        [
-          ...references.map((each) => entityOf(index.commitSha, each.split(' ')[0] ?? '')),
-          ...index.entities,
-        ].map((entity) => [entity.id, entity]),
-      ).values(),
-    ],
-    unresolvedReferences: references.map((reference, i): UnresolvedReference => {
-      const [source, , ...candidates] = reference.split(' ');
-      return {
-        sourceId: `${index.commitSha}:${source}`,
-        expression: { text: 'x.y()', truncated: false },
-        reason: 'ambiguous',
-        range: { startLine: i + 1, startColumn: 1, endLine: i + 1, endColumn: 6 },
-        candidateTargetIds: candidates.map((name) => `${index.commitSha}:${name}`),
-      };
-    }),
-  });
-  return {
-    ...input,
-    base: { ...input.base, index: added(input.base.index, inBase) },
-    head: { ...input.head, index: added(input.head.index, inHead) },
-  };
-}
 
 /** The limitation for an entity of the hand-written graphs. */
 const notFollowed = (name: string, revision: string, count: number) => ({

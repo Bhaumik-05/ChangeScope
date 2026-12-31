@@ -6,9 +6,14 @@ import {
   type Range,
   type RepositoryIndex,
   RepositoryIndexSchema,
-  type UnresolvedReference,
 } from '@cs/contracts';
-import { compare, compareLimitations, compareRanges } from '../order.ts';
+import {
+  compare,
+  compareLimitations,
+  compareRanges,
+  compareUnresolved,
+  sortCandidates,
+} from '../order.ts';
 import { ENGINE_VERSION } from '../version.ts';
 import { checkOutput } from './check-output.ts';
 import { DANGLING_DEPENDENCY, INVALID_STAGE_OUTPUT, type StageResults } from './stages.ts';
@@ -39,18 +44,6 @@ function sortDependency(d: Dependency): Dependency {
 function compareDependencies(a: Dependency, b: Dependency): number {
   return (
     compare(a.sourceId, b.sourceId) || compare(a.type, b.type) || compare(a.targetId, b.targetId)
-  );
-}
-
-function sortUnresolved(u: UnresolvedReference): UnresolvedReference {
-  return { ...u, candidateTargetIds: [...u.candidateTargetIds].sort(compare) };
-}
-
-function compareUnresolved(a: UnresolvedReference, b: UnresolvedReference): number {
-  return (
-    compare(a.sourceId, b.sourceId) ||
-    compareRanges(a.range, b.range) ||
-    compare(a.expression.text, b.expression.text)
   );
 }
 
@@ -144,7 +137,7 @@ export function assembleIndex({ snapshot, parse, resolvers }: StageResults): Rep
     files: [...snapshot.files].sort((a, b) => compare(a.path, b.path)),
     entities: entities.sort((a, b) => compare(a.id, b.id)),
     dependencies: mergeDependencies(dependencies).map(sortDependency).sort(compareDependencies),
-    unresolvedReferences: unresolvedReferences.map(sortUnresolved).sort(compareUnresolved),
+    unresolvedReferences: unresolvedReferences.map(sortCandidates).sort(compareUnresolved),
     externalCallCount: resolvers.reduce((sum, r) => sum + r.externalCallCount, 0),
     diagnostics: sortedUnion([
       snapshot.limitations,
