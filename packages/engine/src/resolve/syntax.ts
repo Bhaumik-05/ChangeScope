@@ -96,28 +96,131 @@ export function isSet(name: ts.Node): boolean {
   );
 }
 
-/** The function declarations of each block or file, by name. */
-const functionsOf = new WeakMap<ts.Node, Map<string, ts.FunctionDeclaration[]>>();
+/** What of a statement can hold other statements that run with it: not a function or a class. */
+export const holdsStatements = (node: ts.Node) =>
+  (ts.isStatement(node) && !ts.isDeclarationStatement(node)) ||
+  // The compiler does not call the block of a `try` a statement.
+  ts.isBlock(node) ||
+  ts.isCaseBlock(node) ||
+  ts.isCaseOrDefaultClause(node) ||
+  ts.isCatchClause(node);
+
+/** Whether a node is what the names of a `var` belong to: a file, a namespace or a function body. */
+const holdsVars = (node: ts.Node) =>
+  ts.isSourceFile(node) ||
+  ts.isModuleBlock(node) ||
+  (ts.isBlock(node) &&
+    (ts.isFunctionLike(node.parent) || ts.isClassStaticBlockDeclaration(node.parent)));
+
+/** The variables of a `var` statement that are given a value. One without a value sets nothing. */
+const givenVars = (node: ts.Node): ts.VariableDeclaration[] =>
+  ts.isVariableStatement(node) && !(node.declarationList.flags & ts.NodeFlags.BlockScoped)
+    ? node.declarationList.declarations.filter((each) => each.initializer !== undefined)
+    : [];
+
+/** Whether code is JavaScript that is not strict as a whole: neither a module nor `'use strict'`. */
+function isSloppy(node: ts.Node): boolean {
+  const file = node.getSourceFile();
+  const [first] = file.statements;
+  const isStrict =
+    first &&
+    ts.isExpressionStatement(first) &&
+    ts.isStringLiteral(first.expression) &&
+    first.expression.text === 'use strict';
+  // The compiler cannot be asked: it is told that every file is a module.
+  const isModule = file.statements.some(
+    (each) =>
+      ts.isImportDeclaration(each) ||
+      ts.isExportDeclaration(each) ||
+      ts.isExportAssignment(each) ||
+      (ts.canHaveModifiers(each) &&
+        ts.getModifiers(each)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)),
+  );
+  return /\.[cm]?jsx?$/.test(file.fileName) && !isModule && !isStrict;
+}
 
 /**
- * The function declarations that share the name and the block of this one, itself included, in
- * source order: its overloads, and any function that the block declares again.
+ * The functions and the `var` that belong to a block or file, in source order. In JavaScript that
+ * is not strict, a function in an inner block also sets the name outside it, when the block runs.
  */
-export function declaredAlike(node: ts.FunctionDeclaration): readonly ts.FunctionDeclaration[] {
-  const { name, parent } = node;
-  if (!name) return [node];
-  let byName = functionsOf.get(parent);
-  if (!byName) {
-    byName = new Map();
-    functionsOf.set(parent, byName);
-    // Read from the syntax: the compiler keeps an exported function apart from one that is not.
-    const found = byName;
-    ts.forEachChild(parent, (each) => {
-      if (!ts.isFunctionDeclaration(each) || !each.name) return;
-      const held = found.get(each.name.text);
-      if (held) held.push(each);
-      else found.set(each.name.text, [each]);
+function declaredIn(scope: ts.Node): ts.Declaration[] {
+  const found: ts.Declaration[] = [];
+  const withVars = holdsVars(scope);
+  const withInner = withVars && isSloppy(scope);
+  // A list, not recursion, which a deeply nested file would overflow.
+  const pending = [scope];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    // The clauses of a `switch` are one block.
+    const own = node === scope || (node.parent === scope && ts.isCaseOrDefaultClause(node));
+    ts.forEachChild(node, (child) => {
+      if ((own || withInner) && ts.isFunctionDeclaration(child)) found.push(child);
+      if (withVars) found.push(...givenVars(child));
+      if (withVars ? holdsStatements(child) : ts.isCaseOrDefaultClause(child)) pending.push(child);
     });
   }
-  return byName.get(name.text) ?? [node];
+  return found.sort((a, b) => a.pos - b.pos);
+}
+
+/** The block, file, class or object that holds a definition, when it can be defined there again. */
+function holderOf(node: ts.Node): ts.Node | undefined {
+  if (ts.isFunctionDeclaration(node)) {
+    return ts.isCaseOrDefaultClause(node.parent) ? node.parent.parent : node.parent;
+  }
+  if (ts.isVariableDeclaration(node)) {
+    const statement = node.parent.parent;
+    return givenVars(statement).includes(node) ? ts.findAncestor(statement, holdsVars) : undefined;
+  }
+  const { parent } = node;
+  if (ts.isObjectLiteralElementLike(node) && ts.isObjectLiteralExpression(parent)) return parent;
+  return ts.isClassElement(node) && ts.isClassLike(parent) ? parent : undefined;
+}
+
+/** What two definitions in one holder share when the later one takes the place of the other. */
+function slotOf(node: ts.Declaration): string | undefined {
+  const name = ts.getNameOfDeclaration(node);
+  if (!name || !(ts.isMemberName(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name))) {
+    return undefined;
+  }
+  // As for a `var`, a field without a value is not counted.
+  if (ts.isPropertyDeclaration(node) && !node.initializer) return undefined;
+  // A getter and its setter are two halves of one property.
+  const half = ts.isSetAccessor(node) ? 'set' : 'get';
+  const isStatic = !!(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static);
+  return `${half} ${isStatic} ${name.text}`;
+}
+
+/** The definitions of each block, file, class or object, by what they define. */
+const definitionsOf = new WeakMap<ts.Node, Map<string, ts.Node[]>>();
+
+/**
+ * The definitions that share the name and the place of this one, itself included, in source order:
+ * the overloads of a function, and any function, `var`, member or property that is defined again.
+ */
+export function declaredAlike(node: ts.Node): readonly ts.Node[] {
+  // A property of an object is also reached by its name.
+  const { parent } = node;
+  const isName = parent && ts.isObjectLiteralElementLike(parent) && parent.name === node;
+  const declared = (isName ? parent : node) as ts.Declaration;
+  const holder = holderOf(declared);
+  const slot = holder && slotOf(declared);
+  if (!holder || slot === undefined) return [node];
+  let bySlot = definitionsOf.get(holder);
+  if (!bySlot) {
+    bySlot = new Map();
+    definitionsOf.set(holder, bySlot);
+    // Read from the syntax: the compiler keeps an exported function apart from one that is not.
+    const all: readonly ts.Declaration[] = ts.isClassLike(holder)
+      ? holder.members
+      : ts.isObjectLiteralExpression(holder)
+        ? holder.properties
+        : declaredIn(holder);
+    for (const each of all) {
+      const its = slotOf(each);
+      if (its === undefined) continue;
+      const held = bySlot.get(its);
+      if (held) held.push(each);
+      else bySlot.set(its, [each]);
+    }
+  }
+  return bySlot.get(slot) ?? [node];
 }

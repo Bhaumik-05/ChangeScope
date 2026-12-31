@@ -3,6 +3,19 @@
 Found by verification on 2026-12-26 and left as they are, by the developer's decision. Each was
 reproduced.
 
+## A false link
+
+Found on 2026-12-31 with the repair of names that are defined twice (AC18). All are rare, and the
+first two are known limitations in the spec.
+
+- **An assignment to a function is not read.** With `function x() {}` and then `x = function () {};`, a
+  call `x()` is linked to the first function.
+- **A `var` that takes two modules is linked to the first.** With `var x = require('./a')` and
+  `var x = require('./b')`, or one in a `try` and one in its `catch`, a call `x()` is linked to what
+  `./a` exports. Suggested fix: `named` in `resolve/follow.ts` reads only the first declaration.
+- **A write to a property of an object literal is linked to its getter.** With
+  `const o = { get x() {…}, set x(v) {…} }`, `o.x = 1` is a use of the getter, not of the setter.
+
 ## A crash
 
 - **A chain of about 1,500 files that each import the next overflows the stack** inside the
@@ -40,12 +53,6 @@ reproduced.
 
 ## A silent call
 
-- **A function that a `var` declares twice gives its callers neither a link nor an unresolved
-  reference.** With `var v = function () { return 1; };` and `var v = function () { return 2; };`,
-  F03 gives `v` and `v#2`, but a call `v()` in that file is not reported. Two `function v() {}` are
-  `ambiguous` since 2026-12-31. Found on 2026-12-31. From another file, and in other forms of a double
-  definition, the caller has a false link to the first one: see the
-  [F08 follow-ups](../F08-scores-report/follow-ups.md).
 - **`const s = require('./m'); s(1)`, where `m` only sets `exports.a`, is not reported.** The same call
   written as `require('./m')(1)` is `no-entity`. Such a call fails when it runs.
 

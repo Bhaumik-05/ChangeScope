@@ -111,16 +111,14 @@ export function follower(following: Following) {
   const one = (value: Value | undefined): Value[] => (value ? [value] : []);
 
   /**
-   * The values that are not the same declaration or module. Functions that are declared alike are
-   * one value: they are overloads, or each use of them is reported.
+   * The values that are not the same declaration or module. Those that are declared alike are one
+   * value: they are overloads, or each use of them is reported.
    */
   function distinct(values: readonly Value[]): Value[] {
     const found = new Map<unknown, Value>();
     for (const value of values) {
       if ('module' in value) found.set(value.module, value);
-      else if (ts.isFunctionDeclaration(value.node)) {
-        found.set(declaredAlike(value.node)[0], value);
-      } else found.set(value.node, value);
+      else found.set(declaredAlike(value.node)[0], value);
     }
     return [...found.values()];
   }
@@ -539,9 +537,12 @@ export function follower(following: Following) {
     name: string,
     exported: boolean,
   ): Value | undefined {
-    const own = object.properties.findIndex(
-      (each) => each.name && 'text' in each.name && each.name.text === name,
-    );
+    const isOwn = (each: ts.ObjectLiteralElementLike) =>
+      !!each.name && 'text' in each.name && each.name.text === name;
+    let own = object.properties.findIndex(isOwn);
+    // Of a getter and a setter, neither takes the place of the other.
+    const first = object.properties[own];
+    if (first && !ts.isAccessor(first)) own = object.properties.findLastIndex(isOwn);
     // Of what gives the name, the last counts: a later spread, not an earlier one.
     for (const each of object.properties.slice(own + 1).reverse()) {
       if (!ts.isSpreadAssignment(each)) continue;

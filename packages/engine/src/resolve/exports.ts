@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { isExportTarget, unwrap } from './syntax.ts';
+import { holdsStatements, isExportTarget, unwrap } from './syntax.ts';
 
 /** What one export name stands for, as it is written. */
 export type Exported =
@@ -47,15 +47,6 @@ function commaParts(expression: ts.Expression): ts.Expression[] {
   return [rest, ...parts];
 }
 
-/** What of a statement can hold other statements that run with it: not a function or a class. */
-const holdsStatements = (node: ts.Node) =>
-  (ts.isStatement(node) && !ts.isDeclarationStatement(node)) ||
-  // The compiler does not call the block of a `try` a statement.
-  ts.isBlock(node) ||
-  ts.isCaseBlock(node) ||
-  ts.isCaseOrDefaultClause(node) ||
-  ts.isCatchClause(node);
-
 /** What a module exports, read from its own statements and the blocks in them. */
 export function moduleTable(file: ts.SourceFile): ModuleTable {
   const table: ModuleTable = { named: new Map(), stars: [], wholes: [] };
@@ -98,13 +89,13 @@ export function moduleTable(file: ts.SourceFile): ModuleTable {
     return true;
   }
 
-  /** Adds an export by CommonJS. What is set for good replaces what a block before it set. */
+  /** Adds an export by CommonJS. What is set for good replaces what was set before it. */
   function give(name: string, exported: Exported) {
     const held = table.named.get(name);
     if (held && !isConditional(exported)) {
       table.named.set(
         name,
-        held.filter((each) => !isConditional(each)),
+        held.filter((each) => !('value' in each)),
       );
     }
     add(name, exported);

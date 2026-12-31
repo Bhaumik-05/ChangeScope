@@ -104,6 +104,31 @@ describe('callers of a function that its file declares twice', { timeout: 60_000
     );
   });
 
+  it('are counted for a method that its class defines again', async () => {
+    const twice = (value: number) =>
+      lines(
+        'class A {',
+        '  x() { return 1; }',
+        `  x() { return ${value}; }`,
+        '}',
+        'function user() { return new A().x(); }',
+      );
+    const { impacts, limitations } = analyze(
+      await compareFiles({ 'm.js': twice(2) }, { 'm.js': twice(3) }),
+    );
+
+    expect(impacts).toEqual([]);
+    expect(limitations).toEqual(
+      revisions.map((revision) => ({
+        code: 'POSSIBLE_DEPENDENTS_NOT_FOLLOWED',
+        message: `Callers of A.x in ${revision} that could not be followed: 1.`,
+        path: 'm.js',
+        range: { startLine: 3, startColumn: 3, endLine: 3, endColumn: 20 },
+        revisions: [revision],
+      })),
+    );
+  });
+
   it('are followed as usual when the function only has overloads', async () => {
     const overloaded = (value: number) =>
       lines(
