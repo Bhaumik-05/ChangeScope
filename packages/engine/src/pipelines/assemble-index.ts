@@ -10,6 +10,7 @@ import {
 } from '@cs/contracts';
 import { compare, compareLimitations, compareRanges } from '../order.ts';
 import { ENGINE_VERSION } from '../version.ts';
+import { checkOutput } from './check-output.ts';
 import { DANGLING_DEPENDENCY, INVALID_STAGE_OUTPUT, type StageResults } from './stages.ts';
 
 /** Two limitations are duplicates when `code`, `message`, `path` and `range` are all equal. */
@@ -153,15 +154,5 @@ export function assembleIndex({ snapshot, parse, resolvers }: StageResults): Rep
     ]),
   };
 
-  // Parsing also puts the keys of every object in schema order, so the JSON bytes do not depend on
-  // how a stage built its objects.
-  const checked = RepositoryIndexSchema.safeParse(candidate);
-  if (!checked.success) {
-    const places = [...new Set(checked.error.issues.map((i) => i.path.join('.')))].slice(0, 5);
-    throw new ChangeScopeError(
-      INVALID_STAGE_OUTPUT,
-      `The assembled index does not match the schema at: ${places.join(', ')}.`,
-    );
-  }
-  return checked.data;
+  return checkOutput('index', RepositoryIndexSchema.safeParse(candidate));
 }
