@@ -283,8 +283,8 @@ function resolveWithout(
   });
 
   /**
-   * The entities of a value, when the file has a path of imports to it: several only for a function
-   * that its file declares more than once.
+   * The entities of a value, when the file has a path of imports to it: several only for one that
+   * is defined more than once.
    */
   function targetsOf(value: Value, from: string): string[] {
     if ('module' in value) return [];
@@ -304,8 +304,7 @@ function resolveWithout(
     if ('module' in value) return [];
     for (const place of [...(value.at ?? []), value.node]) {
       // Of overloads only one has an entity.
-      const alike = ts.isFunctionDeclaration(place) ? declaredAlike(place) : [place];
-      const targets = new Set(alike.flatMap((each) => entityOf(each) ?? []));
+      const targets = new Set(declaredAlike(place).flatMap((each) => entityOf(each) ?? []));
       if (targets.size > 0) return [...targets];
     }
     return [];
@@ -515,12 +514,12 @@ function resolveWithout(
   /** The names that lead to what an exported member is read from, not to an entity of its own. */
   const standing = new WeakSet<ts.Node>();
 
-  /** The names that lead to a function that its file declares more than once, with all of them. */
+  /** The names that lead to what is defined more than once, with all of its definitions. */
   const declaredTwice = new WeakMap<ts.Node, string[]>();
 
   /** The entity that a name stands for. */
   function findFrom(from: string) {
-    /** The one entity of these, which each value gives, noting a name of functions declared twice. */
+    /** The one entity of these, which each value gives, noting a name that is defined twice. */
     function onlyOf(name: ts.Node, targets: readonly string[][]) {
       const found = [...new Set(targets.flat())];
       if (targets.some((each) => each.length > 1)) declaredTwice.set(name, found);
@@ -626,7 +625,7 @@ function resolveWithout(
       expression: shorten(textReader(text)(range)),
       reason,
       range,
-      candidateTargetIds: candidates.sort(),
+      candidateTargetIds: [...new Set(candidates)].sort(),
     };
     unresolved.set(JSON.stringify(reference), reference);
   }
@@ -657,7 +656,7 @@ function resolveWithout(
           // The module itself can be several things: only those with an entity are candidates.
           const wholes = follow.wholesOf(target);
           const candidates = wholes.flatMap((v) => targetsOf(v, path));
-          // One function that is declared twice is reported where it is used.
+          // One that is defined twice is reported where it is used.
           if (wholes.length > 1 && candidates.length > 1)
             report('ambiguous', source.id, text, range, candidates);
         }

@@ -8,6 +8,7 @@ Approved: spec revision, dhruvrajsinh9765, 2026-12-28
 Amended: AC5 and known limitations, after F03 made entities for functions of objects and schemas, dhruvrajsinh9765, 2026-12-28
 Amended: `member` links, AC17, by decision [0005](../../decisions/0005-class-member-links.md), accepted by the team, 2026-12-30. Built as F07 T2.
 Amended: a function declared more than once in "Joining a binding to an entity", 2026-12-31, Bhaumik-05, to be approved with the pull request
+Amended: "Defined more than once" for all forms, and AC18, 2026-12-31, Bhaumik-05, to be approved with the pull request
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -49,7 +50,15 @@ Nothing of the repository is executed, installed or read from disk. The TypeScri
 
 ### Joining a binding to an entity
 
-A target is found by following the binding, then matching the **position** of its declared name to F03's `NameRecord`. It is never found by name alone (SRS §3.3, FR-13). Positions are counted as F01 counts them (byte order mark and CRLF). For overloads, the target is the one entity of the implementation. A function that one block or file declares more than once, other than by overloads, has no one target: each use of it, also from another file, is unresolved `ambiguous`, with all of its declarations as candidates, and is reported where it is used, not at the import. A declaration with no written name, such as `module.exports = (req, res, next) => {}`, is joined by where its statement starts, which is what its `NameRecord` holds.
+A target is found by following the binding, then matching the **position** of its declared name to F03's `NameRecord`. It is never found by name alone (SRS §3.3, FR-13). Positions are counted as F01 counts them (byte order mark and CRLF). For overloads, the target is the one entity of the implementation. For what is defined more than once, see below. A declaration with no written name, such as `module.exports = (req, res, next) => {}`, is joined by where its statement starts, which is what its `NameRecord` holds.
+
+**Defined more than once.** A name that one place defines more than once, other than by overloads, has no one target. Each use of it, also from another file, is unresolved `ambiguous`, with all of the definitions that are entities as candidates, and is reported where it is used, not at the import. One place is:
+
+- a block, file or function body, for each `function` and each `var` with a value. The clauses of a `switch` are one block. In JavaScript that is neither a module nor starts with `'use strict'`, a function in an inner block counts for the name outside it too.
+- a class, for its methods and its fields with a value; static members and those of an instance are apart
+- an object literal, for its methods and properties
+
+A getter and its setter are not two definitions of one name. When only names or values without an entity of their own are set again, the last one counts: `{ x: a, x: b }` and `exports.x = a; exports.x = b` give `b`. An `exports.x` that is set for good always replaces an earlier one, also when both are functions.
 
 A link to another file needs a chain of `import`, `require` or `export` from the use to the declaration. The compiler treats files with neither as one global script, so it could otherwise link them by name. A name with no binding in its file is external.
 
@@ -214,9 +223,11 @@ Each one can be checked by a test. Never renumber them.
 - **AC15** (NFR-01) Given a repository whose configuration and source files would write a marker when run, and a working directory whose `node_modules` holds a package that the source imports, then no marker is written and the output is the same as from an empty directory.
 - **AC16** (NFR-02, NFR-04) Given the same input twice with files in another order, then the output is byte-identical once assembled; dependencies and unresolved references pass their contract schemas, and hold no source text beyond the cut expression.
 - **AC17** (FR-11, SRS §3.3) Given a class component with a constructor, a `render` and a function-valued field, then it has one `REFERENCES` with the rule `member` to each. Given an ordinary class with a constructor and a method, then it has one to the constructor and none to the method. Given two classes of one name in a file, and a class nested in a method, then each links only to the methods written in its own body.
+- **AC18** (FR-13) Given a name that is defined twice in each form of "Defined more than once", then its use has no link and is `ambiguous` with both as candidates, in the same file and from another one. Given a `var` without a value, one in another function, a static and an instance method, a getter and its setter, an overridden method and overloads, then the links stay. Given `exports.x` or a property that is set twice, then the use links to the last one.
 
 ## Known limitations
 
+- A function that is given another value by an assignment, `function x() {}` and then `x = other`, is still linked to the function. A `var` that takes two modules, `var x = require('./a')` and `var x = require('./b')`, is linked to the first.
 - A call of a Mongoose schema function, such as `user.matchPassword()` or `User.findByLogin()`, is `unknown-receiver` with the method as candidate, never a link: the type of the value is not known.
 - F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
 - A variable that has a value before it is given a module, `let x = null; x = require(…)`, is not followed: `x.f()` is counted as external.
