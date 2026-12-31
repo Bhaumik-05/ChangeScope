@@ -1,31 +1,37 @@
 import { resolve } from 'node:path';
 import { ChangeScopeError } from '@cs/contracts';
-import { indexRepository } from '@cs/engine';
+import { analyzeRevisions, indexRepository } from '@cs/engine';
 
 export type RunResult = { exitCode: number; stdout: string; stderr: string };
 
 export type Steps = { indexRepository: typeof indexRepository };
 
-const usage = 'Usage: runner index <path> --ref <ref>';
+const usage =
+  'Usage: runner index <path> --ref <ref>, or runner analyze <path> --base <ref> --head <ref>';
 
-function parseIndexArguments(args: string[]): { path: string; ref: string } {
+/** The path, and the value of each of `names`. All are required, and each is given once. */
+function parseArguments<Name extends string>(
+  args: string[],
+  names: readonly Name[],
+): { path: string; refs: Record<Name, string> } {
   const invalid = new ChangeScopeError('INVALID_ARGUMENTS', usage);
   let path: string | undefined;
-  let ref: string | undefined;
+  const refs: Partial<Record<Name, string>> = {};
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] as string;
-    if (arg === '--ref') {
+    const name = names.find((each) => arg === `--${each}`);
+    if (name !== undefined) {
       i += 1;
-      if (ref !== undefined || i >= args.length) throw invalid;
-      ref = args[i];
+      if (refs[name] !== undefined || i >= args.length) throw invalid;
+      refs[name] = args[i];
     } else if (arg.startsWith('--') || path !== undefined) {
       throw invalid;
     } else {
       path = arg;
     }
   }
-  if (path === undefined || path === '' || ref === undefined) throw invalid;
-  return { path, ref };
+  if (!path || names.some((name) => refs[name] === undefined)) throw invalid;
+  return { path, refs: refs as Record<Name, string> };
 }
 
 /** The whole command, as a function: arguments in, exit code and output out. */
@@ -33,13 +39,20 @@ export async function main(
   argv: string[],
   options: { cwd?: string; indexRepository?: Steps['indexRepository'] } = {},
 ): Promise<RunResult> {
+  const folder = (path: string) => resolve(options.cwd ?? process.cwd(), path);
+  const run = async ([command, ...rest]: string[]) => {
+    if (command === 'index') {
+      const { path, refs } = parseArguments(rest, ['ref']);
+      return (options.indexRepository ?? indexRepository)(folder(path), refs.ref);
+    }
+    if (command === 'analyze') {
+      const { path, refs } = parseArguments(rest, ['base', 'head']);
+      return analyzeRevisions(folder(path), refs.base, refs.head);
+    }
+    throw new ChangeScopeError('INVALID_ARGUMENTS', usage);
+  };
   try {
-    const [command, ...rest] = argv;
-    if (command !== 'index') throw new ChangeScopeError('INVALID_ARGUMENTS', usage);
-    const { path, ref } = parseIndexArguments(rest);
-    const run = options.indexRepository ?? indexRepository;
-    const index = await run(resolve(options.cwd ?? process.cwd(), path), ref);
-    return { exitCode: 0, stdout: `${JSON.stringify(index, null, 2)}\n`, stderr: '' };
+    return { exitCode: 0, stdout: `${JSON.stringify(await run(argv), null, 2)}\n`, stderr: '' };
   } catch (error) {
     // Only a ChangeScopeError has a message that is safe to show. Anything else may hold a path.
     if (error instanceof ChangeScopeError) {
