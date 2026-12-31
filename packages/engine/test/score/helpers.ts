@@ -1,7 +1,7 @@
 import { type ScoreFactor, ScoreFactorSchema } from '@cs/contracts';
 import { expect } from 'vitest';
-import type { ImpactInput } from '../../src/index.ts';
-import { type Scores, scoreChanges } from '../../src/score/factors.ts';
+import { assembleReport, type ImpactInput } from '../../src/index.ts';
+import type { Scores } from '../../src/score/factors.ts';
 import { analyze } from '../impact/helpers.ts';
 
 /** Every factor by its score, in the order of the table of the spec. */
@@ -49,9 +49,20 @@ export const pointsByCode = (scoreFactors: readonly ScoreFactor[]) =>
     scoreFactors.map(({ code, value, contribution }) => [code, [value, contribution]]),
   );
 
-/** Scores a comparison, and checks what holds for the factors of every test. */
+/**
+ * The scores in the report of a comparison, with what holds for the factors of every test. A report
+ * that does not match the contract is an error (AC13).
+ */
 export function score(input: ImpactInput) {
-  const scores = scoreChanges(input, analyze(input).affected);
+  const [base, head] = [input.base.index.commitSha, input.head.index.commitSha];
+  const revisions = { requestedBaseSha: base, effectiveBaseSha: base, headSha: head };
+  const scores = assembleReport({ ...input, revisions }, analyze(input));
   checkScores(scores);
-  return { ...scores, factors: pointsByCode(scores.scoreFactors) };
+  const { structuralImpactScore, heuristicRiskScore, scoreFactors } = scores;
+  return {
+    structuralImpactScore,
+    heuristicRiskScore,
+    scoreFactors,
+    factors: pointsByCode(scoreFactors),
+  };
 }

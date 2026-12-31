@@ -84,6 +84,49 @@ describe('entities that were changed themselves, in real code (AC4)', { timeout:
 
     expect(countsOf(input)).toEqual([1, 1, 1]);
   });
+
+  it('do not count when deleted functions call each other', async () => {
+    const input = await compareFiles({ 'a.js': lines(other, ...chain) }, { 'a.js': lines(other) });
+
+    expect(analyze(input).impacts).toHaveLength(count - 1);
+    expect(countsOf(input)).toEqual([0, 0, 0]);
+  });
+
+  it.each(['n.js', 'n.ts', 'n.tsx'])(
+    'are matched as F06 does it after a rename to %s',
+    async (to) => {
+      // Both `x` use `a`. They swap places, and the one that was first is edited, so the other one is
+      // unchanged and counts. So does the file, which was only renamed and calls the edited one.
+      const file = (first: string, second: string) =>
+        lines(
+          "import { a } from './a';",
+          `if (process.env.A) { function x(p) { ${first} } x(1); }`,
+          `else { function x(p) { ${second} } }`,
+          'export const table = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(String);',
+          'export const more = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(Number);',
+        );
+      const input = await compareFiles(
+        {
+          'a.js': lines('export function a(p) { return 1; }'),
+          'm.js': file('return a(p) + 1;', 'const t = p; return a(t);'),
+        },
+        {
+          'a.js': lines('export function a(p) { return 2; }'),
+          'm.js': null,
+          [to]: file('const t = p; return a(t);', 'return a(p) + 100;'),
+        },
+      );
+
+      expect(
+        input.changes.changedEntities.map(({ key, detailKinds }) => [key, detailKinds]),
+      ).toEqual([
+        ['.|a.js|function|a', ['body']],
+        [`.|${to}|file|${to}`, ['renamed']],
+        [`.|${to}|function|x#2`, ['body']],
+      ]);
+      expect(countsOf(input)[0]).toBe(2);
+    },
+  );
 });
 
 describe('direct dependents (AC5)', () => {
@@ -129,6 +172,12 @@ it('counts an entity once that is affected in both revisions, at its largest dis
   expect(IMPACT_DISTANCE?.[0]).toBe(3);
 });
 
+it('takes the largest distance of base too (AC6)', () => {
+  const input = linked(['user -> x', 'x -> y', 'y -> s'], ['s'], ['user -> s']);
+
+  expect(score(input).factors.IMPACT_DISTANCE?.[0]).toBe(3);
+});
+
 describe('layers (AC7)', () => {
   it('are those of the changed and the affected entities', () => {
     const layers = { s: 'shared', a: 'client', b: 'server' } as const;
@@ -138,6 +187,18 @@ describe('layers (AC7)', () => {
 
   it('include that of a changed entity that nothing uses', () => {
     expect(layersReached(withLayers(linked([], ['s']), { s: 'client' }))).toBe(1);
+  });
+
+  it('are those in head, or in base for a deleted entity', () => {
+    const input = linked([], ['s']);
+    for (const entity of input.base.index.entities) entity.layer = 'client';
+    for (const entity of input.head.index.entities) entity.layer = 'unclassified';
+    expect(layersReached(input)).toBe(0);
+
+    const [changed] = input.changes.changedEntities as [Change];
+    const { headId: _, ...inBase } = changed;
+    input.changes.changedEntities = [{ ...inBase, changeKind: 'deleted' }];
+    expect(layersReached(input)).toBe(1);
   });
 
   it('do not include test and unclassified', () => {
@@ -237,6 +298,15 @@ describe('added complexity (AC9)', { timeout: 60_000 }, () => {
       await complexity(
         { 'a.test.js': lines(fn('helper', 1)) },
         { 'a.test.js': lines(fn('helper', 5)) },
+      ),
+    ).toEqual([0, 0]);
+  });
+
+  it('leaves out a function that was deleted from a test file', async () => {
+    expect(
+      await complexity(
+        { 'a.test.js': lines(fn('stays', 1), fn('gone', 5)) },
+        { 'a.test.js': lines(fn('stays', 1)) },
       ),
     ).toEqual([0, 0]);
   });

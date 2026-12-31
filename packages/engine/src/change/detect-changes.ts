@@ -112,6 +112,12 @@ function contentReader(
   };
 }
 
+/** The hashes that reading a revision again changed, by entity ID. */
+const newHashes = (before: IndexedRevision, after: IndexedRevision) =>
+  after.index.entities.flatMap(({ id, contentHash }, i): [string, string][] =>
+    contentHash === before.index.entities[i]?.contentHash ? [] : [[id, contentHash]],
+  );
+
 /** The entities that were added, modified or deleted between two indexed revisions (FR-18). */
 export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
   const parsers = await loadParsers();
@@ -184,5 +190,10 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
     return kinds.sort();
   };
   const entries = pairs.map((pair) => changeOf(pair, detailsOf));
-  return { changedEntities: [...fallbackEntries, ...entries].sort(compareChanges), limitations };
+  const hashes = new Map([...newHashes(input.base, base), ...newHashes(input.head, head)]);
+  return {
+    changedEntities: [...fallbackEntries, ...entries].sort(compareChanges),
+    limitations,
+    ...(hashes.size > 0 && { matchedHashes: hashes }),
+  };
 }

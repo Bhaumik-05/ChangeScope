@@ -69,6 +69,7 @@ export const reorderInput = (input: ImpactInput, ofBase: Order, ofHead: Order): 
   head: reorderRevision(input.head, ofHead),
   diff: reorderDiff(input.diff, ofHead),
   changes: {
+    ...input.changes,
     changedEntities: ofHead(input.changes.changedEntities).map((each) => ({
       ...each,
       detailKinds: ofHead(each.detailKinds),
