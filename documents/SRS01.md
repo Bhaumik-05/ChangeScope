@@ -668,9 +668,11 @@ Both scores run from 0 to 100. Each factor is limited to the range 0 to 1, multi
 | Structural impact | Longest impact distance ÷ 6 | 0.20 |
 | Structural impact | Layers reached (client, server, shared) ÷ 3 | 0.20 |
 | Heuristic risk | Structural impact score ÷ 100 | 0.50 |
-| Heuristic risk | Changed signatures, routes and schema fields ÷ 5 | 0.20 |
+| Heuristic risk | Changed signatures, routes and schemas ÷ 5 | 0.20 |
 | Heuristic risk | Added cyclomatic complexity ÷ 10, or 0 when complexity falls | 0.20 |
 | Heuristic risk | 1 when a changed entity is part of a dependency cycle, otherwise 0 | 0.10 |
+
+Affected entities, direct dependents and longest distance leave out entities that were changed themselves. Layers count those of changed and affected entities. Each entity with a changed signature, route or schema counts once, whatever the number of fields; added and deleted functions do not count as changed signatures. Direct dependents in base and head are joined. Signatures and complexity in test files do not count. Contributions are rounded to hundredths before they are added. A cycle has at least two entities and lies within one revision, base or head.
 
 ### 3.7 Failure Behaviour
 

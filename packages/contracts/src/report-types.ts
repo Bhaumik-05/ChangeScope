@@ -111,11 +111,32 @@ export const TestRecommendationSchema = z.strictObject({
 });
 export type TestRecommendation = z.infer<typeof TestRecommendationSchema>;
 
-export const ScoreFactorSchema = z.strictObject({
-  code: nonEmpty,
-  contribution: z.number(),
-});
+/** `value` is the measured number before any cap. The other two are points of the `score` (FR-22). */
+export const ScoreFactorSchema = z
+  .strictObject({
+    score: z.enum(['structural-impact', 'heuristic-risk']),
+    code: nonEmpty,
+    value: z.number(),
+    contribution: z.number().min(0),
+    maximum: z.number(),
+  })
+  .refine((factor) => factor.contribution <= factor.maximum, {
+    path: ['contribution'],
+    message: 'A contribution is at most its maximum.',
+  });
 export type ScoreFactor = z.infer<typeof ScoreFactorSchema>;
+
+/** A limitation and the revisions it is about. Without `revisions` it is about the comparison. */
+export const ReportLimitationSchema = LimitationSchema.extend({
+  revisions: z
+    .union([
+      z.tuple([z.literal('base')]),
+      z.tuple([z.literal('head')]),
+      z.tuple([z.literal('base'), z.literal('head')]),
+    ])
+    .optional(),
+});
+export type ReportLimitation = z.infer<typeof ReportLimitationSchema>;
 
 export const AnalysisReportSchema = z.strictObject({
   requestedBaseSha: commitSha,
@@ -133,6 +154,6 @@ export const AnalysisReportSchema = z.strictObject({
   structuralImpactScore: score,
   heuristicRiskScore: score,
   scoreFactors: z.array(ScoreFactorSchema),
-  limitations: z.array(LimitationSchema),
+  limitations: z.array(ReportLimitationSchema),
 });
 export type AnalysisReport = z.infer<typeof AnalysisReportSchema>;

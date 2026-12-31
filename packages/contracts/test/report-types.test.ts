@@ -4,8 +4,11 @@ import {
   ChangedEntitySchema,
   EvidencePathSchema,
   ImpactSchema,
+  LimitationSchema,
   ReportEntitySchema,
+  ReportLimitationSchema,
   ReportUnresolvedReferenceSchema,
+  ScoreFactorSchema,
   TestFileSchema,
   TestMappingSchema,
   TestRecommendationSchema,
@@ -99,6 +102,21 @@ const recommendation = {
   status: 'resolved',
 };
 
+const factor = {
+  score: 'structural-impact',
+  code: 'DIRECT_DEPENDENTS',
+  value: 4,
+  contribution: 5,
+  maximum: 25,
+};
+const limitation = {
+  code: 'TRUNCATED',
+  message: 'Traversal stopped.',
+  path: 'a.ts',
+  range,
+  revisions: ['base', 'head'],
+};
+
 const report = {
   requestedBaseSha: baseSha,
   effectiveBaseSha: baseSha,
@@ -114,8 +132,8 @@ const report = {
   testRecommendations: [recommendation],
   structuralImpactScore: 42,
   heuristicRiskScore: 30,
-  scoreFactors: [{ code: 'DIRECT_DEPENDENTS', contribution: 12 }],
-  limitations: [{ code: 'TRUNCATED', message: 'Traversal stopped.', path: 'a.ts', range }],
+  scoreFactors: [factor],
+  limitations: [limitation],
 };
 
 describe('AC3 report types: valid and invalid samples', () => {
@@ -128,6 +146,8 @@ describe('AC3 report types: valid and invalid samples', () => {
     ['TestFile', TestFileSchema, testFile],
     ['TestMapping', TestMappingSchema, mapping],
     ['TestRecommendation', TestRecommendationSchema, recommendation],
+    ['ScoreFactor', ScoreFactorSchema, factor],
+    ['ReportLimitation', ReportLimitationSchema, limitation],
     ['AnalysisReport', AnalysisReportSchema, report],
   ] as const)(
     '%s accepts a valid sample, rejects an unknown field and a missing one',
@@ -178,6 +198,53 @@ describe('AC3 report types: valid and invalid samples', () => {
   // The schema cannot tell an ID from a key, so this checks the sample that shows the meaning.
   it('F07 AC11: names a cause by the ID of a changed entity in the revision of the impact', () => {
     expect(impact.causedBy).toEqual([changed.headId]);
+  });
+});
+
+describe('F08 AC23 score factors and limitations of a report', () => {
+  /** Checked alone and inside a report, so the report cannot use a looser shape. */
+  const accepts = (field: 'scoreFactors' | 'limitations', sample: object): boolean => {
+    const schema = field === 'scoreFactors' ? ScoreFactorSchema : ReportLimitationSchema;
+    const alone = schema.safeParse(sample).success;
+    const inReport = AnalysisReportSchema.safeParse({ ...report, [field]: [sample] }).success;
+    expect(inReport).toBe(alone);
+    return alone;
+  };
+
+  it('accepts both scores and rejects an unknown one', () => {
+    expect(accepts('scoreFactors', factor)).toBe(true);
+    expect(accepts('scoreFactors', { ...factor, score: 'heuristic-risk' })).toBe(true);
+    expect(accepts('scoreFactors', { ...factor, score: 'ml-risk' })).toBe(false);
+  });
+
+  it('accepts a contribution from 0 to the maximum only', () => {
+    expect(accepts('scoreFactors', { ...factor, contribution: 0 })).toBe(true);
+    expect(accepts('scoreFactors', { ...factor, contribution: 25 })).toBe(true);
+    expect(accepts('scoreFactors', { ...factor, contribution: -0.01 })).toBe(false);
+    expect(accepts('scoreFactors', { ...factor, contribution: 25.01 })).toBe(false);
+  });
+
+  it('accepts a measured value below 0 and above the divisor', () => {
+    expect(accepts('scoreFactors', { ...factor, value: -3, contribution: 0 })).toBe(true);
+    expect(accepts('scoreFactors', { ...factor, value: 80, contribution: 25 })).toBe(true);
+  });
+
+  it.each([[['base']], [['head']], [['base', 'head']]])('accepts the revisions %j', (revisions) => {
+    expect(accepts('limitations', { ...limitation, revisions })).toBe(true);
+  });
+
+  it.each([[[]], [['base', 'base']], [['head', 'head']], [['head', 'base']], [['middle']]])(
+    'rejects the revisions %j',
+    (revisions) => {
+      expect(accepts('limitations', { ...limitation, revisions })).toBe(false);
+    },
+  );
+
+  it('accepts a limitation without revisions, and keeps them out of the index', () => {
+    const { revisions: _removed, ...plain } = limitation;
+    expect(accepts('limitations', plain)).toBe(true);
+    expect(LimitationSchema.safeParse(plain).success).toBe(true);
+    expect(LimitationSchema.safeParse(limitation).success).toBe(false);
   });
 });
 
