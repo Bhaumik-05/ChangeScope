@@ -33,7 +33,7 @@ Engine tests are in `packages/engine/test/score/` (T3, T6, T7) and `packages/eng
 
 - [x] **T1** Contract change. Test: `packages/contracts/test/report-types.test.ts`. Covers: AC23
 - [x] **T2** F07 limitations carry their revision. Test: `packages/engine/test/impact/limits.test.ts`, `unfollowed.test.ts`. Covers: AC17 (F07 part)
-- [ ] **T3** Weights, rounding and all eight factors, on the hand-written `mern-orders`. Test: `factors.test.ts`. Covers: AC1, AC3
+- [x] **T3** Weights, rounding and all eight factors, on the hand-written `mern-orders`. Test: `factors.test.ts`. Covers: AC1, AC3
 - [ ] **T4** `assembleReport` and `analyzeRevisions`: the real `mern-orders` runs end to end. The checks of AC13 go in a helper that every later test uses. Test: `mern-orders.test.ts`. Covers: AC2, AC13, AC18
 - [ ] **T5** `runner analyze` with its exit codes; the limit of 0 is tested on the engine call. Test: `apps/runner/test/analyze.test.ts`. Covers: AC22
 - [ ] **T6** Counting rules, by hand and through Git: changed callers, renames, class components, layers, interfaces, complexity. Test: `counting.test.ts`. Covers: AC4, AC5, AC6, AC7, AC8, AC9
