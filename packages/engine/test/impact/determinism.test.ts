@@ -7,48 +7,16 @@ import {
 } from '../../src/index.ts';
 import { compareFiles, lines } from '../change/helpers.ts';
 import { createRepo } from '../helpers/git-repo.ts';
-import {
-  type Order,
-  reorderDiff,
-  reorderRevision,
-  reversed,
-  shuffledBy,
-} from '../helpers/reorder.ts';
+import { orders, reorderInput } from '../helpers/reorder.ts';
 import { analyze, linked, rowsIn } from './helpers.ts';
 
 // F07 T10: AC21. The rows are worked out by hand from the sample. That every impact passes
 // `ImpactSchema` is checked by `analyze`, here and in the other tests of this folder.
 
-/** The input with every list in another order, also those inside its items. */
-const reordered = (input: ImpactInput, ofBase: Order, ofHead: Order): ImpactInput => ({
-  base: reorderRevision(input.base, ofBase),
-  head: reorderRevision(input.head, ofHead),
-  diff: reorderDiff(input.diff, ofHead),
-  changes: {
-    changedEntities: ofHead(input.changes.changedEntities).map((each) => ({
-      ...each,
-      detailKinds: ofHead(each.detailKinds),
-    })),
-    limitations: ofHead(input.changes.limitations),
-  },
-});
-
-const same: Order = (items) => [...items];
-const orders: [string, Order, Order][] = [
-  ['both reversed', reversed, reversed],
-  ['base reversed', reversed, same],
-  ['head reversed', same, reversed],
-  ...[1, 7, 99].map((seed): [string, Order, Order] => [
-    `seed ${seed}`,
-    shuffledBy(seed),
-    shuffledBy(seed + 1),
-  ]),
-];
-
 function expectSameBytes(input: ImpactInput, limits?: Partial<ImpactLimits>) {
   const want = JSON.stringify(analyzeImpact(input, limits));
   for (const [name, ofBase, ofHead] of orders) {
-    const result = analyzeImpact(reordered(input, ofBase, ofHead), limits);
+    const result = analyzeImpact(reorderInput(input, ofBase, ofHead), limits);
     expect(JSON.stringify(result), name).toBe(want);
   }
 }

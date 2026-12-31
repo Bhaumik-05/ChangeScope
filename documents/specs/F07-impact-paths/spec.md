@@ -36,7 +36,7 @@ The output is engine-internal and holds:
 
 1. `impacts`: a list of `Impact`, the contract type.
 2. `affected`: the combined list (see "Combined list").
-3. `limitations`: a list of `Limitation`.
+3. `limitations`: a list of `ReportLimitation`, each with the one revision that it is about in `revisions` (changed by F08).
 
 ### Where impact starts (FR-20)
 

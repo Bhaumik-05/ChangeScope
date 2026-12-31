@@ -43,7 +43,9 @@ reproduced.
 - **A function that a `var` declares twice gives its callers neither a link nor an unresolved
   reference.** With `var v = function () { return 1; };` and `var v = function () { return 2; };`,
   F03 gives `v` and `v#2`, but a call `v()` in that file is not reported. Two `function v() {}` are
-  `ambiguous` since 2026-12-31. Found on 2026-12-31.
+  `ambiguous` since 2026-12-31. Found on 2026-12-31. From another file, and in other forms of a double
+  definition, the caller has a false link to the first one: see the
+  [F08 follow-ups](../F08-scores-report/follow-ups.md).
 - **`const s = require('./m'); s(1)`, where `m` only sets `exports.a`, is not reported.** The same call
   written as `require('./m')(1)` is `no-entity`. Such a call fails when it runs.
 

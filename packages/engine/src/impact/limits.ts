@@ -1,4 +1,4 @@
-import { ChangeScopeError, type Limitation, type Revision } from '@cs/contracts';
+import { ChangeScopeError, type ReportLimitation, type Revision } from '@cs/contracts';
 import type { DependencyGraph } from '../graph/graph.ts';
 import type { Found } from './trace.ts';
 import type { ImpactLimits } from './types.ts';
@@ -27,7 +27,7 @@ export function cutAffected(
   graph: DependencyGraph,
   affected: readonly Found[],
   { maxDepth, maxEntities }: ImpactLimits,
-): { kept: Found[]; truncated: ReadonlySet<string>; limitations: Limitation[] } {
+): { kept: Found[]; truncated: ReadonlySet<string>; limitations: ReportLimitation[] } {
   const near = affected.filter(({ distance }) => distance <= maxDepth);
   const kept = near.slice(0, maxEntities);
   if (kept.length === affected.length) return { kept, truncated: new Set(), limitations: [] };
@@ -45,10 +45,12 @@ export function cutAffected(
         ? {
             code: 'IMPACT_ENTITY_LIMIT',
             message: `Impact in ${revision} is cut at the limit of ${maxEntities} entities.`,
+            revisions: [revision],
           }
         : {
             code: 'IMPACT_DEPTH_LIMIT',
             message: `Impact in ${revision} is cut at the depth limit of ${maxDepth}.`,
+            revisions: [revision],
           },
     ],
   };

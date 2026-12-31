@@ -3,23 +3,10 @@ import { buildGraph } from '../graph/build-graph.ts';
 import { compareLimitations, compareRanges } from '../order.ts';
 import { combineAffected } from './affected.ts';
 import { cutAffected, limitsFrom } from './limits.ts';
+import { startsIn } from './starts.ts';
 import { affectedIn, nearestChanges, trace } from './trace.ts';
 import type { ImpactInput, ImpactLimits, ImpactResult } from './types.ts';
 import { unfollowedCallers } from './unfollowed.ts';
-
-/** Whether a file or document was renamed and nothing else is known to have changed in it. */
-const isOnlyRenamed = ({ detailKinds, fallbackReason }: ChangedEntity) =>
-  detailKinds.length === 1 && detailKinds[0] === 'renamed' && fallbackReason === undefined;
-
-/**
- * The entities where impact starts in one revision: each changed one that exists in it (FR-20),
- * except a file that was only renamed.
- */
-function startsIn(revision: Revision, changed: readonly ChangedEntity[]): string[] {
-  return changed.flatMap((each) =>
-    isOnlyRenamed(each) ? [] : (each[revision === 'base' ? 'baseId' : 'headId'] ?? []),
-  );
-}
 
 /** The same bytes for a link whatever the order of its evidence (NFR-04). */
 const withSortedEvidence = (link: Dependency): Dependency => ({

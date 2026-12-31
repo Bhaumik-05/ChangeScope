@@ -1,5 +1,5 @@
 import type { ChangedEntity, Entity } from '@cs/contracts';
-import { compare } from '../order.ts';
+import { compareChanges } from '../order.ts';
 import { loadParsers, type Parsers } from '../parse/grammars.ts';
 import { type FileParts, partsOfFile } from '../parse/parts.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
@@ -112,14 +112,11 @@ function contentReader(
   };
 }
 
-function compareChanges(a: ChangedEntity, b: ChangedEntity): number {
-  return (
-    compare(a.key, b.key) ||
-    compare(a.changeKind, b.changeKind) ||
-    compare(a.baseId ?? '', b.baseId ?? '') ||
-    compare(a.headId ?? '', b.headId ?? '')
+/** The hashes that reading a revision again changed, by entity ID. */
+const newHashes = (before: IndexedRevision, after: IndexedRevision) =>
+  after.index.entities.flatMap(({ id, contentHash }, i): [string, string][] =>
+    contentHash === before.index.entities[i]?.contentHash ? [] : [[id, contentHash]],
   );
-}
 
 /** The entities that were added, modified or deleted between two indexed revisions (FR-18). */
 export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
@@ -193,5 +190,10 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
     return kinds.sort();
   };
   const entries = pairs.map((pair) => changeOf(pair, detailsOf));
-  return { changedEntities: [...fallbackEntries, ...entries].sort(compareChanges), limitations };
+  const hashes = new Map([...newHashes(input.base, base), ...newHashes(input.head, head)]);
+  return {
+    changedEntities: [...fallbackEntries, ...entries].sort(compareChanges),
+    limitations,
+    ...(hashes.size > 0 && { matchedHashes: hashes }),
+  };
 }

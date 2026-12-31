@@ -6,22 +6,18 @@ import {
   type Range,
   type RepositoryIndex,
   RepositoryIndexSchema,
-  type UnresolvedReference,
 } from '@cs/contracts';
-import { compare, compareLimitations, compareRanges } from '../order.ts';
+import {
+  compare,
+  compareLimitations,
+  compareRanges,
+  compareUnresolved,
+  limitationKey,
+  sortCandidates,
+} from '../order.ts';
 import { ENGINE_VERSION } from '../version.ts';
+import { checkOutput } from './check-output.ts';
 import { DANGLING_DEPENDENCY, INVALID_STAGE_OUTPUT, type StageResults } from './stages.ts';
-
-/** Two limitations are duplicates when `code`, `message`, `path` and `range` are all equal. */
-function limitationKey(l: Limitation): string {
-  const r = l.range;
-  return JSON.stringify([
-    l.code,
-    l.message,
-    l.path ?? null,
-    r ? [r.startLine, r.startColumn, r.endLine, r.endColumn] : null,
-  ]);
-}
 
 function sortedUnion(lists: readonly (readonly Limitation[])[]): Limitation[] {
   const unique = new Map<string, Limitation>();
@@ -38,18 +34,6 @@ function sortDependency(d: Dependency): Dependency {
 function compareDependencies(a: Dependency, b: Dependency): number {
   return (
     compare(a.sourceId, b.sourceId) || compare(a.type, b.type) || compare(a.targetId, b.targetId)
-  );
-}
-
-function sortUnresolved(u: UnresolvedReference): UnresolvedReference {
-  return { ...u, candidateTargetIds: [...u.candidateTargetIds].sort(compare) };
-}
-
-function compareUnresolved(a: UnresolvedReference, b: UnresolvedReference): number {
-  return (
-    compare(a.sourceId, b.sourceId) ||
-    compareRanges(a.range, b.range) ||
-    compare(a.expression.text, b.expression.text)
   );
 }
 
@@ -143,7 +127,7 @@ export function assembleIndex({ snapshot, parse, resolvers }: StageResults): Rep
     files: [...snapshot.files].sort((a, b) => compare(a.path, b.path)),
     entities: entities.sort((a, b) => compare(a.id, b.id)),
     dependencies: mergeDependencies(dependencies).map(sortDependency).sort(compareDependencies),
-    unresolvedReferences: unresolvedReferences.map(sortUnresolved).sort(compareUnresolved),
+    unresolvedReferences: unresolvedReferences.map(sortCandidates).sort(compareUnresolved),
     externalCallCount: resolvers.reduce((sum, r) => sum + r.externalCallCount, 0),
     diagnostics: sortedUnion([
       snapshot.limitations,
@@ -153,15 +137,5 @@ export function assembleIndex({ snapshot, parse, resolvers }: StageResults): Rep
     ]),
   };
 
-  // Parsing also puts the keys of every object in schema order, so the JSON bytes do not depend on
-  // how a stage built its objects.
-  const checked = RepositoryIndexSchema.safeParse(candidate);
-  if (!checked.success) {
-    const places = [...new Set(checked.error.issues.map((i) => i.path.join('.')))].slice(0, 5);
-    throw new ChangeScopeError(
-      INVALID_STAGE_OUTPUT,
-      `The assembled index does not match the schema at: ${places.join(', ')}.`,
-    );
-  }
-  return checked.data;
+  return checkOutput('index', RepositoryIndexSchema.safeParse(candidate));
 }

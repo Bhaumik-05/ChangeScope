@@ -45,4 +45,9 @@ export interface ChangeResult {
   /** Sorted by `key`, `changeKind`, `baseId` and `headId`. */
   changedEntities: ChangedEntity[];
   limitations: Limitation[];
+  /**
+   * The hashes that entities were matched by, by ID, where they are not those of the index: in a
+   * script that was renamed to another grammar. Absent when there are none.
+   */
+  matchedHashes?: ReadonlyMap<string, string>;
 }

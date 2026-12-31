@@ -1,5 +1,6 @@
 import type { Dependency } from '@cs/contracts';
 import type { DependencyGraph } from '../graph/graph.ts';
+import { isEligibleSource } from './eligible.ts';
 
 /** An entity that depends on a changed one other than itself, and over how many links at least. */
 export interface Found {
@@ -70,11 +71,11 @@ function traceOf(entityId: string, reached: ReadonlyMap<string, Reached>): Trace
   return { entityId, steps: steps.reverse(), causes: [...(first?.causes ?? [])].sort() };
 }
 
-const inTest = (graph: DependencyGraph, id: string) => graph.node(id)?.entity.layer === 'test';
+const isFollowed = (graph: DependencyGraph, id: string) => isEligibleSource(graph.node(id)?.entity);
 
 /** What an entity depends on. A link from a test file is not followed (SRS §3.3). */
 const usedBy = (graph: DependencyGraph, id: string) =>
-  inTest(graph, id) ? [] : graph.outgoing(id);
+  isFollowed(graph, id) ? graph.outgoing(id) : [];
 
 /** A changed entity that another one depends on, or is. */
 interface Near {
@@ -103,7 +104,7 @@ export function nearestChanges(graph: DependencyGraph, changed: readonly string[
   for (const [id, near] of queue) {
     const next = { ...near, distance: near.distance + 1 };
     for (const { sourceId } of graph.incoming(id)) {
-      if (!inTest(graph, sourceId)) reach(sourceId, next);
+      if (isFollowed(graph, sourceId)) reach(sourceId, next);
     }
   }
   return nearest;

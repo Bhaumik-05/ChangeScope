@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { ImpactInput, ImpactLimits } from '../../src/index.ts';
 import { analyze, linked } from './helpers.ts';
 
-// F07 T6: the depth and entity limits, `truncated` and their limitations (AC15, AC16, AC17). Every
-// expected result is worked out by hand from the links of its test.
+// F07 T6: the depth and entity limits, `truncated` and their limitations (AC15, AC16, AC17). Each
+// limitation has its revision (F08 AC17). Every expected result is worked out by hand from the links
+// of its test.
 
 const nameOf = (id: string) => id.slice(41);
 const revisions = ['base', 'head'] as const;
@@ -22,10 +23,12 @@ const numbered = (i: number) => `n${String(i).padStart(4, '0')}`;
 const depthLimit = (revision: string, limit = 10) => ({
   code: 'IMPACT_DEPTH_LIMIT',
   message: `Impact in ${revision} is cut at the depth limit of ${limit}.`,
+  revisions: [revision],
 });
 const entityLimit = (revision: string, limit = 5000) => ({
   code: 'IMPACT_ENTITY_LIMIT',
   message: `Impact in ${revision} is cut at the limit of ${limit} entities.`,
+  revisions: [revision],
 });
 
 /** The names of the impacts of one revision, in order, and of those that are truncated. */

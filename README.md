@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05), change detection (F06) and impact analysis (F07) are complete and verified.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05), change detection (F06), impact analysis (F07) and scores with the engine report (F08) are complete and verified.
 
 ## Timeline
 
@@ -14,7 +14,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
-| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05); change detection (F06); impact and evidence paths (F07) | 🚧 In progress |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05); change detection (F06); impact and evidence paths (F07); scores and engine report (F08) | 🚧 In progress |
 
 ### Week 3 (18–26 December)
 
@@ -25,8 +25,9 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F03 Parsing and entities (verified):** spec and plan approved; all 9 build tasks done, covering JavaScript/TypeScript declarations, React components and hooks, signatures and complexity, content hashes, CSS, HTML, and import/export records, followed by fixes from several rounds of verification.
 - **F04 JavaScript/TypeScript links (verified):** imports, calls, references, rendered components and hook uses between `.js`, `.jsx`, `.ts` and `.tsx` entities, with the source ranges that prove each one. What cannot be resolved is listed with a reason.
 - **F05 Graph indexing (verified):** input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and indexing of a real commit, which the runner prints.
-- **F06 Change detection (verified):** the entities that were added, modified or deleted between two revisions, also through file renames, with the kind of each change. Files that could not be read fully are reported as limitations. The runner does not show it yet.
-- **F07 Impact and evidence paths (verified):** the entities that a change may affect in each revision, with their distance, one evidence path and the nearest causes, within a depth and an entity limit. Callers that could not be followed are reported as limitations. The runner does not show it yet.
+- **F06 Change detection (verified):** the entities that were added, modified or deleted between two revisions, also through file renames, with the kind of each change. Files that could not be read fully are reported as limitations.
+- **F07 Impact and evidence paths (verified):** the entities that a change may affect in each revision, with their distance, one evidence path and the nearest causes, within a depth and an entity limit. Callers that could not be followed are reported as limitations.
+- **F08 Scores and engine report (verified):** one report of a comparison, printed by `runner analyze`: what changed, what it may affect, a structural impact and a heuristic risk score with the eight factors behind them, and what the analysis could not do. It does not recommend tests yet.
 
 ## Documentation
 
@@ -67,7 +68,15 @@ To try the internal runner on this repository:
 pnpm --silent runner index . --ref HEAD
 ```
 
-It prints the index of the commit as JSON: its files, entities, links, unresolved references and diagnostics. It only reads from Git and runs nothing from the repository. Links through styles, Express routes, HTTP clients and MongoDB are not found yet, and the runner does not show changes or their impact yet.
+It prints the index of the commit as JSON: its files, entities, links, unresolved references and diagnostics. It only reads from Git and runs nothing from the repository. Links through styles, Express routes, HTTP clients and MongoDB are not found yet.
+
+To compare two revisions:
+
+```bash
+pnpm --silent runner analyze . --base <ref> --head <ref>
+```
+
+It prints a report as JSON: the changed entities, what they may affect and through which links, two scores with their factors, and the limitations. The base is the last commit that both revisions share. Lists of tests are empty for now.
 
 | Folder | Holds |
 | --- | --- |

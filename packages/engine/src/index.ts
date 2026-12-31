@@ -29,7 +29,9 @@ export type {
 export { enclosingEntity, type Position } from './parse/enclosing.ts';
 export { parseSources } from './parse/parse-sources.ts';
 export type * from './parse/types.ts';
+export { analyzeRevisions } from './pipelines/analyze-revisions.ts';
 export { assembleIndex } from './pipelines/assemble-index.ts';
+export { assembleReport } from './pipelines/assemble-report.ts';
 export { type Comparison, compareRevisions } from './pipelines/compare-revisions.ts';
 export { indexRepository, indexRevision } from './pipelines/index-repository.ts';
 export { runIndexing } from './pipelines/run-indexing.ts';
