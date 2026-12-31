@@ -1,6 +1,6 @@
 # F08 — Scores and engine report
 
-**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Verified <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-31
 Approved: plan, Bhaumik-05, 2026-12-31
 Amended: AC6, 2026-12-31, Bhaumik-05, to be approved with the pull request. The old wording could not happen: an entity at distance 3 needs two others on its path, which count too. No counting rule changed.
