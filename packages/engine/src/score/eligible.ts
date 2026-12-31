@@ -1,7 +1,10 @@
 import type { Dependency, RepositoryIndex } from '@cs/contracts';
+import { isEligibleSource } from '../impact/eligible.ts';
 
-/** The links that impact follows (SRS §3.3): all but those from a test file. */
+/** The links that impact follows, by the rule that it uses itself. */
 export function eligibleLinks({ entities, dependencies }: RepositoryIndex): Dependency[] {
-  const tests = new Set(entities.flatMap(({ id, layer }) => (layer === 'test' ? [id] : [])));
-  return dependencies.filter(({ sourceId }) => !tests.has(sourceId));
+  const skipped = new Set(
+    entities.filter((entity) => !isEligibleSource(entity)).map(({ id }) => id),
+  );
+  return dependencies.filter(({ sourceId }) => !skipped.has(sourceId));
 }
