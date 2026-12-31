@@ -11,6 +11,8 @@ import type { Revisions } from '../git/revisions.ts';
 import type { ImpactInput, ImpactResult } from '../impact/types.ts';
 import {
   compare,
+  compareChanges,
+  compareImpacts,
   compareLimitations,
   compareUnresolved,
   limitationKey,
@@ -133,8 +135,10 @@ export function assembleReport(
       ...unresolved.references.flatMap((each) => [each.sourceId, ...each.candidateTargetIds]),
     ]),
     unresolvedReferences: unresolved.references,
-    changedEntities,
-    impacts,
+    changedEntities: changedEntities
+      .map((each) => ({ ...each, detailKinds: [...each.detailKinds].sort(compare) }))
+      .sort(compareChanges),
+    impacts: [...impacts].sort(compareImpacts),
     testFiles: [],
     testMappings: [],
     testRecommendations: [],

@@ -1,13 +1,7 @@
 import type { ChangedEntity, Limitation } from '@cs/contracts';
 import { describe, expect, it } from 'vitest';
 import { type Comparison, detectChanges, pairedEvidence } from '../../src/index.ts';
-import {
-  type Order,
-  reorderDiff,
-  reorderRevision,
-  reversed,
-  shuffledBy,
-} from '../helpers/reorder.ts';
+import { type Order, orders, reorderDiff, reorderRevision } from '../helpers/reorder.ts';
 import { compareFiles, lines } from './helpers.ts';
 
 // F06 T10: AC21. The entries and their order are worked out by hand from the spec. That base equal
@@ -128,17 +122,6 @@ describe('the inputs in another order (AC21)', { timeout: 60_000 }, () => {
     ]);
 
     const want = JSON.stringify([changes, evidence]);
-    const same: Order = (items) => [...items];
-    const orders: [string, Order, Order][] = [
-      ['both reversed', reversed, reversed],
-      ['base reversed', reversed, same],
-      ['head reversed', same, reversed],
-      ...[1, 7, 99].map((seed): [string, Order, Order] => [
-        `seed ${seed}`,
-        shuffledBy(seed),
-        shuffledBy(seed + 1),
-      ]),
-    ];
     for (const [name, ofBase, ofHead] of orders) {
       expect(await resultOf(comparison, ofBase, ofHead), name).toBe(want);
     }

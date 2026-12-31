@@ -1,4 +1,4 @@
-import type { DiffResult, IndexedRevision, ParsedFile } from '../../src/index.ts';
+import type { DiffResult, ImpactInput, IndexedRevision, ParsedFile } from '../../src/index.ts';
 
 /** Puts the items of a list in another order. */
 export type Order = <T>(items: readonly T[]) => T[];
@@ -62,3 +62,30 @@ export const reorderDiff = ({ files, limitations }: DiffResult, order: Order): D
   files: order(files).map((file) => ({ ...file, hunks: order(file.hunks) })),
   limitations: order(limitations),
 });
+
+/** The input with every list in another order, also those inside its items. */
+export const reorderInput = (input: ImpactInput, ofBase: Order, ofHead: Order): ImpactInput => ({
+  base: reorderRevision(input.base, ofBase),
+  head: reorderRevision(input.head, ofHead),
+  diff: reorderDiff(input.diff, ofHead),
+  changes: {
+    changedEntities: ofHead(input.changes.changedEntities).map((each) => ({
+      ...each,
+      detailKinds: ofHead(each.detailKinds),
+    })),
+    limitations: ofHead(input.changes.limitations),
+  },
+});
+
+const same: Order = (items) => [...items];
+/** The orders to try: a name, that of base and that of head. */
+export const orders: [string, Order, Order][] = [
+  ['both reversed', reversed, reversed],
+  ['base reversed', reversed, same],
+  ['head reversed', same, reversed],
+  ...[1, 7, 99].map((seed): [string, Order, Order] => [
+    `seed ${seed}`,
+    shuffledBy(seed),
+    shuffledBy(seed + 1),
+  ]),
+];

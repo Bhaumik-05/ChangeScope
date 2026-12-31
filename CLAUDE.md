@@ -35,12 +35,13 @@ You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinn
 | `pnpm test packages/contracts/test/index-types.test.ts` | One test file |
 | `pnpm test -t "turns CRLF into LF"` | Tests whose name matches |
 | `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. It prints the index of the commit; styles, Express, HTTP and MongoDB links come with F10 and F11. |
+| `pnpm --silent runner analyze <path> --base <ref> --head <ref>` | Internal runner. It compares two revisions and prints the `AnalysisReport`; the lists of tests are empty until F09. |
 
 Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01 to F07 and F13 T1–T9:
+What exists after F01 to F08 and F13 T1–T9:
 
 | Path | Holds |
 | --- | --- |
@@ -51,11 +52,12 @@ What exists after F01 to F07 and F13 T1–T9:
 | `packages/engine/src/resolve/` | F04: `resolveScripts` links the JavaScript and TypeScript entities of one revision, with evidence, unresolved references and the external call count. It holds every TypeScript compiler call |
 | `packages/engine/src/change/` | F06: `detectChanges` matches the entities of two indexed revisions and gives the changed ones, with detail kinds, fallback reasons and limitations. `pairedEvidence` gives their source texts apart from that result, for the same run only. It reads no syntax nodes: that stays in `parse/` |
 | `packages/engine/src/impact/` | F07: `analyzeImpact` takes the result of `compareRevisions` and gives, for each revision, the affected entities with distance, one evidence path and the nearest causes, within the depth and entity limits. It also gives the combined list of both revisions and the limitations. It reads no source text |
-| `packages/engine/src/pipelines/` | Stage types, `assembleIndex` (checks, drops bad edges, merges, sorts) and `runIndexing`, which take their stages as arguments; `compareRevisions` indexes the merge base and the head and detects the changes between them |
+| `packages/engine/src/score/` | F08: `scoreChanges` gives the structural impact and heuristic risk scores with their eight factors, counted as decision 0006 says. The weights and divisors are in `weights.ts`; a change to one of them, or to a counting rule, raises `ENGINE_VERSION`. `entitiesInCycles` is for F12 too |
+| `packages/engine/src/pipelines/` | Stage types, `assembleIndex` (checks, drops bad edges, merges, sorts) and `runIndexing`, which take their stages as arguments; `compareRevisions` indexes the merge base and the head and detects the changes between them. `analyzeRevisions` (F08) also traces the impact, and `assembleReport` makes the sorted `AnalysisReport` with the scores, only the entities it refers to and the limitations of every stage |
 | `packages/engine/src/graph/` | `buildGraph` and `DependencyGraph`, `neighbours`, `GraphStore` and the in-memory store. It may not import `node:`, network or database packages, `apps` or other engine folders |
 | `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |
 | `packages/fixtures-tools/` | Builds a fixture into a temporary Git repository; schema of `expected.json` |
-| `apps/runner/` | The `runner index` command |
+| `apps/runner/` | The `runner index` and `runner analyze` commands |
 | `services/intelligence/` | Python project (`cs_intelligence`). `dataset/` labels commits by SZZ (F13 Part A); `datasets/v1/` holds the real configuration; `data/` (clones, caches, label files) is never committed. Tests are in `tests/`, with a builder of small Git repositories and a fake GitHub; no test uses the network |
 | `fixtures/mern-orders/` | The main sample project: `base/`, `head/` and the hand-written `expected.json` |
 

@@ -1,4 +1,4 @@
-import type { Limitation, Range, UnresolvedReference } from '@cs/contracts';
+import type { ChangedEntity, Impact, Limitation, Range, UnresolvedReference } from '@cs/contracts';
 
 // The order of the lists in an index and in the result of a comparison.
 
@@ -13,6 +13,22 @@ export function compareRanges(a: Range, b: Range): number {
     a.startColumn - b.startColumn ||
     a.endLine - b.endLine ||
     a.endColumn - b.endColumn
+  );
+}
+
+export function compareChanges(a: ChangedEntity, b: ChangedEntity): number {
+  return (
+    compare(a.key, b.key) ||
+    compare(a.changeKind, b.changeKind) ||
+    compare(a.baseId ?? '', b.baseId ?? '') ||
+    compare(a.headId ?? '', b.headId ?? '')
+  );
+}
+
+/** Base first, then the nearest. */
+export function compareImpacts(a: Impact, b: Impact): number {
+  return (
+    compare(a.revision, b.revision) || a.distance - b.distance || compare(a.entityId, b.entityId)
   );
 }
 

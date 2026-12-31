@@ -1,5 +1,5 @@
 import type { ChangedEntity, Entity } from '@cs/contracts';
-import { compare } from '../order.ts';
+import { compareChanges } from '../order.ts';
 import { loadParsers, type Parsers } from '../parse/grammars.ts';
 import { type FileParts, partsOfFile } from '../parse/parts.ts';
 import type { IndexedRevision } from '../pipelines/stages.ts';
@@ -110,15 +110,6 @@ function contentReader(
     }
     return content;
   };
-}
-
-function compareChanges(a: ChangedEntity, b: ChangedEntity): number {
-  return (
-    compare(a.key, b.key) ||
-    compare(a.changeKind, b.changeKind) ||
-    compare(a.baseId ?? '', b.baseId ?? '') ||
-    compare(a.headId ?? '', b.headId ?? '')
-  );
 }
 
 /** The entities that were added, modified or deleted between two indexed revisions (FR-18). */
