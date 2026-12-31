@@ -1,4 +1,4 @@
-import type { Limitation, Revision } from '@cs/contracts';
+import type { ReportLimitation, Revision } from '@cs/contracts';
 import type { DependencyGraph } from '../graph/graph.ts';
 
 /**
@@ -10,7 +10,7 @@ export function unfollowedCallers(
   revision: Revision,
   graph: DependencyGraph,
   entityIds: readonly string[],
-): Limitation[] {
+): ReportLimitation[] {
   const callers = new Map(entityIds.map((id) => [id, new Set<string>()]));
   for (const { sourceId, candidateTargetIds } of graph.unresolvedReferences) {
     if (graph.node(sourceId)?.entity.layer === 'test') continue;
@@ -26,6 +26,7 @@ export function unfollowedCallers(
       message: `Callers of ${entity.qualifiedName} in ${revision} that could not be followed: ${size}.`,
       path: entity.path,
       range: entity.range,
+      revisions: [revision],
     };
   });
 }

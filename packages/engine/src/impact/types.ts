@@ -1,4 +1,4 @@
-import type { Impact, Layer, Limitation } from '@cs/contracts';
+import type { Impact, Layer, ReportLimitation } from '@cs/contracts';
 import type { ChangeInput, ChangeResult } from '../change/types.ts';
 
 /** Both indexed revisions and what changed between them: the result of `compareRevisions`. */
@@ -36,5 +36,6 @@ export interface ImpactResult {
   impacts: Impact[];
   /** Grouped by layer in the order of `LayerSchema`, then sorted by `key`, `baseId` and `headId`. */
   affected: AffectedEntity[];
-  limitations: Limitation[];
+  /** Each has the one revision that it is about. */
+  limitations: ReportLimitation[];
 }

@@ -4,8 +4,8 @@ import type { ImpactInput } from '../../src/index.ts';
 import { compareFiles, lines } from '../change/helpers.ts';
 import { analyze, entityOf, linked, rowsIn } from './helpers.ts';
 
-// F07 T7: callers that could not be followed (AC9). Every expected result is worked out by hand
-// from the sample or the links of its test.
+// F07 T7: callers that could not be followed (AC9), each with its revision (F08 AC17). Every
+// expected result is worked out by hand from the sample or the links of its test.
 
 const revisions = ['base', 'head'] as const;
 
@@ -49,6 +49,7 @@ const notFollowed = (name: string, revision: string, count: number) => ({
   message: `Callers of ${name} in ${revision} that could not be followed: ${count}.`,
   path: `${name}.js`,
   range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 9 },
+  revisions: [revision],
 });
 
 describe('callers of a method through a value of unknown type', { timeout: 60_000 }, () => {
@@ -89,6 +90,7 @@ describe('callers of a method through a value of unknown type', { timeout: 60_00
         message: `Callers of ${name} in ${revision} that could not be followed: ${count}.`,
         path: 'cart.js',
         range: { startLine: line, startColumn: 3, endLine: line, endColumn },
+        revisions: [revision],
       }));
     expect(limitations).toEqual([
       ...expected('Cart.save', 2, 3, 23),
@@ -133,6 +135,7 @@ describe('callers of a function that its file declares twice', { timeout: 60_000
         message: `Callers of x in ${revision} that could not be followed: 2.`,
         path: 'm.js',
         range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 27 },
+        revisions: [revision],
       })),
     );
   });
@@ -191,6 +194,7 @@ describe('references written by hand', () => {
       ...revisions.map((revision) => ({
         code: 'IMPACT_DEPTH_LIMIT',
         message: `Impact in ${revision} is cut at the depth limit of 1.`,
+        revisions: [revision],
       })),
       ...revisions.map((revision) => notFollowed('a', revision, 1)),
     ]);
