@@ -71,8 +71,21 @@ classDiagram
         +String engineVersion
         +float structuralImpactScore
         +float heuristicRiskScore
-        +List~String~ limitations
         +toJson() String
+    }
+    class ScoreFactor {
+        +String score
+        +String code
+        +float value
+        +float contribution
+        +float maximum
+    }
+    class ReportLimitation {
+        +String code
+        +String message
+        +String path
+        +SourceRange range
+        +List~Revision~ revisions
     }
     class ChangedEntity {
         +String key
@@ -147,6 +160,8 @@ classDiagram
     AnalysisReport "1" *-- "0..*" ChangedEntity
     AnalysisReport "1" *-- "0..*" Impact
     AnalysisReport "1" *-- "0..*" TestRecommendation
+    AnalysisReport "1" *-- "8" ScoreFactor
+    AnalysisReport "1" *-- "0..*" ReportLimitation
     AnalysisReport "1" *-- "0..1" MlPrediction
     AnalysisReport "1" *-- "0..1" AiExplanation
     ChangedEntity "0..*" --> "1..2" Entity : before and after

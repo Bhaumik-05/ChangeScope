@@ -1,6 +1,6 @@
 # F08 — Scores and engine report
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2026-12-31
 Approved: plan, Bhaumik-05, 2026-12-31
 **Requirements:** FR-22. Touches NFR-02, NFR-03, NFR-04, NFR-06.

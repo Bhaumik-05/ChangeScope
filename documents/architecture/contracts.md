@@ -17,6 +17,8 @@ All shared data is defined once, as Zod schemas in `packages/contracts`. JSON Sc
 | `FeatureVector` | Engine → M07 | schema version, 25 values, change category, missing inputs |
 | `MlPrediction` | M07 → worker | status, reason, model version, score, class, level, contributions |
 | `AiExplanation` | M08 → worker | status, model, prompt version, summary, scenarios, evidence IDs |
+| `ScoreFactor` | M06 → report | score (`structural-impact` or `heuristic-risk`), code, measured value, contribution, maximum |
+| `ReportLimitation` | Engine → report | code, message, path, range, revisions (`base`, `head` or both; absent when it is about the comparison) |
 | `AnalysisReport` | Engine → everyone | requested and effective revisions, versions, all results above, scores with factors, limitations |
 
 A missing ML or AI result is a status with a reason, never a zero (NFR-05).
