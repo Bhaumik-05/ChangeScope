@@ -9,7 +9,13 @@ import {
 } from '@cs/contracts';
 import type { Revisions } from '../git/revisions.ts';
 import type { ImpactInput, ImpactResult } from '../impact/types.ts';
-import { compare, compareLimitations, compareUnresolved, sortCandidates } from '../order.ts';
+import {
+  compare,
+  compareLimitations,
+  compareUnresolved,
+  limitationKey,
+  sortCandidates,
+} from '../order.ts';
 import { scoreChanges } from '../score/factors.ts';
 import { ENGINE_VERSION } from '../version.ts';
 import { checkOutput } from './check-output.ts';
@@ -75,6 +81,31 @@ function unresolvedOf({ entities, unresolvedReferences }: RepositoryIndex) {
   return { references, limitations };
 }
 
+/** The diagnostics of both indexes. One that is equal in both is listed once, with both revisions. */
+function diagnosticsOf(base: RepositoryIndex, head: RepositoryIndex): ReportLimitation[] {
+  const inBase = new Set(base.diagnostics.map(limitationKey));
+  const inHead = new Set(head.diagnostics.map(limitationKey));
+  return [
+    ...base.diagnostics.map((each): ReportLimitation => {
+      return { ...each, revisions: inHead.has(limitationKey(each)) ? ['base', 'head'] : ['base'] };
+    }),
+    ...head.diagnostics
+      .filter((each) => !inBase.has(limitationKey(each)))
+      .map((each): ReportLimitation => ({ ...each, revisions: ['head'] })),
+  ];
+}
+
+/** Lists equal entries once, in the order of F05. Of equal ones there, absent `revisions` is first. */
+function sortedLimitations(limitations: readonly ReportLimitation[]): ReportLimitation[] {
+  const revisionsOf = ({ revisions }: ReportLimitation) => revisions?.join() ?? '';
+  const unique = new Map(
+    limitations.map((each) => [`${revisionsOf(each)} ${limitationKey(each)}`, each]),
+  );
+  return [...unique.values()].sort(
+    (a, b) => compareLimitations(a, b) || compare(revisionsOf(a), revisionsOf(b)),
+  );
+}
+
 /**
  * Puts what changed, what it affects, the scores and what could not be done in one report (FR-22).
  * It holds no source text. A result that does not match the contract is `INVALID_STAGE_OUTPUT`.
@@ -108,15 +139,14 @@ export function assembleReport(
     testMappings: [],
     testRecommendations: [],
     ...scoreChanges(input, affected),
-    limitations: [
+    limitations: sortedLimitations([
       TESTS_NOT_ANALYZED,
       ...diff.limitations,
       ...changes.limitations,
-      ...base.index.diagnostics.map((each): ReportLimitation => ({ ...each, revisions: ['base'] })),
-      ...head.index.diagnostics.map((each): ReportLimitation => ({ ...each, revisions: ['head'] })),
+      ...diagnosticsOf(base.index, head.index),
       ...limitations,
       ...unresolved.limitations,
-    ].sort(compareLimitations),
+    ]),
   };
   return checkOutput('report', AnalysisReportSchema.safeParse(candidate));
 }

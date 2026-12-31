@@ -1,6 +1,11 @@
 import { type AnalysisReport, AnalysisReportSchema } from '@cs/contracts';
 import { expect } from 'vitest';
-import { analyzeRevisions, assembleReport, type ImpactInput } from '../../src/index.ts';
+import {
+  analyzeRevisions,
+  assembleReport,
+  type ImpactInput,
+  type ImpactLimits,
+} from '../../src/index.ts';
 import { analyze } from '../impact/helpers.ts';
 import { checkScores } from '../score/helpers.ts';
 
@@ -38,8 +43,8 @@ export const reportOf = async (...args: Parameters<typeof analyzeRevisions>) =>
   checked(await analyzeRevisions(...args));
 
 /** The checked report of a comparison that is written by hand. */
-export function reportOfInput(input: ImpactInput): AnalysisReport {
+export function reportOfInput(input: ImpactInput, limits?: Partial<ImpactLimits>): AnalysisReport {
   const [base, head] = [input.base.index.commitSha, input.head.index.commitSha];
   const revisions = { requestedBaseSha: base, effectiveBaseSha: base, headSha: head };
-  return checked(assembleReport({ ...input, revisions }, analyze(input)));
+  return checked(assembleReport({ ...input, revisions }, analyze(input, limits)));
 }

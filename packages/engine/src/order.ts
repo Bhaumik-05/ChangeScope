@@ -39,6 +39,17 @@ export function compareLimitations(a: Limitation, b: Limitation): number {
   );
 }
 
+/** Two limitations are duplicates when `code`, `message`, `path` and `range` are all equal. */
+export function limitationKey(l: Limitation): string {
+  const r = l.range;
+  return JSON.stringify([
+    l.code,
+    l.message,
+    l.path ?? null,
+    r ? [r.startLine, r.startColumn, r.endLine, r.endColumn] : null,
+  ]);
+}
+
 export function sortCandidates(u: UnresolvedReference): UnresolvedReference {
   return { ...u, candidateTargetIds: [...u.candidateTargetIds].sort(compare) };
 }

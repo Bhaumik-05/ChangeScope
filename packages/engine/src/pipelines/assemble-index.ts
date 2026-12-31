@@ -12,22 +12,12 @@ import {
   compareLimitations,
   compareRanges,
   compareUnresolved,
+  limitationKey,
   sortCandidates,
 } from '../order.ts';
 import { ENGINE_VERSION } from '../version.ts';
 import { checkOutput } from './check-output.ts';
 import { DANGLING_DEPENDENCY, INVALID_STAGE_OUTPUT, type StageResults } from './stages.ts';
-
-/** Two limitations are duplicates when `code`, `message`, `path` and `range` are all equal. */
-function limitationKey(l: Limitation): string {
-  const r = l.range;
-  return JSON.stringify([
-    l.code,
-    l.message,
-    l.path ?? null,
-    r ? [r.startLine, r.startColumn, r.endLine, r.endColumn] : null,
-  ]);
-}
 
 function sortedUnion(lists: readonly (readonly Limitation[])[]): Limitation[] {
   const unique = new Map<string, Limitation>();
