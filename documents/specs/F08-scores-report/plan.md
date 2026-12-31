@@ -37,7 +37,7 @@ Engine tests are in `packages/engine/test/score/` (T3, T6, T7) and `packages/eng
 - [x] **T4** `assembleReport` and `analyzeRevisions`: the real `mern-orders` runs end to end. The checks of AC13 go in a helper that every later test uses. Test: `mern-orders.test.ts`. Covers: AC2, AC13, AC18
 - [x] **T5** `runner analyze` with its exit codes; the limit of 0 is tested on the engine call. Test: `apps/runner/test/analyze.test.ts`. Covers: AC22
 - [x] **T6** Counting rules, by hand and through Git: changed callers, renames, class components, layers, interfaces, complexity. Test: `counting.test.ts`. Covers: AC4, AC5, AC6, AC7, AC8, AC9
-- [ ] **T7** Cycles, with seeded random graphs against brute force and the chain of 20,000. Test: `cycle.test.ts`. Covers: AC10, AC11, AC12
+- [x] **T7** Cycles, with seeded random graphs against brute force and the chain of 20,000. Test: `cycle.test.ts`. Covers: AC10, AC11, AC12
 - [ ] **T8** Entities and unresolved references, with the missing candidate. Test: `entities.test.ts`. Covers: AC15, AC16
 - [ ] **T9** Joined limitations, and scores that they do not change. Test: `limitations.test.ts`. Covers: AC14, AC17
 - [ ] **T10** Empty and unsupported changes, no source text, same bytes in any order; `CLAUDE.md`. Test: `determinism.test.ts`, `no-source.test.ts`. Covers: AC19, AC20, AC21
