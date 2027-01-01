@@ -56,7 +56,7 @@ Engine tests are in `packages/engine/test/tests/` unless a path is given.
 - [x] **T7** `POSSIBLE_TESTS_NOT_FOLLOWED`, and tests that could not be read fully. Test: `not-followed.test.ts`, `incomplete.test.ts`. Covers: AC17, AC19
 - [x] **T8** The pattern matcher, compared with `picomatch` and `RegExp` on seeded random patterns. Test: `patterns.test.ts`. Covers: AC5 (meaning of patterns), AC7 (slow patterns)
 - [x] **T9** Reading configurations and using their patterns. Test: `read-config.test.ts`, `configured.test.ts`, `safety.test.ts`. Covers: AC5, AC6, AC7
-- [ ] **T10** What holds for every report: entities, no source text, same bytes in any order, scores without tests. Then the F02 spec, M06 and `CLAUDE.md`. Test: `packages/engine/test/report/determinism.test.ts`, `no-source.test.ts`, `scores.test.ts`. Covers: AC20, AC21, AC22
+- [x] **T10** What holds for every report: entities, no source text, same bytes in any order, scores without tests. Then the F02 spec, M06 and `CLAUDE.md`. Test: `packages/engine/test/report/determinism.test.ts`, `no-source.test.ts`, `scores.test.ts`. Covers: AC20, AC21, AC22
 
 Between T2 and T9 a configuration is ignored without a limitation. This holds only on the feature branch.
 

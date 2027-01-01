@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRevisions, assembleReport } from '../../src/index.ts';
+import { loadParsers } from '../../src/parse/grammars.ts';
+import { findTestFiles } from '../../src/tests/find-test-files.ts';
 import { lines } from '../change/helpers.ts';
 import { createRepo, type TestEntry, type TestRepo } from '../helpers/git-repo.ts';
-import { orders, reorderInput, reversed } from '../helpers/reorder.ts';
+import { type Order, orders, reorderInput, reversed, shuffledBy } from '../helpers/reorder.ts';
 import { analyze } from '../impact/helpers.ts';
 import { pointsByCode } from '../score/helpers.ts';
 import { reportOf, reportOfInput } from './helpers.ts';
-import { compareSample } from './sample.ts';
+import { compareSample, testedSample } from './sample.ts';
 
 // F08 T10: changes without a result (AC19) and the same bytes for the same input (AC21). Every
-// expected list is worked out by hand from the samples.
+// expected list is worked out by hand from the samples. F09 T10: the same for its lists (AC21).
 
 async function inRepo<T>(use: (repo: TestRepo) => Promise<T>): Promise<T> {
   const repo = createRepo();
@@ -119,5 +121,69 @@ describe('the same input (AC21)', { timeout: 60_000 }, () => {
     expect(JSON.stringify(assembleReport(input, other))).toBe(
       JSON.stringify(assembleReport(input, result)),
     );
+  });
+});
+
+describe('the lists of tests (F09 AC21)', { timeout: 60_000 }, () => {
+  it('have the same bytes in two runs and with every list in another order', async () => {
+    const input = await testedSample();
+    const report = reportOfInput(input);
+    const want = JSON.stringify(report);
+    const coded = (wanted: string) => report.limitations.filter(({ code }) => code === wanted);
+    for (const list of [
+      report.testFiles,
+      report.testMappings,
+      report.testRecommendations,
+      report.entitiesWithoutTests,
+      coded('TEST_CONFIG_NOT_READ'),
+      coded('POSSIBLE_TESTS_NOT_FOLLOWED'),
+    ]) {
+      expect(list.length).toBeGreaterThan(1);
+    }
+
+    expect(JSON.stringify(reportOfInput(await testedSample()))).toBe(want);
+    for (const [name, ofBase, ofHead] of orders) {
+      const other = reorderInput(input, ofBase, ofHead);
+      expect(JSON.stringify(reportOfInput(other)), name).toBe(want);
+    }
+  });
+
+  it('do not depend on the order in which files and configurations are searched', async () => {
+    const parsers = await loadParsers();
+    const files = ['b/a.test.js', 'a/z.it.js', 'a/a.test.js', 'a/b.js', 'c.cy.js'].map((path) => ({
+      path,
+      package: '.',
+      modules: [],
+    }));
+    const configs = [
+      { path: 'a/jest.config.js', text: "module.exports = { testMatch: ['**/*.it.js'] };" },
+      { path: 'a/jest.config.unit.js', text: 'module.exports = f();' },
+      { path: 'a/vitest.config.ts', text: 'export default f();' },
+      { path: 'a/vite.config.ts', text: 'export default { test: {} };' },
+      { path: 'b/vitest.workspace.ts' },
+    ];
+    const manifest = (...names: string[]) => ({ dependencies: new Set(names) });
+    const manifests: [string, ReturnType<typeof manifest>][] = [
+      ['a', manifest('jest', 'vitest')],
+      ['b', manifest('vitest')],
+    ];
+    const search = (order: Order) =>
+      findTestFiles(order(files), order(configs), new Map(order(manifests)), parsers);
+
+    const found = search((items) => [...items]);
+    expect(found.testFiles.map(({ path, framework }) => `${path} ${framework}`)).toEqual([
+      'a/a.test.js jest',
+      'a/z.it.js jest',
+      'b/a.test.js vitest',
+    ]);
+    expect(found.limitations.map(({ code, path }) => path ?? code)).toEqual([
+      'a/jest.config.unit.js',
+      'a/vitest.config.ts',
+      'b/vitest.workspace.ts',
+      'UNSUPPORTED_TEST_FRAMEWORK',
+    ]);
+    for (const order of [reversed, shuffledBy(1), shuffledBy(7)]) {
+      expect(JSON.stringify(search(order))).toBe(JSON.stringify(found));
+    }
   });
 });

@@ -18,6 +18,7 @@ Given a local repository and a revision, the engine returns the files of that re
 - File type, package, role, role evidence, layer, content hash and skip reason of each file (FR-06)
 - The input of F03: `ParsableFile` and the package folders with their layers
 - The path and text of `package.json`, `tsconfig*.json`, `jsconfig*.json` and the files they reach by `extends` or `references`, for F04
+- The text of the Jest and Vitest configuration files, for F09, and the test files that F09 finds with it
 - Git differences between the effective base and the head: status, rename at 50%, line counts and hunks (FR-07)
 - Limitations for what is skipped, unsupported or not read (NFR-06), and for changed manifests and compiler settings (FR-07)
 - The revised `SnapshotResult` and `Stages.snapshot` types of `pipelines/stages.ts`
@@ -81,7 +82,7 @@ A skipped file stays in `files` with `skipReason`, is not read for its text, and
 | `node-modules` | Any path segment is `node_modules`, at any depth |
 | `build-output` | The path has a segment `dist`, `build`, `out`, `coverage` or `.next` **and** that folder is at the repository root **or** its parent folder holds a tracked `package.json` in this commit. A folder with such a name anywhere else, such as `src/build/`, does not count. |
 | `minified` | The name ends in `.min.js` or `.min.css`, in lower case |
-| `oversized` | More than 1,048,576 bytes (1 MB, SRS §5.1), for a file of the six types or with a config name. Exactly 1,048,576 bytes is read. Files of other types are never read, so their size does not matter and gives no reason or limitation. The size comes from Git's object header, without reading the content. |
+| `oversized` | More than 1,048,576 bytes (1 MB, SRS §5.1), for a file of the six types or with a config name. Exactly 1,048,576 bytes is read. Files of other types are never read, so their size does not matter and gives no reason or limitation. The one exception is a test configuration (see "Test files"): above the limit it is not read, and F09 reports it. The size comes from Git's object header, without reading the content. |
 | `file-limit` | See below |
 
 **The file limit.** The limit is 10,000 (SRS §5.1). It counts only files of the six supported types that no other rule has skipped. They are taken in sorted path order. The first 10,000 are read, and every later one is skipped with `file-limit`. Files of other types are never counted. Both limits are options of `readSnapshot` (`maxFiles`, `maxFileBytes`) with these defaults, so a test can lower them.
@@ -98,7 +99,7 @@ Git stores a path as bytes, and the index holds text. A tracked entry whose path
 | --- | --- |
 | `UNSUPPORTED_FILE_TYPE` | One per file type among `mjs`, `cjs`, `mts`, `cts`, `vue`, `svelte`, `scss`, `sass` and `less` that occurs in a non-skipped file. The message gives the type and the count. No `path`. These files stay in `files` with no `skipReason` and are not parsed. |
 | `NO_SUPPORTED_FILES` | The tree holds no non-skipped file of the six types. This is not an error (F05 spec). |
-| `INVALID_UTF8` | A parsable file or a carried configuration file is not valid UTF-8. It is decoded with replacement characters and still used. Has `path`. |
+| `INVALID_UTF8` | A parsable file, a carried configuration file or a test configuration is not valid UTF-8. It is decoded with replacement characters and still used. Has `path`. |
 | `CONFIG_NOT_READ` | A file with a config name that is not valid JSON once a leading byte order mark, comments and trailing commas are removed (it is a valid `package.json` with a BOM that must not trigger this). Also an `extends` or `references` target that exists and cannot be read (oversized, invalid) and a chain deeper than 10. Has `path`. A bad `package.json` still makes its folder a package, with layer `unclassified` and no dependencies. A bad `tsconfig` or `jsconfig` is carried but nothing is followed from it. |
 | `DUPLICATE_PACKAGE_NAME` | Two packages have the same `name`. Has `path` of the second one in `folder` order. The name is then ignored when looking for shared packages. A missing or non-string `name` is ignored without a limitation. |
 
@@ -120,13 +121,14 @@ A role says what kind of code a file is, with the evidence for it. A **directory
 
 **Which files get a role.** Rule 1 applies to any non-skipped file with a config name. Rules 2 to 9 apply only to non-skipped files of the six types. Every other file (`json`, `md`, images, `.mjs`, `Dockerfile`) is `unclassified`, whatever package it is in, and carries only hint evidence.
 
-**Evidence.** Each item in `roleEvidence` is one string, with no repeats, in this order: `import:` items (in the order of first appearance in the file), `calls:`, `constructs:`, `filename:`, `dependency:` (sorted), `consumers:`, then `hint:` items (in the order of the folders on the path). Only the evidence that decided the role is listed, plus the evidence of both sides for a conflict. An `unclassified` file whose package lists client or server modules (rules 7 to 10) records a `dependency:` item for each one seen, as the precedence below says; a package that lists neither gives no `dependency:` item. `hint:` items are added to **every** non-skipped file whose path passes through such a folder, and decide nothing.
+**Evidence.** Each item in `roleEvidence` is one string, with no repeats, in this order: `import:` items (in the order of first appearance in the file), `calls:`, `constructs:`, `filename:`, `test-file:`, `dependency:` (sorted), `consumers:`, then `hint:` items (in the order of the folders on the path). Only the evidence that decided the role is listed, plus the evidence of both sides for a conflict. An `unclassified` file whose package lists client or server modules (rules 7 to 10) records a `dependency:` item for each one seen, as the precedence below says; a package that lists neither gives no `dependency:` item. `hint:` items are added to **every** non-skipped file whose path passes through such a folder, and decide nothing.
 
 | Form | Meaning |
 | --- | --- |
 | `import:<module>` | The file imports that module (for example `import:react`) |
 | `calls:model`, `constructs:Schema` | The Mongoose signals below |
 | `filename:<pattern>` | `*.test.*` or `*.spec.*`, or `package.json`, `tsconfig*.json`, `jsconfig*.json` |
+| `test-file:<framework>` | F09 finds the file to be a test of `jest` or `vitest`, and it has no import or name of rule 2 |
 | `dependency:<module>@<package folder>` | The package's manifest lists that module |
 | `consumers:client,server` | The shared-module evidence below |
 | `hint:folder:<name>` | A folder named `client`, `server`, `shared`, `common`, `test`, `tests` or `__tests__` is on the path. Never decisive. |
@@ -141,7 +143,7 @@ A role says what kind of code a file is, with the evidence for it. A **directory
 | Server | `express`, `mongoose`, `mongodb` |
 | Test | `vitest`, `jest`, `@jest/globals`, `mocha`, `node:test`, `cypress`, `@playwright/test`, and anything under `@testing-library/` |
 
-Manifest dependencies are read from `dependencies`, `devDependencies`, `peerDependencies` and `optionalDependencies`. Test modules in a manifest never decide a role or a package layer.
+Manifest dependencies are read from `dependencies`, `devDependencies`, `peerDependencies` and `optionalDependencies`. Test modules in a manifest never decide a package layer. They decide a role only through the test files that F09 finds (rule 2).
 
 **The Mongoose signals.** A file that imports `mongoose` and calls a function named `model` (or `.model`) or constructs `Schema` (or `.Schema`) has `mongoose-model` evidence. The names matter only in a file that imports `mongoose`.
 
@@ -150,7 +152,7 @@ Manifest dependencies are read from `dependencies`, `devDependencies`, `peerDepe
 | # | Rule | Role |
 | --- | --- | --- |
 | 1 | The file name is `package.json`, `tsconfig*.json` or `jsconfig*.json` | `config` |
-| 2 | A file of the six types imports a test module, or its name matches `*.test.*` or `*.spec.*`. **Test wins over everything below**, including client and server imports in the same file. | `test` |
+| 2 | A file of the six types imports a test module, or its name matches `*.test.*` or `*.spec.*`, or F09 finds it to be a Jest or Vitest test file. **Test wins over everything below**, including client and server imports in the same file. | `test` |
 | 3 | A script file has client evidence **and** server evidence in its own imports | `unclassified`, with both pieces of evidence listed. Nothing is guessed. |
 | 4 | A script file has the Mongoose signals | `mongoose-model` |
 | 5 | A script file imports a server module | `express-server` |
@@ -180,6 +182,7 @@ interface SnapshotResult {
   parsable: ParsableFile[];                 // path, package, layer, fileType (no dot), text
   packages: { folder: string; layer: Layer }[];   // "folder", as F03's PackageFolder
   configFiles: ConfigFile[];                // new
+  testFiles: TestFile[];                    // added by F09
   limitations: Limitation[];
 }
 
@@ -192,6 +195,12 @@ interface Stages {
 `packages` lists a folder for each tracked, non-skipped `package.json`. The root `.` is listed only if the root has one. A file whose package is `.` without a root manifest is in no `packages` entry (open question 3). Sorted by `folder`.
 
 `Stages.snapshot` may return a promise, because reading from Git and loading the grammars are asynchronous. `runIndexing` awaits it, which a synchronous fake also satisfies. The change to the F05 spec is listed below.
+
+### Test files (for F09)
+
+Added by F09, whose spec decides what a test file is ("Finding test files" and "Reading a configuration"). The snapshot reads the module names of every script first, then finds the test files, then gives the roles, because rule 2 needs them.
+
+For this it also reads `jest.config.*`, `vitest.config.*` and `vite.config.*`, of any extension that F09 names, as text. They are not in `configFiles`, and their text reaches no index or report. `testFiles` holds the path, framework and package of each test file, sorted by path. `limitations` also holds `TEST_CONFIG_NOT_READ` and `UNSUPPORTED_TEST_FRAMEWORK`.
 
 ### Configuration files (for F04)
 
