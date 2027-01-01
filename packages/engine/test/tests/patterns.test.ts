@@ -1,7 +1,7 @@
 import picomatch from 'picomatch';
 import { describe, expect, it } from 'vitest';
 import { compileGlob, jestGlobs, vitestExcludes, vitestIncludes } from '../../src/tests/globs.ts';
-import { compileRegExp, type PathMatcher } from '../../src/tests/patterns.ts';
+import { compileRegExp, newBudget, type PathMatcher } from '../../src/tests/patterns.ts';
 
 // F09 T8: what the patterns of a configuration mean (AC5), and patterns that would be slow (AC7).
 // The expected paths are worked out by hand. The random patterns are compared with the libraries
@@ -268,4 +268,43 @@ describe('a pattern that is slow in `RegExp` (AC7)', () => {
       expect(compileRegExp(source)?.(long)).toBe(false);
     },
   );
+});
+
+describe('the size of the patterns (AC7)', () => {
+  // Each way from one state to another costs time, also when there are few states.
+  it.each([
+    ['many empty alternatives', `Q(${'|'.repeat(4_900)}){600}`],
+    ['many alternatives, repeated', `(?:${'a|'.repeat(100)}b){100}`],
+  ])('refuses %s', (_name, source) => {
+    expect(compileRegExp(source)).toBeUndefined();
+  });
+
+  it('is limited for all patterns that share a budget, not for each alone', () => {
+    const one = 'a'.repeat(1_500);
+    const budget = newBudget();
+
+    expect([1, 2, 3, 4].map(() => compileRegExp(one, { budget }) !== undefined)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(compileRegExp(one)).toBeDefined();
+  });
+
+  it('has room for a long list of common patterns', () => {
+    const folders = Array.from({ length: 40 }, (_, i) => `**/folder-${i}/**`);
+
+    expect(vitestExcludes(folders, '/')).toBeDefined();
+    expect(
+      jestGlobs(
+        [
+          '**/__tests__/**/*.?([mc])[jt]s?(x)',
+          '**/?(*.)+(spec|test).?([mc])[jt]s?(x)',
+          ...folders.map((folder) => `!${folder}`),
+        ],
+        '/',
+      ),
+    ).toBeDefined();
+  });
 });

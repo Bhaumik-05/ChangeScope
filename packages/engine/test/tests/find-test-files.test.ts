@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readSnapshot, type SnapshotResult } from '../../src/index.ts';
 import { createRepo, type TestEntry, type TestRepo } from '../helpers/git-repo.ts';
+import { reportFor } from './helpers.ts';
 
 // F09 T2: test files by setup, import and default patterns (AC3, AC4). Every expected value is
 // worked out by hand from "Finding test files".
@@ -225,4 +226,22 @@ it('never takes a skipped file', { timeout: 60_000 }, async () => {
 
   expect(found(snapshot)).toEqual(['ok.test.ts jest .']);
   expect(unsupported(snapshot)).toEqual([]);
+});
+
+it('never recommends a test of another framework (AC4)', { timeout: 60_000 }, async () => {
+  const uses = (start: string) => `${start}import { core } from './core.js';\ncore();\n`;
+  const report = await reportFor(
+    {
+      'package.json': lists('jest'),
+      'core.js': 'export function core() { return 1; }\n',
+      'e2e.test.ts': uses("import { test } from '@playwright/test';\n"),
+      'mocha.test.ts': uses("import { it } from 'mocha';\n"),
+      'node.test.ts': uses("import test from 'node:test';\n"),
+      'own.test.ts': uses(''),
+    },
+    { 'core.js': 'export function core() { return 2; }\n' },
+  );
+
+  expect(report.testMappings.map(({ testPath }) => testPath)).toEqual(['own.test.ts']);
+  expect(report.testRecommendations.map(({ testPath }) => testPath)).toEqual(['own.test.ts']);
 });

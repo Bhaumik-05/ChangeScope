@@ -11,11 +11,11 @@ afterAll(() => {
 });
 
 /** The test files by folder, and the paths of the configurations that could not be read fully. */
-async function search(files: Record<string, TestEntry>) {
+async function search(files: Record<string, TestEntry>, maxFileBytes = 2_000) {
   const repo = createRepo();
   repos.push(repo);
   const snapshot = await readSnapshot(repo.path, repo.commit('main', files), {
-    maxFileBytes: 2_000,
+    maxFileBytes,
   });
   const notRead = snapshot.limitations.filter(({ code }) => code === 'TEST_CONFIG_NOT_READ');
   return {
@@ -340,4 +340,46 @@ describe('a configuration that is not read fully (AC6)', { timeout: 60_000 }, ()
       fast: { config, files: ['b.js', '+a.test.js'], notRead: jestName },
     });
   });
+});
+
+it('limits the patterns of all configurations of one folder together (AC7)', {
+  timeout: 60_000,
+}, async () => {
+  const many = (name: string) =>
+    `module.exports = { testRegex: '${name}\\\\.js$', testMatch: [${Array.from({ length: 400 }, (_, i) => `'**/*a*b*c*/${i}'`)}] };`;
+  const { found, notRead } = await search(
+    {
+      'jest.config.a.js': many('first'),
+      'jest.config.b.js': many('second'),
+      'first.js': '',
+      'second.js': '',
+    },
+    20_000,
+  );
+
+  // What is too much is refused, and the small pattern beside it still holds.
+  expect(notRead).toEqual(['jest.config.a.js', 'jest.config.b.js']);
+  expect(found).toEqual(['first.js', 'second.js']);
+});
+
+it('reports a configuration over the file limit, and one that is not UTF-8', {
+  timeout: 60_000,
+}, async () => {
+  const repo = createRepo();
+  repos.push(repo);
+  const sha = repo.commit('main', {
+    'a.test.js': '',
+    'a/jest.config.mjs': Buffer.from([
+      ...Buffer.from("export default { testRegex: 'x' }; // "),
+      0xff,
+    ]),
+    'jest.config.js': "module.exports = { testRegex: 'x' };",
+  });
+  const { limitations, testFiles } = await readSnapshot(repo.path, sha, { maxFiles: 1 });
+  const at = (code: string) =>
+    limitations.filter((each) => each.code === code).map(({ path }) => path);
+
+  expect(at('TEST_CONFIG_NOT_READ')).toEqual(['jest.config.js']);
+  expect(at('INVALID_UTF8')).toEqual(['a/jest.config.mjs']);
+  expect(testFiles.map(({ path }) => path)).toEqual(['a.test.js']);
 });

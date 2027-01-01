@@ -266,3 +266,21 @@ describe('a test that only its framework shows (AC8)', options, () => {
     expect(pointsByCode(report.scoreFactors)).toMatchObject({ AFFECTED_ENTITIES: [1, 0.7] });
   });
 });
+
+it('takes one of two links between the same two entities, in the order of F07', () => {
+  const input = linked(['testA -> core', 'testA -> core'], ['core']);
+  for (const { index } of [input.base, input.head]) {
+    const [call, use] = index.dependencies;
+    if (!call || !use) throw new Error('two links');
+    // F07 takes a resolved link first, whatever its place in the file.
+    Object.assign(call, { status: 'inferred', evidence: [at(1, 1, 2)] });
+    Object.assign(use, { type: 'REFERENCES', evidence: [at(5, 1, 2)] });
+  }
+  const testFiles = [{ path: 'testA.js', framework: 'vitest', package: '.' }];
+  const report = reportOfInput({ ...input, head: { ...input.head, testFiles } });
+
+  expect(mappingsOf(report)).toEqual([['testA.js', 'core', at(5, 1, 2), 'resolved']]);
+  expect(recommendedOf(report)).toEqual([
+    ['testA.js', 0, 'resolved', 'Uses core, which was modified.'],
+  ]);
+});

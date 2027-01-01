@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05), change detection (F06), impact analysis (F07) and scores with the engine report (F08) are complete and verified.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05), change detection (F06), impact analysis (F07), scores with the engine report (F08) and test recommendation (F09) are complete and verified.
 
 ## Timeline
 
@@ -14,7 +14,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 |------|-------|--------|
 | Week 1 | Defined project scope | ✅ Done |
 | Week 2 | Feature Description and Documentation: UML use case diagram and specifications, learning notes | ✅ Done |
-| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05); change detection (F06); impact and evidence paths (F07); scores and engine report (F08) | 🚧 In progress |
+| Week 3 | Architecture, roadmap and UML/ER diagrams; Claude Code setup; foundation (F01): workspace, shared contracts, internal runner, MERN fixture and CI; Git ingestion (F02); parsing and entities (F03); JavaScript/TypeScript links (F04); graph indexing (F05); change detection (F06); impact and evidence paths (F07); scores and engine report (F08); test recommendation (F09) | 🚧 In progress |
 
 ### Week 3 (18–26 December)
 
@@ -28,6 +28,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F06 Change detection (verified):** the entities that were added, modified or deleted between two revisions, also through file renames, with the kind of each change. Files that could not be read fully are reported as limitations.
 - **F07 Impact and evidence paths (verified):** the entities that a change may affect in each revision, with their distance, one evidence path and the nearest causes, within a depth and an entity limit. Callers that could not be followed are reported as limitations.
 - **F08 Scores and engine report (verified):** one report of a comparison, printed by `runner analyze`: what changed, what it may affect, a structural impact and a heuristic risk score with the eight factors behind them, and what the analysis could not do.
+- **F09 Test recommendation (verified, one criterion open):** the existing Jest and Vitest files worth running after a change, best first, each with a reason, and the changed or affected entities that no known test reaches. Test configurations are read as text and never run. A test file is not recommended yet when the edit only deletes code from it.
 
 ## Documentation
 
