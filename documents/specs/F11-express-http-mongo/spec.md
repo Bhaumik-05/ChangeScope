@@ -1,6 +1,7 @@
 # F11 — Express, HTTP and MongoDB links
 
-**Status:** Draft <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+Approved: spec, Bhaumik-05, 2027-01-01 (typed on the computer of Raj Mevawala)
 **Requirements:** FR-12, FR-13 (the cross-layer part), FR-10 (inline route handlers). Touches FR-18, FR-24, NFR-01, NFR-02, NFR-04, NFR-06.
 **Depends on:** F04 (Shipped). A change to F03 and F04 for functions assigned to a property of an object (Not started), in a pull request of its own that is merged before F11 is built; see "Changes to other specs". It also changes what F03, F05, F06, F07, F08 and F09 (all Shipped) give; see "Changes to other specs". Decision [0007](../../decisions/0007-cross-layer-matching.md), proposed with this spec.
 **Owner:** Raj
