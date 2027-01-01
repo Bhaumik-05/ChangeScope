@@ -44,7 +44,7 @@ interface Manifest {
   folder: string;
   name: string | undefined;
   dependencies: Set<string>;
-  hasJestKey: boolean;
+  jestKey?: unknown;
 }
 
 /** The layer that the manifest's own dependencies give, before its consumers are looked at. */
@@ -89,7 +89,7 @@ export function readManifests(files: readonly { path: string; text: string }[]):
           return isObject(listed) ? Object.keys(listed) : [];
         }),
       ),
-      hasJestKey: Object.hasOwn(fields, 'jest'),
+      ...(Object.hasOwn(fields, 'jest') && { jestKey: fields.jest }),
     };
   });
   manifests.sort((a, b) => compare(a.folder, b.folder));

@@ -14,6 +14,7 @@ import {
   nulFields,
   packageOf,
   parsableTypes,
+  testConfigKind,
   unsupportedTypes,
 } from './paths.ts';
 import { resolveCommit } from './resolve.ts';
@@ -136,9 +137,21 @@ export async function readSnapshot(
     limits.maxFileBytes,
     read,
   );
+  // One that is too large, or over the file limit, is a configuration all the same.
+  const testConfigs = entries.filter(
+    ({ path }) =>
+      testConfigKind(fileName(path)) !== undefined &&
+      [undefined, 'oversized', 'file-limit'].includes(reasons.get(path)),
+  );
+  // The size of a file of another type gives it no skip reason.
+  const otherConfigs = await read(
+    testConfigs.filter(({ path, size }) => !isSource(path) && size <= limits.maxFileBytes),
+  );
   // A file may be both parsed and handed over, so each is reported once.
   const invalid = new Set(
-    [...texts, ...config.files].filter((file) => !file.valid).map((file) => file.path),
+    [...texts, ...config.files, ...otherConfigs]
+      .filter((file) => !file.valid)
+      .map((file) => file.path),
   );
 
   const parsers = await loadParsers();
@@ -149,17 +162,22 @@ export async function readSnapshot(
   const signals = new Map(
     [...sources].map(([path, text]) => [path, scanScript(parsers, fileTypeOf(path), text)]),
   );
+  const configTexts = new Map([
+    ...sources,
+    ...otherConfigs.map(({ path, text }) => [path, text] as const),
+  ]);
   const tests = findTestFiles(
     [...signals].map(([path, found]) => ({
       path,
       package: packageOf(path, packageFolders),
       modules: found?.modules ?? [],
     })),
-    // One that is too large, or over the file limit, is a configuration all the same.
-    entries
-      .map(({ path }) => path)
-      .filter((path) => [undefined, 'oversized', 'file-limit'].includes(reasons.get(path))),
+    testConfigs.map(({ path }) => {
+      const text = configTexts.get(path);
+      return text === undefined ? { path } : { path, text };
+    }),
     manifests.tests,
+    parsers,
   );
   const frameworks = new Map(tests.testFiles.map(({ path, framework }) => [path, framework]));
   const files = entries.map((entry) => {
