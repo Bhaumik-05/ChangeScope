@@ -139,7 +139,7 @@ export function assembleReport(
       .map((each) => ({ ...each, detailKinds: [...each.detailKinds].sort(compare) }))
       .sort(compareChanges),
     impacts: [...impacts].sort(compareImpacts),
-    testFiles: [],
+    testFiles: [...head.testFiles].sort((a, b) => compare(a.path, b.path)),
     testMappings: [],
     testRecommendations: [],
     entitiesWithoutTests: [],

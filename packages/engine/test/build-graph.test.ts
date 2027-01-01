@@ -266,6 +266,7 @@ describe('buildGraph of an empty index', () => {
       files: [],
       parsable: [],
       packages: [],
+      testFiles: [],
       configFiles: [],
       limitations: [],
     },

@@ -229,6 +229,7 @@ describe('runIndexing with limitations and without files (AC14)', () => {
         files: [],
         parsable: [],
         packages: [],
+        testFiles: [],
         configFiles: [],
         limitations: [limitation],
       }),
@@ -294,6 +295,7 @@ describe('runIndexing with an awaited snapshot stage (F02 AC18, AC13)', () => {
     const snapshot = stages.snapshot;
     stages.snapshot = async (req) => ({
       ...(await snapshot(req)),
+      testFiles: [],
       configFiles: [{ path: 'client/tsconfig.json', text: `{ "${marker}": true }` }],
     });
 

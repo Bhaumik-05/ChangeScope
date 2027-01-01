@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { ChangeScopeError, type Limitation } from '@cs/contracts';
 import { loadParsers } from '../parse/grammars.ts';
 import type { SnapshotResult } from '../pipelines/stages.ts';
+import { findTestFiles } from '../tests/find-test-files.ts';
 import { readConfigFiles } from './config-files.ts';
 import { readManifests } from './manifests.ts';
 import {
@@ -144,20 +145,37 @@ export async function readSnapshot(
   const sources = new Map(
     texts.filter((file) => isSource(file.path)).map((file) => [file.path, file.text]),
   );
+  // Before the roles, because being a test file gives one.
+  const signals = new Map(
+    [...sources].map(([path, text]) => [path, scanScript(parsers, fileTypeOf(path), text)]),
+  );
+  const tests = findTestFiles(
+    [...signals].map(([path, found]) => ({
+      path,
+      package: packageOf(path, packageFolders),
+      modules: found?.modules ?? [],
+    })),
+    // One that is too large, or over the file limit, is a configuration all the same.
+    entries
+      .map(({ path }) => path)
+      .filter((path) => [undefined, 'oversized', 'file-limit'].includes(reasons.get(path))),
+    manifests.tests,
+  );
+  const frameworks = new Map(tests.testFiles.map(({ path, framework }) => [path, framework]));
   const files = entries.map((entry) => {
     const { path } = entry;
     const folder = packageOf(path, packageFolders);
     const fileType = fileTypeOf(path);
     const skipReason = reasons.get(path);
-    const text = sources.get(path);
     const assigned = skipReason
       ? { role: 'unclassified' as const, roleEvidence: [] }
       : assignRole(
           path,
           fileType,
-          text === undefined ? undefined : scanScript(parsers, fileType, text),
+          signals.get(path),
           folder,
           manifests.info.get(folder),
+          frameworks.get(path),
         );
     return {
       path,
@@ -179,6 +197,7 @@ export async function readSnapshot(
       return [{ path, package: folder, layer: layerOfRole(role), fileType, text }];
     }),
     packages: manifests.packages,
+    testFiles: tests.testFiles,
     configFiles: config.files.map(({ path, text }) => ({ path, text })),
     limitations: [
       ...(leftOut > 0
@@ -192,6 +211,7 @@ export async function readSnapshot(
       ...limitations,
       ...manifests.limitations,
       ...config.limitations,
+      ...tests.limitations,
       ...[...invalid].sort(compare).map((path) => ({
         code: 'INVALID_UTF8',
         message: 'The file is not valid UTF-8. Unreadable bytes were replaced.',

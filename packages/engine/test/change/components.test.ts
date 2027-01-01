@@ -35,6 +35,7 @@ function revisionOf(texts: Files, sha: string): Promise<IndexedRevision> {
         })),
         parsable: files.map((file) => ({ ...file, layer: 'unclassified' })),
         packages: [],
+        testFiles: [],
         configFiles: [],
         limitations: [],
       }),

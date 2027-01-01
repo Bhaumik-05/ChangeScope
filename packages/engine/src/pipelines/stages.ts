@@ -5,6 +5,7 @@ import type {
   Limitation,
   RepositoryIndex,
   SourceFile,
+  TestFile,
   UnresolvedReference,
 } from '@cs/contracts';
 import type { ParsedFile, ParsedSources } from '../parse/types.ts';
@@ -40,6 +41,8 @@ export interface SnapshotResult {
   files: SourceFile[];
   parsable: ParsableFile[];
   packages: { folder: string; layer: Layer }[];
+  /** The Jest and Vitest test files (F09). They reach the report, not the index. */
+  testFiles: TestFile[];
   configFiles: ConfigFile[];
   limitations: Limitation[];
 }
@@ -76,6 +79,7 @@ export interface IndexedRevision {
   parsed: readonly ParsedFile[];
   /** The text of each parsable file, by path. */
   texts: ReadonlyMap<string, string>;
+  testFiles: readonly TestFile[];
 }
 
 /** What a run is asked for: a repository and a ref (or commit SHA). Nothing else (FR-16). */

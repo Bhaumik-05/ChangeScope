@@ -33,7 +33,7 @@ function revisionOf(sha: string, entities: readonly Written[]): IndexedRevision 
     externalCallCount: 0,
     diagnostics: [],
   };
-  return { index: RepositoryIndexSchema.parse(index), parsed: [], texts: new Map() };
+  return { index: RepositoryIndexSchema.parse(index), parsed: [], texts: new Map(), testFiles: [] };
 }
 
 /** What is reported when no file is in the diff: the kind of change, the entity and its details. */

@@ -116,6 +116,7 @@ export function stagesFromExpected(
       packages: entities
         .filter((e) => e.kind === 'package')
         .map((e) => ({ folder: e.path, layer: e.layer })),
+      testFiles: [],
       configFiles: [],
       limitations: [],
     },

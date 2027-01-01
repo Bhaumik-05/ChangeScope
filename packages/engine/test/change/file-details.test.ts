@@ -19,6 +19,7 @@ function revisionOf(path: string, text: string, sha: string): Promise<IndexedRev
         files: [{ ...file, role: 'source', roleEvidence: [], contentHash: `${sha}-text` }],
         parsable: [{ ...file, layer: 'unclassified', text }],
         packages: [],
+        testFiles: [],
         configFiles: [],
         limitations: [],
       }),

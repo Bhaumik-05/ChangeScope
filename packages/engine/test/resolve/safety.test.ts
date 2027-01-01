@@ -48,6 +48,7 @@ async function index(files: ParseFile[], configs: ConfigFile[]) {
       files: tree,
       parsable: files,
       packages: [],
+      testFiles: [],
       configFiles: configs,
       limitations: [],
     },

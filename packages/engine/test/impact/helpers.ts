@@ -16,7 +16,12 @@ export function comparisonOf(
   head: RepositoryIndex,
   changedEntities: ImpactInput['changes']['changedEntities'],
 ): ImpactInput {
-  const revision = (index: RepositoryIndex) => ({ index, parsed: [], texts: new Map() });
+  const revision = (index: RepositoryIndex) => ({
+    index,
+    parsed: [],
+    texts: new Map(),
+    testFiles: [],
+  });
   return {
     base: revision(base),
     head: revision(head),

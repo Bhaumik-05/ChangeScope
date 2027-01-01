@@ -14,7 +14,6 @@ const notAnalyzed = {
   message: expect.stringMatching(/test recommendation is not available/i),
 };
 const noTests = {
-  testFiles: [],
   testMappings: [],
   testRecommendations: [],
   entitiesWithoutTests: [],
@@ -67,6 +66,11 @@ it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async 
     );
     expect(report.unresolvedReferences).toEqual([]);
     expect(report).toMatchObject(noTests);
+    // F09 AC2: both import `vitest`.
+    expect(report.testFiles).toEqual([
+      { path: 'client/test/Checkout.test.tsx', framework: 'vitest', package: 'client' },
+      { path: 'server/test/orders.test.ts', framework: 'vitest', package: 'server' },
+    ]);
     expect(report.limitations).toEqual([notAnalyzed]);
   } finally {
     repo.remove();

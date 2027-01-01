@@ -32,7 +32,7 @@ const reorderFile = (file: ParsedFile, order: Order): ParsedFile => ({
 
 /** Every list of an indexed revision in another order, also those inside its items. */
 export function reorderRevision(
-  { index, parsed, texts }: IndexedRevision,
+  { index, parsed, texts, testFiles }: IndexedRevision,
   order: Order,
 ): IndexedRevision {
   return {
@@ -55,6 +55,7 @@ export function reorderRevision(
     },
     parsed: order(parsed).map((file) => reorderFile(file, order)),
     texts: new Map(order([...texts])),
+    testFiles: order(testFiles),
   };
 }
 
