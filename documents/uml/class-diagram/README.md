@@ -71,6 +71,7 @@ classDiagram
         +String engineVersion
         +float structuralImpactScore
         +float heuristicRiskScore
+        +List~String~ entitiesWithoutTests
         +toJson() String
     }
     class ScoreFactor {
@@ -114,6 +115,7 @@ classDiagram
     class TestRecommendation {
         +int rank
         +String reason
+        +String entityId
     }
     class MlPrediction {
         +PredictionStatus status

@@ -47,3 +47,65 @@ export const compareSample = () => {
     },
   );
 };
+
+/**
+ * A comparison whose test files are found by a configuration that is read and by two that are not.
+ * The marker is in the comments, titles and literals of the tests and in every configuration.
+ *
+ * - `a.it.js` uses `one`, `two` and the deleted `gone`; `b.test.js` uses `caller`, which calls `one`
+ * - `c.test.js` uses `two` through the helper `show`
+ * - `d.test.js` may call `Cart.save` or `Order.save`, which cannot be told apart
+ * - nothing uses `alone` and `other`
+ */
+export const testedSample = () => {
+  const names = (value: number) =>
+    lines(
+      `export function one() { return ${value}; }`,
+      `export function two() { return ${value}; }`,
+    );
+  const saving = (name: string, value: number) =>
+    lines(`export class ${name} {`, `  save() { return ${value}; }`, '}');
+  const alone = (value: number) =>
+    lines(
+      `export function alone() { return ${value}; }`,
+      `export function other() { return ${value}; }`,
+    );
+  const test = (...body: string[]) =>
+    lines(...body.slice(0, -1), `it('${MARKER}', () => {`, `  ${body.at(-1)} // ${MARKER}`, '});');
+  return compareFiles(
+    {
+      'package.json': `{ "devDependencies": { "jest": "30" }, "description": "${MARKER}" }\n`,
+      'jest.config.js': lines(
+        `// ${MARKER}`,
+        `module.exports = { testMatch: ['**/*.it.js', '**/${MARKER}/*'], displayName: '${MARKER}' };`,
+      ),
+      // Neither is read, so the defaults of Jest hold beside the pattern above.
+      'jest.config.e2e.js': `module.exports = () => ({ testRegex: '${MARKER}' });\n`,
+      'jest.config.unit.js': `module.exports = { ...load('${MARKER}'), rootDir: '../${MARKER}' };\n`,
+      'code.js': `${names(1)}export function gone() { return 1; }\n`,
+      'caller.js': lines(
+        "import { one } from './code.js';",
+        'export function caller() { return one(); }',
+      ),
+      'cart.js': saving('Cart', 1),
+      'order.js': saving('Order', 1),
+      'lonely.js': alone(1),
+      'show.js': lines(
+        "import '@testing-library/react';",
+        "import { two } from './code.js';",
+        `export function show() { two('${MARKER}'); }`,
+      ),
+      'a.it.js': test("import { one, two, gone } from './code.js';", 'one(); two(); gone();'),
+      'b.test.js': test("import { caller } from './caller.js';", `caller('${MARKER}');`),
+      'c.test.js': test("import { show } from './show.js';", 'show();'),
+      'd.test.js': test(`const cart = load('${MARKER}');`, `cart.save('${MARKER}');`),
+      'e2e.js': lines("import { test } from '@playwright/test';", `test('${MARKER}');`),
+    },
+    {
+      'code.js': names(2),
+      'cart.js': saving('Cart', 2),
+      'order.js': saving('Order', 2),
+      'lonely.js': alone(2),
+    },
+  );
+};

@@ -62,6 +62,17 @@ export const unsupportedTypes = [
 export const isConfigName = (name: string) =>
   name === 'package.json' || /^[tj]sconfig.*\.json$/.test(name);
 
+/** What a test configuration is named after, in the order of the spec of F09. */
+export type TestConfigKind = 'jest' | 'vitest' | 'vite' | 'workspace';
+
+/** The kind of the test configuration that has this name, if it is one. */
+export function testConfigKind(name: string): TestConfigKind | undefined {
+  if (/^vitest\.workspace\.(?:[cm]?[jt]s|json)$/.test(name)) return 'workspace';
+  const [, tool, extension] =
+    /^(jest|vitest|vite)\.config(?:\.[^.]+)?\.([cm]?[jt]s|json)$/.exec(name) ?? [];
+  return extension === 'json' && tool !== 'jest' ? undefined : (tool as TestConfigKind | undefined);
+}
+
 /** The nearest folder above the file that is a package, or `.` when there is none. */
 export function packageOf(path: string, folders: ReadonlySet<string>): string {
   let folder = folderOf(path);

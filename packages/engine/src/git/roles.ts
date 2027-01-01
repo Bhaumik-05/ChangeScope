@@ -1,5 +1,6 @@
 // The role of a file, with its evidence (F02 spec, "Roles"; FR-06). A folder name is never evidence.
 import type { Layer } from '@cs/contracts';
+import type { Framework } from '../tests/find-test-files.ts';
 import { fileName, isConfigName, parsableTypes } from './paths.ts';
 import type { Signals } from './signals.ts';
 
@@ -90,6 +91,7 @@ function decide(
   signals: Signals | undefined,
   folder: string,
   info: PackageInfo | undefined,
+  framework: Framework | undefined,
 ): Assigned {
   const assigned = (role: Role, roleEvidence: string[] = []) => ({ role, roleEvidence });
   const name = fileName(path);
@@ -107,6 +109,7 @@ function decide(
     .filter((kind) => name.includes(`.${kind}.`))
     .map((kind) => `filename:*.${kind}.*`);
   if (tests.length + named.length > 0) return assigned('test', [...tests, ...named]);
+  if (framework) return assigned('test', [`test-file:${framework}`]);
 
   // 3
   const client = imported((module) => clientModules.has(module));
@@ -155,14 +158,18 @@ function decide(
   );
 }
 
-/** The role of a file that is not skipped. `signals` is what a script file holds. */
+/**
+ * The role of a file that is not skipped. `signals` is what a script file holds, and `framework`
+ * that of a test file (F09).
+ */
 export function assignRole(
   path: string,
   fileType: string,
   signals: Signals | undefined,
   folder: string,
   info: PackageInfo | undefined,
+  framework?: Framework,
 ): Assigned {
-  const { role, roleEvidence } = decide(path, fileType, signals, folder, info);
+  const { role, roleEvidence } = decide(path, fileType, signals, folder, info, framework);
   return { role, roleEvidence: [...roleEvidence, ...hintsOf(path)] };
 }

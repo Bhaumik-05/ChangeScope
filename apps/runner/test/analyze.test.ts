@@ -61,7 +61,14 @@ describe('runner analyze (AC22)', { timeout: 30_000 }, () => {
     expect(report.impacts).toHaveLength(8);
     expect(report.baseEntities).toHaveLength(5);
     expect(report.headEntities).toHaveLength(5);
-    expect(report.limitations.map(({ code }) => code)).toEqual(['TESTS_NOT_ANALYZED']);
+    // F09 AC2.
+    expect(report.testFiles).toHaveLength(2);
+    expect(report.testMappings).toHaveLength(1);
+    expect(report.testRecommendations).toMatchObject([
+      { testPath: 'server/test/orders.test.ts', rank: 1, distance: 4, status: 'resolved' },
+    ]);
+    expect(report.entitiesWithoutTests).toEqual([]);
+    expect(report.limitations).toEqual([]);
   });
 
   it('takes the path relative to the folder of the caller, and the options in any order', async () => {

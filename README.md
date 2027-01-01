@@ -27,7 +27,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F05 Graph indexing (verified):** input validation, dependency graph, neighbour queries with limits, graph store with an in-memory version, and indexing of a real commit, which the runner prints.
 - **F06 Change detection (verified):** the entities that were added, modified or deleted between two revisions, also through file renames, with the kind of each change. Files that could not be read fully are reported as limitations.
 - **F07 Impact and evidence paths (verified):** the entities that a change may affect in each revision, with their distance, one evidence path and the nearest causes, within a depth and an entity limit. Callers that could not be followed are reported as limitations.
-- **F08 Scores and engine report (verified):** one report of a comparison, printed by `runner analyze`: what changed, what it may affect, a structural impact and a heuristic risk score with the eight factors behind them, and what the analysis could not do. It does not recommend tests yet.
+- **F08 Scores and engine report (verified):** one report of a comparison, printed by `runner analyze`: what changed, what it may affect, a structural impact and a heuristic risk score with the eight factors behind them, and what the analysis could not do.
 
 ## Documentation
 
@@ -76,7 +76,7 @@ To compare two revisions:
 pnpm --silent runner analyze . --base <ref> --head <ref>
 ```
 
-It prints a report as JSON: the changed entities, what they may affect and through which links, two scores with their factors, and the limitations. The base is the last commit that both revisions share. Lists of tests are empty for now.
+It prints a report as JSON: the changed entities, what they may affect and through which links, two scores with their factors, the existing Jest and Vitest tests worth running with a reason for each, the entities that no known test reaches, and the limitations. No test is run. The base is the last commit that both revisions share.
 
 | Folder | Holds |
 | --- | --- |

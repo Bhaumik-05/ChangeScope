@@ -1,5 +1,6 @@
 // What F02 reads from the `package.json` files. They are read as data and nothing is run (NFR-01).
 import type { Layer, Limitation } from '@cs/contracts';
+import type { TestManifest } from '../tests/find-test-files.ts';
 import { compare, folderOf } from './paths.ts';
 import { clientModules, type PackageInfo, serverModules } from './roles.ts';
 
@@ -43,6 +44,7 @@ interface Manifest {
   folder: string;
   name: string | undefined;
   dependencies: Set<string>;
+  jestKey?: unknown;
 }
 
 /** The layer that the manifest's own dependencies give, before its consumers are looked at. */
@@ -62,6 +64,8 @@ export function readManifests(files: readonly { path: string; text: string }[]):
   packages: { folder: string; layer: Layer }[];
   /** By folder, what the roles of its files need. */
   info: Map<string, PackageInfo>;
+  /** By folder, what finding the test files needs. */
+  tests: Map<string, TestManifest>;
   limitations: Limitation[];
 } {
   const limitations: Limitation[] = [];
@@ -85,6 +89,7 @@ export function readManifests(files: readonly { path: string; text: string }[]):
           return isObject(listed) ? Object.keys(listed) : [];
         }),
       ),
+      ...(Object.hasOwn(fields, 'jest') && { jestKey: fields.jest }),
     };
   });
   manifests.sort((a, b) => compare(a.folder, b.folder));
@@ -140,6 +145,7 @@ export function readManifests(files: readonly { path: string; text: string }[]):
         return [manifest.folder, { layer: layerOf(manifest), modules }];
       }),
     ),
+    tests: new Map(manifests.map((manifest) => [manifest.folder, manifest])),
     limitations,
   };
 }

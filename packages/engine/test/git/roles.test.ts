@@ -312,3 +312,44 @@ describeRows('hints', {}, [
   // A skipped file has no evidence.
   ['client/node_modules/a.js', imports('react'), 'unclassified', undefined, []],
 ]);
+
+// F09 AC8: the same folder with and without Jest. A name or an import stays the evidence.
+describeRows(
+  'test files that only their framework shows (F09 AC8)',
+  {
+    'server/package.json': manifest('server', 'express', 'jest'),
+    'api/package.json': manifest('api', 'express'),
+    'web/package.json': manifest('web', 'react', 'vitest'),
+  },
+  [
+    [
+      'server/__tests__/order.js',
+      imports('express'),
+      'test',
+      'test',
+      ['test-file:jest', 'hint:folder:server', 'hint:folder:__tests__'],
+    ],
+    ['server/spec.ts', '', 'test', 'test', ['test-file:jest', 'hint:folder:server']],
+    [
+      'server/__tests__/named.test.js',
+      '',
+      'test',
+      'test',
+      ['filename:*.test.*', 'hint:folder:server', 'hint:folder:__tests__'],
+    ],
+    [
+      'api/__tests__/order.js',
+      '',
+      'express-server',
+      'server',
+      ['dependency:express@api', 'hint:folder:__tests__'],
+    ],
+    [
+      'web/__tests__/order.js',
+      '',
+      'react-client',
+      'client',
+      ['dependency:react@web', 'hint:folder:__tests__'],
+    ],
+  ],
+);

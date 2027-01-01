@@ -1,5 +1,5 @@
-import { type Entity, type Impact, LayerSchema } from '@cs/contracts';
-import { matchEntities, renamedPaths } from '../change/match.ts';
+import { type Impact, LayerSchema } from '@cs/contracts';
+import { matchRevisions } from '../change/match.ts';
 import { compare } from '../order.ts';
 import type { AffectedEntity, ImpactInput } from './types.ts';
 
@@ -7,10 +7,7 @@ import type { AffectedEntity, ImpactInput } from './types.ts';
  * The distinct entities among the impacts of both revisions (FR-20, FR-21), matched between the two
  * as the change detection does it.
  */
-export function combineAffected(
-  { base, head, diff, changes }: ImpactInput,
-  impacts: readonly Impact[],
-): AffectedEntity[] {
+export function combineAffected(input: ImpactInput, impacts: readonly Impact[]): AffectedEntity[] {
   // An ID holds the SHA of its revision, but base and head can be the same commit.
   const reachIn = (revision: Impact['revision']) =>
     new Map(
@@ -20,16 +17,7 @@ export function combineAffected(
     );
   const [inBase, inHead] = [reachIn('base'), reachIn('head')];
 
-  const { matchedHashes } = changes;
-  const matchable = (entities: readonly Entity[]) =>
-    matchedHashes
-      ? entities.map((e) => ({ ...e, contentHash: matchedHashes.get(e.id) ?? e.contentHash }))
-      : entities;
-  return matchEntities(
-    matchable(base.index.entities),
-    matchable(head.index.entities),
-    renamedPaths(diff.files),
-  )
+  return matchRevisions(input, input.changes)
     .flatMap((pair): AffectedEntity[] => {
       const before = pair.base && inBase.get(pair.base.id);
       const after = pair.head && inHead.get(pair.head.id);
