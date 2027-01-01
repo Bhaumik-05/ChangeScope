@@ -23,6 +23,15 @@ describe('time', () => {
     expect(taken).toBeLessThan(limit);
   });
 
+  it('for a property of an object set and used two thousand times', allowed, async () => {
+    const sets = 'C.run = function () {};\n'.repeat(2000);
+    const { taken } = await timed([
+      file('u.js', `const C = {};\n${sets}function go() { ${'C.run(); '.repeat(2000)}}\n`),
+    ]);
+
+    expect(taken).toBeLessThan(limit);
+  });
+
   it('for a name passed on through a chain of files', allowed, async () => {
     const depth = 22;
     const chain = Array.from({ length: depth }, (_, i) =>

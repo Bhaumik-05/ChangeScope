@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { assignmentsIn, holdsObject, type PropertySet, setsByName } from './assigned.ts';
 import { type Exported, isConditional, type ModuleTable, moduleTable } from './exports.ts';
 import {
   declaredAlike,
@@ -79,6 +80,15 @@ export function isGlobalName(
 }
 
 const absent: Found = { values: [] };
+
+/** What `make` gives, made when it is first asked for. */
+function once<T>(make: () => T): () => T {
+  let made: { value: T } | undefined;
+  return () => {
+    made ??= { value: make() };
+    return made.value;
+  };
+}
 
 /**
  * Follows imports, exports, `require` and the members of what they lead to, without running
@@ -468,6 +478,74 @@ export function follower(following: Following) {
     );
   }
 
+  /** The `a = …` of every file: an imported object can have its properties set where it is used. */
+  const written = once(() => assignmentsIn(paths.flatMap((path) => sourceFile(path) ?? [])));
+  const sets = once(() => setsByName(written()));
+
+  /** Whether another file sets a property of the object that `node` declares, which it imports. */
+  function setsElsewhere({ owner }: PropertySet, node: ts.Node): boolean {
+    if (owner.getSourceFile() === node.getSourceFile()) return false;
+    let root = owner;
+    while (ts.isPropertyAccessExpression(root)) root = unwrap(root.expression);
+    const declared = ts.isIdentifier(root) ? symbolOf(root)?.declarations?.[0] : undefined;
+    if (!declared || importedSpecifier(declared) === undefined) return false;
+    const value = evaluate(owner);
+    return !!value && 'node' in value && value.node === node;
+  }
+
+  /**
+   * What `x.name = …` gives an object `const x = {}`, when a statement of its own file sets it. The
+   * last such statement counts. Several values when the property is also set in a block or function
+   * that may run after it, or by another file; none when `x` is given another value. What a test
+   * sets counts only `forTest`.
+   */
+  function assignedTo(value: Value, name: string, forTest: boolean): Value[] | undefined {
+    if ('module' in value || !holdsObject(value.node)) return undefined;
+    const all = sets().properties.get(name);
+    if (!all || added(value, name).length > 0) return undefined;
+    const key = `${name} ${forTest}`;
+    const known = setOn.get(value.node);
+    if (known?.has(key)) return known.get(key);
+    // What is found while something else is being followed can be cut short by a cycle.
+    const whole = open.size === 0;
+    const found = assignedIn(all, value.node, name, forTest);
+    if (whole) setOn.set(value.node, (known ?? new Map()).set(key, found));
+    return found;
+  }
+
+  /** What has been found for each object, by the name and whether it is for a test. */
+  const setOn = new Map<ts.Node, Map<string, Value[] | undefined>>();
+
+  function assignedIn(
+    all: readonly PropertySet[],
+    node: ts.VariableDeclaration,
+    name: string,
+    forTest: boolean,
+  ): Value[] | undefined {
+    const symbol = variableOf(node);
+    const isOwn = (each: ts.Expression) =>
+      ts.isIdentifier(each) &&
+      each.getSourceFile() === node.getSourceFile() &&
+      symbolOf(each) === symbol;
+    const own = all.filter(({ owner }) => isOwn(owner));
+    const last = own
+      .filter(({ when }) => when === 'for-good')
+      .sort((a, b) => a.name.pos - b.name.pos)
+      .at(-1);
+    if (!last) return undefined;
+    if (sets().variables.get(node.name.getText())?.some(isOwn)) return [];
+    return guarded(`set ${name} ${node.pos} ${pathOf(node.getSourceFile())}`, [], () => {
+      const others = all.filter((each) => {
+        if (!forTest && inTest(each.value)) return false;
+        if (!own.includes(each)) return setsElsewhere(each, node);
+        return each.when === 'function' || (each.when === 'block' && each.name.pos > last.name.pos);
+      });
+      return distinct(
+        [last, ...others].map((set) => evaluate(set.value, [set.name]) ?? { node: set.value }),
+      );
+    });
+  }
+
   /** The member of a value, when what it holds can be read from the code. */
   function member(value: Value, name: string): Value | undefined {
     if ('module' in value) {
@@ -477,6 +555,8 @@ export function follower(following: Following) {
     const { node } = value;
     const more = added(value, name);
     if (more.length > 0) return more.length === 1 ? more[0] : undefined;
+    const set = assignedTo(value, name, inTest(node));
+    if (set) return set.length === 1 ? set[0] : undefined;
     const loaded = opened(value);
     if (loaded !== value) return member(loaded, name);
     return guarded(node, undefined, () => {
@@ -619,23 +699,16 @@ export function follower(following: Following) {
     return variableOf(symbol?.valueDeclaration) ?? symbol;
   }
 
-  /** What every file sets: an imported object can have its properties set where it is used. */
+  /** What every file sets, by what it is set to. */
   function assignments(): Map<ts.Symbol, ts.Expression[]> {
     if (assigned) return assigned;
     const found = new Map<ts.Symbol, ts.Expression[]>();
-    const pending: ts.Node[] = paths.flatMap((path) => sourceFile(path) ?? []).reverse();
-    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-      ts.forEachChild(node, (child) => {
-        pending.push(child);
-      });
-      if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.EqualsToken) {
-        continue;
-      }
-      const symbol = holderOf(node.left);
+    for (const { left, right } of written()) {
+      const symbol = holderOf(left);
       if (!symbol) continue;
       const held = found.get(symbol);
-      if (held) held.push(node.right);
-      else found.set(symbol, [node.right]);
+      if (held) held.push(right);
+      else found.set(symbol, [right]);
     }
     assigned = found;
     return found;
@@ -717,6 +790,17 @@ export function follower(following: Following) {
     return written;
   }
 
+  /** The member of each of these, when there are several. */
+  function eachOf(expressions: readonly ts.Expression[], name: string): Value[] {
+    const found = new Map<unknown, Value>();
+    for (const each of expressions.length < 2 ? [] : expressions) {
+      const value = evaluate(each);
+      const read = value && member(value, name);
+      if (read) found.set('module' in read ? read.module : read.node, read);
+    }
+    return [...found.values()];
+  }
+
   const chosenBy = byRole<Map<string, Value[]>>();
 
   /** The member of each value that an expression can have; empty when it has only one. */
@@ -727,14 +811,9 @@ export function follower(following: Following) {
     const held = symbol && chosen.get(symbol)?.get(name);
     if (held) return held;
 
-    const written = writtenAs(expression);
-    const found = new Map<unknown, Value>();
-    for (const each of written.length < 2 ? [] : written) {
-      const value = evaluate(each);
-      const read = value && member(value, name);
-      if (read) found.set('module' in read ? read.module : read.node, read);
-    }
-    const values = [...found.values()];
+    const base = sets().properties.has(name) ? evaluate(expression) : undefined;
+    const set = base && assignedTo(base, name, inTest(expression));
+    const values = set ?? eachOf(writtenAs(expression), name);
     if (symbol) {
       const byName = chosen.get(symbol) ?? new Map<string, Value[]>();
       chosen.set(symbol, byName.set(name, values));
@@ -888,6 +967,7 @@ export function follower(following: Following) {
     named,
     evaluate,
     member,
+    assignedTo,
     wholeOf,
     wholesOf,
     opened,

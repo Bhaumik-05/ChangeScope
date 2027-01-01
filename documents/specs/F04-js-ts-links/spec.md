@@ -9,6 +9,7 @@ Amended: AC5 and known limitations, after F03 made entities for functions of obj
 Amended: `member` links, AC17, by decision [0005](../../decisions/0005-class-member-links.md), accepted by the team, 2026-12-30. Built as F07 T2.
 Amended: a function declared more than once in "Joining a binding to an entity", 2026-12-31, Bhaumik-05, to be approved with the pull request
 Amended: "Defined more than once" for all forms, and AC18, 2026-12-31, Bhaumik-05, to be approved with the pull request
+Amended: properties assigned to an object, AC19 and known limitations, needed by F11, Raj Mevawala, 2027-01-01, to be approved with the pull request
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -59,6 +60,12 @@ A target is found by following the binding, then matching the **position** of it
 - an object literal, for its methods and properties
 
 A getter and its setter are not two definitions of one name. When only names or values without an entity of their own are set again, the last one counts: `{ x: a, x: b }` and `exports.x = a; exports.x = b` give `b`. An `exports.x` that is set for good always replaces an earlier one, also when both are functions.
+
+**A property assigned to an object.** When a statement of the file itself is `X.name = value`, and `X` is a module-level binding of that file to an object literal, a use of `X.name` leads to what `value` is, also from another file and when `X` has a declared type:
+
+- The last such statement counts, in place of a property of that name in the literal.
+- When `X.name` is also set in a block after it, in a function or by a file that imports `X`, the use has no one target: a call is `ambiguous`, with those that are entities as candidates, also when there is only one.
+- When `X` itself is given another value, or the value that counts is not known, there is no link to the function. The call follows "Calls with no proven target".
 
 A link to another file needs a chain of `import`, `require` or `export` from the use to the declaration. The compiler treats files with neither as one global script, so it could otherwise link them by name. A name with no binding in its file is external.
 
@@ -118,7 +125,7 @@ One use gives one type.
 | `lazy(() => import('m'))` or `React.lazy(…)`: from that binding to the default export of `m` | `REFERENCES` | `lazy-import` |
 | A class component and each of its own methods; any other class and its own constructor. This is not a use: it follows from the declaration. | `REFERENCES` | `member` |
 
-These are not uses and give no edge: the name in its own declaration, import and export clauses, `export default x`, and `module.exports` or `exports.x` assignments. A function that calls itself has a `CALLS` edge to itself.
+These are not uses and give no edge: the name in its own declaration, which is `X.name` in `X.name = function …`, import and export clauses, `export default x`, and `module.exports` or `exports.x` assignments. A function that calls itself has a `CALLS` edge to itself.
 
 **Members.** When `a.b` leads to an entity (a method, a static method, a member of a namespace import), the link goes to that entity only. When `b` is no entity and `a` is, `a` gets a `REFERENCES` link, as `app` does in `app.use(…)`. If `a.b` is also called, the call follows "Calls with no proven target".
 
@@ -224,10 +231,12 @@ Each one can be checked by a test. Never renumber them.
 - **AC16** (NFR-02, NFR-04) Given the same input twice with files in another order, then the output is byte-identical once assembled; dependencies and unresolved references pass their contract schemas, and hold no source text beyond the cut expression.
 - **AC17** (FR-11, SRS §3.3) Given a class component with a constructor, a `render` and a function-valued field, then it has one `REFERENCES` with the rule `member` to each. Given an ordinary class with a constructor and a method, then it has one to the constructor and none to the method. Given two classes of one name in a file, and a class nested in a method, then each links only to the methods written in its own body.
 - **AC18** (FR-13) Given a name that is defined twice in each form of "Defined more than once", then its use has no link and is `ambiguous` with both as candidates, in the same file and from another one. Given a `var` without a value, one in another function, a static and an instance method, a getter and its setter, an overridden method and overloads, then the links stay. Given `exports.x` or a property that is set twice, then the use links to the last one.
+- **AC19** (FR-11, FR-13) Given a function assigned to a property of an object, as controllers often are, and each way to export the object, then a call and a value passed link to the `method`, calls inside it start from it, and its own assignment gives no edge. Given a property that is set again by a statement of the file, then the use links to the last one. Given one that is also set in a block, in a function or by another file, then a call is `ambiguous` and has no link; what a test sets counts only for uses in tests. Given an object of the same name in another file, or a parameter of that name, then there is no link.
 
 ## Known limitations
 
 - A function that is given another value by an assignment, `function x() {}` and then `x = other`, is still linked to the function. A `var` that takes two modules, `var x = require('./a')` and `var x = require('./b')`, is linked to the first.
+- A property that is set through another name of the object (`const Y = X; Y.list = …`), by `Object.assign` or under a computed name does not count: a use of `X.list` still leads to what the file itself assigns.
 - A call of a Mongoose schema function, such as `user.matchPassword()` or `User.findByLogin()`, is `unknown-receiver` with the method as candidate, never a link: the type of the value is not known.
 - F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
 - A variable that has a value before it is given a module, `let x = null; x = require(…)`, is not followed: `x.f()` is counted as external.

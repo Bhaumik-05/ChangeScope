@@ -601,6 +601,9 @@ function resolveWithout(
         reportMember(from, owner, 'ambiguous', found === 'opaque' ? [] : found.values);
         return undefined;
       }
+      // What sets a property uses the object, not what the property is set to.
+      const set = base && follow.assignedTo(base, name.text, tests.has(from));
+      if (set) return set.length === 1 && !isSet(name) ? targetNamed(name, set) : undefined;
       const value = base && follow.member(base, name.text);
       // A property that holds one, of an object with an entity, is a use of that object.
       if (base && value && isBorrowed(value)) {
@@ -757,7 +760,7 @@ function resolveWithout(
     const entities = entitiesOf.get(path) ?? [];
     const find = findFrom(path);
     const explain = explainFrom(path);
-    const { uses, unlinked, missing } = usesIn(file, find, explain);
+    const { uses, unlinked, missing } = usesIn(file, find, explain, entityOf);
     for (const each of unlinked) {
       // What the call is made on is reported already: one call, one report.
       if (onReported(each.callee, find, explain)) continue;
