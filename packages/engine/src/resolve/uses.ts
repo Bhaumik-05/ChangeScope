@@ -96,7 +96,18 @@ function lazilyImported(node: ts.CallExpression): ts.StringLiteralLike | undefin
 }
 
 /** Every use of an entity that is written in a file. */
-export function usesIn(file: ts.SourceFile, find: Find, explain: Explain): Uses {
+export function usesIn(
+  file: ts.SourceFile,
+  find: Find,
+  explain: Explain,
+  entityOf: (node: ts.Node) => string | undefined,
+): Uses {
+  /** `x.f` in `x.f = function …`, where it is the name of the function, not a use of `x`. */
+  const isDeclared = (left: ts.Expression) =>
+    ts.isPropertyAccessExpression(left) &&
+    ts.isIdentifier(left.expression) &&
+    entityOf(left.name) !== undefined;
+
   const uses: Use[] = [];
   const missing: Uses['missing'] = [];
   const unlinked: Unlinked[] = [];
@@ -196,6 +207,12 @@ export function usesIn(file: ts.SourceFile, find: Find, explain: Explain): Uses 
       isExportTarget(node.left)
     ) {
       visit(...besidesExported(node.right));
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isDeclared(node.left)
+    ) {
+      visit(node.right);
     } else if (
       ts.isCallExpression(node) ||
       ts.isNewExpression(node) ||

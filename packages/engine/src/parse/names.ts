@@ -145,17 +145,15 @@ export function isSchema(value: Node): boolean {
   return /^([^.]+\.)?Schema$/.test((made && dottedName(made)) ?? '');
 }
 
-/** The `X`, `methods` or `statics`, and `name` of `X.methods.name = …`, and what is assigned. */
-export function schemaAssignment(expression: Node | undefined) {
+/** The names of `a.b.c = …`, where the last one is written, and what is assigned. */
+export function propertyAssignment(expression: Node | undefined) {
   if (expression?.type !== 'assignment_expression') return undefined;
   const left = expression.childForFieldName('left');
   const right = expression.childForFieldName('right');
   const nameNode = left?.type === 'member_expression' && left.childForFieldName('property');
-  if (!left || !right || !nameNode) return undefined;
-  const [schema, part, name, ...rest] = dottedName(left)?.split('.') ?? [];
-  if (!schema || !name || rest.length > 0) return undefined;
-  if (part !== 'methods' && part !== 'statics') return undefined;
-  return { schema, part, name, nameNode, value: unwrap(right) };
+  const names = left ? dottedName(left)?.split('.') : undefined;
+  if (!right || !nameNode || !names) return undefined;
+  return { names, nameNode, value: unwrap(right) };
 }
 
 const memberReads = new Set(['member_expression', 'subscript_expression']);

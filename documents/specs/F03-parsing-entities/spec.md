@@ -16,6 +16,7 @@ Amended: unquoted url() addresses under valid code that the grammars reject, Raj
 Amended: known limitations from verification added and three outdated ones removed, AC4 leaves them out, Raj Mevawala, 2026-12-26
 Amended: known limitations for rare forms of `&` and `@tailwind`, Raj Mevawala, 2026-12-26
 Amended: functions of Mongoose schemas, of objects assigned to `exports.x` and of nested objects, AC5 and known limitations, dhruvrajsinh9765, 2026-12-28
+Amended: functions assigned to a property of an object, AC19 and known limitations, needed by F11, Raj Mevawala, 2027-01-01, to be approved with the pull request
 **Requirements:** FR-09, FR-10
 **Depends on:** F01 (Verified); decision [0001](../../decisions/0001-engine-language-and-parsers.md), accepted
 **Owner:** Raj Mevawala
@@ -95,7 +96,7 @@ Nothing is executed. A file with a syntax error gets a `PARSE_ERROR` limitation 
 | `package` | Each folder that holds a `package.json`, including `.` when the root has one |
 | `function` | A function declaration, or a binding whose value is a function or arrow expression, at any depth; also a wrapped function (below) |
 | `class` | A class declaration, or a binding whose value is a class expression |
-| `method` | A method, getter, setter, constructor or function-valued field of a class, and a function property of an object that is bound at module level or exported, at any depth of nested object literals; also a function given to `X.methods.name` or `X.statics.name` of a Mongoose schema (below) |
+| `method` | A method, getter, setter, constructor or function-valued field of a class, and a function property of an object that is bound at module level or exported, at any depth of nested object literals; also a function assigned to a property of such an object, or to `X.methods.name` or `X.statics.name` of a Mongoose schema (below) |
 | `component` | A function or class that meets the component rule below |
 | `hook` | A function named `use` followed by a capital letter or a digit |
 | `interface`, `type` | An interface; a type alias or a TypeScript `enum` |
@@ -104,6 +105,7 @@ Nothing is executed. A file with a syntax error gets a `PARSE_ERROR` limitation 
 - **Wrapped function:** a module-level binding to a call of a plain name, such as `asyncHandler(async (req, res) => {})`, that has exactly one function argument, written inline. For `memo` and `forwardRef` it is the first argument, and others may follow, such as the comparison of `memo`. The binding takes that function's parameters and body. A call on a value, such as `items.map(…)`, does not count and leaves a `variable`. `React.memo` and `React.forwardRef` count like `memo` and `forwardRef`. `memo` and `forwardRef` look through each other, so `memo(forwardRef(x))` wraps `x`.
 - **Exported objects:** each function property of `module.exports = { … }` or `export default { … }` is an entity, and so is a function assigned to `module.exports.x` or `exports.x`. A wrapped function counts as a property of these objects and in `exports.x = …`, as it does in a binding. The function properties of an object assigned to `exports.x` or `module.exports.x` are `method` entities, and a wrapped function counts there too.
 - **Nested objects:** the function properties of an object literal written inside one of these objects, or inside an object bound at module level, are `method` entities. A property with a computed name is left out, with everything under it.
+- **Assigned functions:** a statement of the file itself, `X.name = …`, gives a `method` entity when the value is a function or arrow expression. `X` must be a module-level binding of the same file to an object literal, as in `const UserController = {}`, also an empty or a typed one. Its range is the statement. The entity stands beside the functions written in the object, and a name that is set again gets `#2`.
 - **Mongoose schema functions:** a statement of the file itself, `X.methods.name = …` or `X.statics.name = …`, gives an entity when the value is a function or arrow expression. `X` must be a module-level binding of the same file to `Schema(…)` or `m.Schema(…)`, with or without `new` and type arguments, as in `new Schema<IUser>(…)`.
 - **Exporting through a wrapper:** `export default memo(App)` and `module.exports = memo(App)` export `App`. `memo`, `forwardRef`, `React.memo` and `React.forwardRef` export the name they are given as their first argument, whatever it is. Another wrapper, a call of a plain name with one argument, exports it only when it starts with a capital letter and is a function or class declared in the same file, so `start(PORT)` and `io(SOCKET_URL)` export nothing by name. The same holds for a property of an exported object, such as `{ Card: memo(Card) }`.
 - **Wrapped default export:** the function written inside `export default memo(…)` or `module.exports = memo(…)`, or `forwardRef`, is an entity, exported, with its own name or `default`.
@@ -129,6 +131,7 @@ Keys, IDs, duplicate numbering, percent-encoding and ranges follow F01 and use t
 | `exports.x = …` a function | `x` |
 | Function property of `exports.x = { … }` or `module.exports.x = { … }` | `x.name`, kind `method` |
 | Function property of a nested object | The names that lead to it, kind `method`: `api.users.list` for `const api = { users: { list() {} } }`, also under `exports.api`; `default.users.list` in `export default { … }`; `users.list` in `module.exports = { … }` |
+| `X.name = …` a function, where `X` is an object of the file | `X.name`, kind `method` |
 | `X.methods.name = …`, `X.statics.name = …` of a schema | `X.methods.name`, `X.statics.name`, kind `method` |
 | Computed method name | No entity |
 | Style rule with no class or ID | The selector written one way: comments left out, one space around `>`, `+` and `~`, `, ` after each comma, a descendant combinator as one space, and attribute values in double quotes. What is inside `:nth-child()` and similar is kept, with whitespace collapsed. |
@@ -192,6 +195,7 @@ Known limitations, each reported as `PARSE_ERROR`:
 Known limitations that give no `PARSE_ERROR`:
 
 - The functions of an object assigned to `export =` are not entities.
+- Other ways to give an object functions make no entity: a wrapped function such as `X.name = asyncHandler(…)`, `X['name'] = …`, a deeper property `X.a.b = …`, two assignments in one statement, `Object.assign(X, { … })`, an assignment in a block or function, and an object that is imported, returned by a call, or also assigned to `module.exports` or `exports.x` where it is declared.
 - Other ways to give a schema functions make no entity: `X.methods = { … }`, `X.method('x', fn)`, `new Schema(…, { methods })`, two assignments in one statement, and a schema that is imported or passed as a parameter.
 - An object bound to a name and another one exported under that name, as in `const api = { get() {} }` and `exports.api = { get() {} }`, give two entities with one name, and the second gets `#2`.
 - A method whose decorator has a syntax error is kept.
@@ -254,6 +258,7 @@ Also rejected, with a `PARSE_ERROR`: `export import A = require(…)`, and a `;`
 - **AC16** (FR-10, NFR-02) Given typed, destructured, rest and defaulted parameters, a nested default and a multi-line type with CRLF, then each signature holds names, types and return type, writes each default as `= …`, holds no default value and is the same as with LF.
 - **AC17** (FR-10) Given hand-counted declarations with `export`, decorators and overloads, a file and a document, then each range equals the hand count.
 - **AC18** (FR-10) Given a callable node passed to the exposed function, then it returns the same signature and complexity as for a declared function with the same parameters and body, and its hash changes when its parameters or body change, but not with its layout or comments.
+- **AC19** (FR-10) Given functions assigned to a property of an object of the file, then each is a `method` `X.name` with the range of its statement and its own complexity, is not exported, and an edit inside one changes only its hash. Given a value, a name, a wrapped function, a deeper, computed or bracketed property, an assignment in a block or function, or an `X` that is no module-level object literal of the file, then there is no entity.
 
 ## Open questions
 

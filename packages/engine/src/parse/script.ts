@@ -10,8 +10,8 @@ import {
   isFunction,
   isImportBinding,
   isSchema,
+  propertyAssignment,
   propertyName,
-  schemaAssignment,
   unwrap,
   wrappedFunction,
   wrappedName,
@@ -125,6 +125,8 @@ export function declarationsOf(root: Node): Declaration[] {
   const wrappedNames = new Set<string>();
   /** The module-level bindings that hold a Mongoose schema. */
   const schemas = new Set<string>();
+  /** The module-level bindings that hold an object literal. */
+  const objects = new Set<string>();
   /** The qualified name that each node gives to what is declared inside it. */
   const scopes = new Map<number, string>();
   /** The parent of each node that the walk has come to. */
@@ -265,6 +267,7 @@ export function declarationsOf(root: Node): Declaration[] {
           addFunctionProperties(value, '', 'function', true, true);
         } else {
           addFunctionProperties(value, join(scope, target.text), 'method', false);
+          if (scope === '' && !assignment) objects.add(target.text);
         }
       }
     }
@@ -368,13 +371,21 @@ export function declarationsOf(root: Node): Declaration[] {
     }
   }
 
-  /** `X.methods.name = function …` and `X.statics.name = …`, where `X` is a schema of this file. */
-  function readSchemaFunction(statement: Node) {
-    const assignment = schemaAssignment(firstCode(statement));
-    if (!assignment || !schemas.has(assignment.schema) || !isFunction(assignment.value)) return;
-    const { schema, part, name, nameNode, value } = assignment;
-    const scope = `${schema}.${part}`;
-    scopes.set(value.id, add('method', scope, name, statement, { value, nameNode }));
+  /**
+   * `X.name = function …`, where `X` is an object of this file, and `X.methods.name = …` and
+   * `X.statics.name = …`, where it is a schema.
+   */
+  function readAssignedFunction(statement: Node) {
+    const assignment = propertyAssignment(firstCode(statement));
+    if (!assignment || !isFunction(assignment.value)) return;
+    const { names, nameNode, value } = assignment;
+    const [owner = '', part = ''] = names;
+    const ofObject = names.length === 2 && objects.has(owner);
+    const ofSchema =
+      names.length === 3 && schemas.has(owner) && (part === 'methods' || part === 'statics');
+    if (!ofObject && !ofSchema) return;
+    const scope = names.slice(0, -1).join('.');
+    scopes.set(value.id, add('method', scope, nameNode.text, statement, { value, nameNode }));
   }
 
   const pending = [{ node: root, scope: '', top: true, parentType: '', module: 0 }];
@@ -410,7 +421,7 @@ export function declarationsOf(root: Node): Declaration[] {
       readExport(node);
     } else if (parentType === 'program' && node.type === 'expression_statement') {
       readCommonJs(node);
-      readSchemaFunction(node);
+      readAssignedFunction(node);
     }
 
     const inner = scopes.get(node.id) ?? scope;
