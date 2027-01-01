@@ -87,7 +87,8 @@ export function recommendTests(input: ImpactInput, impacts: readonly Impact[]): 
         const found = relevant.get(link.entityId);
         if (!found) return [];
         const status = found.inferred ? 'inferred' : link.status;
-        return [{ testPath, distance: found.distance, status, link, relevant: found }];
+        const distance = found.distance + link.between;
+        return [{ testPath, distance, status, link, relevant: found }];
       }),
     )
     .sort(compareCandidates);
@@ -111,7 +112,7 @@ export function recommendTests(input: ImpactInput, impacts: readonly Impact[]): 
       ({ testPath, distance, status, link, relevant: { cause } }, i) => {
         const entity = graph.node(link.entityId)?.entity;
         if (!entity) return [];
-        const reason = reasonOf(link.first, entity, cause, status);
+        const reason = reasonOf(link, entity, cause, status);
         return { testPath, rank: i + 1, reason, distance, status, entityId: entity.id };
       },
     ),

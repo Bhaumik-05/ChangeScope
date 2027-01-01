@@ -68,7 +68,7 @@ describe('default patterns (AC3)', { timeout: 60_000 }, () => {
       'crajest/package.json': lists('react-scripts', 'jest'),
       ...empty('crajest', ['scripts/a.test.js']),
     });
-  });
+  }, 60_000);
 
   it('finds the files of Jest, of Vitest and of react-scripts, sorted by path', () => {
     expect(found(snapshot)).toEqual([

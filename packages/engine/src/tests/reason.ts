@@ -1,9 +1,10 @@
 // The sentence that says why a test is recommended (F09 spec, "Recommendations"; FR-25). It holds
 // names only, never source text (NFR-02).
-import type { ChangeKind, Dependency, Entity } from '@cs/contracts';
+import type { ChangeKind, Entity } from '@cs/contracts';
 import { isWholeFile } from '../change/match.ts';
+import type { TestLink } from './links.ts';
 
-const verbs: Partial<Record<Dependency['type'], string>> = {
+const verbs: Partial<Record<TestLink['last']['type'], string>> = {
   IMPORTS: 'Imports',
   CALLS: 'Calls',
   RENDERS: 'Renders',
@@ -25,13 +26,14 @@ function whyOf(cause: Cause): string {
 }
 
 export function reasonOf(
-  { type, rule }: Dependency,
+  { between, last }: TestLink,
   entity: Entity,
   cause: Cause,
-  status: Dependency['status'],
+  status: TestLink['status'],
 ): string {
   // F04 gives JSX in a test file as a reference.
-  const verb = rule === 'jsx' ? 'Renders' : (verbs[type] ?? 'Uses');
+  const verb = last.rule === 'jsx' ? 'Renders' : (verbs[last.type] ?? 'Uses');
+  const use = between === 0 ? verb : `Through test code, ${verb.toLowerCase()}`;
   const inferred = status === 'inferred' ? ' (inferred)' : '';
-  return `${verb} ${nameOf(entity)}, which ${whyOf(cause)}${inferred}.`;
+  return `${use} ${nameOf(entity)}, which ${whyOf(cause)}${inferred}.`;
 }
