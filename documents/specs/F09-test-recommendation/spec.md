@@ -1,6 +1,7 @@
 # F09 — Test recommendation
 
-**Status:** Draft <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+Approved: spec, dhruvrajsinh9765, 2027-01-01 (typed on the computer of Raj Mevawala)
 **Requirements:** FR-23, FR-24, FR-25. Touches NFR-01, NFR-02, NFR-03, NFR-04, NFR-06.
 **Depends on:** F04 (Shipped), F07 (Shipped). It also fills lists of the report of F08 (Shipped) and extends a rule of F02 (Shipped). F11 (Not started) is not needed to build it, but see "`mern-orders`".
 **Owner:** Raj
