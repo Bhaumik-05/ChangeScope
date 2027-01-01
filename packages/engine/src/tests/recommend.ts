@@ -87,8 +87,15 @@ interface Side {
   tests: ReadonlyMap<string, string>;
 }
 
-/** Each relevant entity that a test uses in one revision, and every entity that it uses. */
-function usesIn({ revision, graph, relevant, tests }: Side) {
+interface Uses {
+  /** Each relevant entity that a test uses. */
+  uses: Use[];
+  /** Every entity that a test uses, by its path in head. */
+  linked: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+/** What the tests use in one revision. */
+function usesIn({ revision, graph, relevant, tests }: Side): Uses {
   const uses: Use[] = [];
   const linked = new Map<string, ReadonlySet<string>>();
   for (const [testPath, path] of tests) {
@@ -110,12 +117,11 @@ function usesIn({ revision, graph, relevant, tests }: Side) {
  * The uses of both revisions, one for each test and entity: the better one. A use in base of an
  * entity that head has counts only when the test still uses it there.
  */
-function usesOf(base: Side, head: Side, headIds: ReadonlyMap<string, string>): Use[] {
-  const inHead = usesIn(head);
+function bestUses(inBase: Uses, inHead: Uses, headIds: ReadonlyMap<string, string>): Use[] {
   const best = new Map(
     inHead.uses.map((use) => [JSON.stringify([use.testPath, use.entityId]), use]),
   );
-  for (const use of usesIn(base).uses) {
+  for (const use of inBase.uses) {
     const headId = headIds.get(use.entityId);
     if (headId !== undefined && !inHead.linked.get(use.testPath)?.has(headId)) continue;
     const key = JSON.stringify([use.testPath, headId ?? use.entityId]);
@@ -123,6 +129,43 @@ function usesOf(base: Side, head: Side, headIds: ReadonlyMap<string, string>): U
     if (!held || compareReasons(use, held) < 0) best.set(key, use);
   }
   return [...best.values()];
+}
+
+/**
+ * One limitation for each relevant entity outside test code that a test which is not recommended may
+ * use: it, or test code that it uses, has an unresolved reference with the entity as a candidate
+ * (NFR-06).
+ */
+function notFollowed(
+  { revision, graph, relevant, tests }: Side,
+  { linked }: Uses,
+  isRecommended: (testPath: string) => boolean,
+): ReportLimitation[] {
+  const candidates = new Map<string, string[]>();
+  for (const { sourceId, candidateTargetIds } of graph.unresolvedReferences) {
+    if (graph.node(sourceId)?.entity.layer !== 'test') continue;
+    candidates.set(sourceId, [...(candidates.get(sourceId) ?? []), ...candidateTargetIds]);
+  }
+  const counts = new Map<string, number>();
+  for (const [testPath, path] of tests) {
+    if (isRecommended(testPath)) continue;
+    const own = graph.inFile(path).map(({ id }) => id);
+    const sources = [...own, ...(linked.get(testPath) ?? [])];
+    for (const id of new Set(sources.flatMap((source) => candidates.get(source) ?? []))) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return [...counts].flatMap(([id, count]) => {
+    const entity = graph.node(id)?.entity;
+    if (!entity || entity.layer === 'test' || !relevant.has(id)) return [];
+    return {
+      code: 'POSSIBLE_TESTS_NOT_FOLLOWED',
+      message: `Test files that may use ${entity.qualifiedName} in ${revision}, which could not be followed: ${count}.`,
+      path: entity.path,
+      range: entity.range,
+      revisions: [revision],
+    };
+  });
 }
 
 /**
@@ -208,7 +251,8 @@ export function recommendTests(input: ImpactInput, impacts: readonly Impact[]): 
     ),
   );
 
-  const uses = usesOf(base, head, headIds);
+  const [inBase, inHead] = [usesIn(base), usesIn(head)];
+  const uses = bestUses(inBase, inHead, headIds);
   const reasons = [
     ...uses,
     ...[...testPaths].flatMap((testPath) => ownChange(head, testPath)),
@@ -216,6 +260,12 @@ export function recommendTests(input: ImpactInput, impacts: readonly Impact[]): 
   // The first of each test is its best reason.
   const best = new Map<string, Use | OwnChange>();
   for (const each of reasons) if (!best.has(each.testPath)) best.set(each.testPath, each);
+
+  const isRecommended = (testPath: string) => best.has(testPath);
+  // In base only what is not relevant in head, so that each entity is reported once.
+  const inBaseOnly = new Map(
+    [...base.relevant].filter(([id]) => !head.relevant.has(headIds.get(id) ?? '')),
+  );
 
   return {
     testMappings: uses
@@ -238,6 +288,10 @@ export function recommendTests(input: ImpactInput, impacts: readonly Impact[]): 
       return { testPath, rank: i + 1, reason, distance, status, entityId };
     }),
     entitiesWithoutTests: withoutTests(base, head, headIds),
-    limitations: best.size === 0 ? [whyEmpty(testPaths.size)] : [],
+    limitations: [
+      ...(best.size === 0 ? [whyEmpty(testPaths.size)] : []),
+      ...notFollowed({ ...base, relevant: inBaseOnly }, inBase, isRecommended),
+      ...notFollowed(head, inHead, isRecommended),
+    ],
   };
 }
