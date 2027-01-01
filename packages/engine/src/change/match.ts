@@ -1,5 +1,6 @@
 import type { Entity } from '@cs/contracts';
 import type { ChangedFile } from '../git/diff.ts';
+import type { ChangeInput, ChangeResult } from './types.ts';
 
 /** An entity of base and its counterpart in head. One side is missing when nothing matches. */
 export type EntityPair =
@@ -81,4 +82,20 @@ export function matchEntities(
   const headGroups = groupsOf(head, ({ path }) => path);
   const ids = new Set([...headGroups.keys(), ...baseGroups.keys()]);
   return [...ids].flatMap((id) => pairGroup(baseGroups.get(id) ?? [], headGroups.get(id) ?? []));
+}
+
+/** The entities of two compared revisions, matched as the change detection did it. */
+export function matchRevisions(
+  { base, head, diff }: ChangeInput,
+  { matchedHashes }: ChangeResult,
+): EntityPair[] {
+  const matchable = (entities: readonly Entity[]) =>
+    matchedHashes
+      ? entities.map((e) => ({ ...e, contentHash: matchedHashes.get(e.id) ?? e.contentHash }))
+      : entities;
+  return matchEntities(
+    matchable(base.index.entities),
+    matchable(head.index.entities),
+    renamedPaths(diff.files),
+  );
 }

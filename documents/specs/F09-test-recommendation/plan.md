@@ -52,7 +52,7 @@ Engine tests are in `packages/engine/test/tests/` unless a path is given.
 - [x] **T3** Links, mappings, ranks, reasons, `entitiesWithoutTests` and the two explanations of an empty list, so that `mern-orders` runs end to end. `TESTS_NOT_ANALYZED` goes, with the F08 tests and spec rows that name it. Test: `mern-orders.test.ts`, `empty.test.ts`, `apps/runner/test/analyze.test.ts`. Covers: AC1, AC2, AC18
 - [x] **T4** Every kind of link, chains through helpers, and links that must not exist. Test: `links.test.ts`. Covers: AC8 (recommended, no impact, no score), AC9, AC10, AC11
 - [x] **T5** Changed tests and helpers, and the order of reasons and tests. Test: `ranking.test.ts`. Covers: AC12, AC13
-- [ ] **T6** Base and head: deleted code, renamed and deleted tests, one mapping for both, entities judged by base. Test: `revisions.test.ts`, `without-tests.test.ts`. Covers: AC14, AC15, AC16
+- [x] **T6** Base and head: deleted code, renamed and deleted tests, one mapping for both, entities judged by base. Test: `revisions.test.ts`, `without-tests.test.ts`. Covers: AC14, AC15, AC16
 - [ ] **T7** `POSSIBLE_TESTS_NOT_FOLLOWED`, and tests that could not be read fully. Test: `not-followed.test.ts`, `incomplete.test.ts`. Covers: AC17, AC19
 - [ ] **T8** The pattern matcher, compared with `picomatch` and `RegExp` on seeded random patterns. Test: `patterns.test.ts`. Covers: AC5 (meaning of patterns), AC7 (slow patterns)
 - [ ] **T9** Reading configurations and using their patterns. Test: `read-config.test.ts`, `configured.test.ts`, `safety.test.ts`. Covers: AC5, AC6, AC7

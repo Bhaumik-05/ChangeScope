@@ -1,27 +1,15 @@
 import type { AnalysisReport } from '@cs/contracts';
 import { describe, expect, it } from 'vitest';
 import { lines } from '../change/helpers.ts';
-import { createRepo, type TestEntry } from '../helpers/git-repo.ts';
 import { HEAD, linked } from '../impact/helpers.ts';
-import { reportOf, reportOfInput } from '../report/helpers.ts';
+import { reportOfInput } from '../report/helpers.ts';
+import { reportFor } from './helpers.ts';
 
 // F09 T5: changed test files and helpers as reasons (AC12), and the order of the reasons and of the
 // tests (AC13). Every expected list is worked out by hand from "Recommendations".
 
 const manifest = { 'package.json': '{ "devDependencies": { "vitest": "5" } }\n' };
 const core = (value: number) => `export function core() { return ${value}; }\n`;
-
-async function reportFor(
-  base: Record<string, TestEntry>,
-  edit: Record<string, TestEntry>,
-): Promise<AnalysisReport> {
-  const repo = createRepo();
-  try {
-    return await reportOf(repo.path, repo.commit('main', base), repo.commit('main', edit));
-  } finally {
-    repo.remove();
-  }
-}
 
 /** Rank, path, distance, status, entity without its SHA, and reason of each recommended test. */
 const rowsOf = ({ testRecommendations }: AnalysisReport) =>

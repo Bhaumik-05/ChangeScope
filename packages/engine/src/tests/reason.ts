@@ -1,14 +1,14 @@
 // The sentence that says why a test is recommended (F09 spec, "Recommendations"; FR-25). It holds
 // names only, never source text (NFR-02).
-import type { ChangeKind, Entity } from '@cs/contracts';
+import type { ChangeKind, Entity, Revision } from '@cs/contracts';
 import { isWholeFile } from '../change/match.ts';
 import type { TestLink } from './links.ts';
 
 const verbs: Partial<Record<TestLink['last']['type'], string>> = {
-  IMPORTS: 'Imports',
-  CALLS: 'Calls',
-  RENDERS: 'Renders',
-  REQUESTS: 'Requests',
+  IMPORTS: 'imports',
+  CALLS: 'calls',
+  RENDERS: 'renders',
+  REQUESTS: 'requests',
 };
 
 /** Many files share a name, so a file is named by its path. */
@@ -33,10 +33,16 @@ export function reasonOf(
   entity: Entity,
   cause: Cause,
   status: TestLink['status'],
+  revision: Revision,
 ): string {
   // F04 gives JSX in a test file as a reference.
-  const verb = last.rule === 'jsx' ? 'Renders' : (verbs[last.type] ?? 'Uses');
-  const use = between === 0 ? verb : `Through test code, ${verb.toLowerCase()}`;
+  const verb = last.rule === 'jsx' ? 'renders' : (verbs[last.type] ?? 'uses');
+  const where = [
+    ...(revision === 'base' ? ['In the base revision'] : []),
+    ...(between > 0 ? ['through test code'] : []),
+    verb,
+  ].join(', ');
+  const use = `${where.charAt(0).toUpperCase()}${where.slice(1)}`;
   const inferred = status === 'inferred' ? ' (inferred)' : '';
   return `${use} ${nameOf(entity)}, which ${whyOf(cause)}${inferred}.`;
 }

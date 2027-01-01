@@ -1,10 +1,10 @@
 import type { AnalysisReport, Range } from '@cs/contracts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lines } from '../change/helpers.ts';
-import { createRepo, type TestEntry } from '../helpers/git-repo.ts';
 import { linked } from '../impact/helpers.ts';
-import { reportOf, reportOfInput } from '../report/helpers.ts';
+import { reportOfInput } from '../report/helpers.ts';
 import { pointsByCode } from '../score/helpers.ts';
+import { reportFor } from './helpers.ts';
 
 // F09 T4: which uses link a test to an entity (AC9), which do not (AC10), chains through test code
 // (AC11), and test files that only their framework shows (AC8). Ranges are counted by hand.
@@ -13,18 +13,6 @@ const options = { timeout: 60_000 };
 const lists = (...names: string[]) =>
   `${JSON.stringify({ devDependencies: Object.fromEntries(names.map((name) => [name, '1'])) })}\n`;
 const core = (value: number) => `export function core() { return ${value}; }\n`;
-
-async function reportFor(
-  base: Record<string, TestEntry>,
-  edit: Record<string, TestEntry>,
-): Promise<AnalysisReport> {
-  const repo = createRepo();
-  try {
-    return await reportOf(repo.path, repo.commit('main', base), repo.commit('main', edit));
-  } finally {
-    repo.remove();
-  }
-}
 
 /** A range within one line. */
 const at = (line: number, startColumn: number, endColumn: number): Range => ({

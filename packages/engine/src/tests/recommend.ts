@@ -4,10 +4,11 @@ import type {
   ChangeKind,
   Impact,
   ReportLimitation,
+  Revision,
   TestMapping,
   TestRecommendation,
 } from '@cs/contracts';
-import { isWholeFile } from '../change/match.ts';
+import { isWholeFile, matchRevisions, renamedPaths } from '../change/match.ts';
 import { buildGraph } from '../graph/build-graph.ts';
 import type { DependencyGraph } from '../graph/graph.ts';
 import { idIn, withImpact } from '../impact/starts.ts';
@@ -29,7 +30,9 @@ interface Relevant {
   cause: Cause;
 }
 
-type Reason = Omit<TestRecommendation, 'rank' | 'reason'>;
+interface Reason extends Omit<TestRecommendation, 'rank' | 'reason'> {
+  revision: Revision;
+}
 
 /** A test file with a relevant entity that it uses. */
 interface Use extends Reason {
@@ -43,21 +46,23 @@ interface OwnChange extends Reason {
   changeKind: ChangeKind;
 }
 
-/** The entities of head where impact starts and its impacts. One that is both is a start. */
+/** The entities of a revision where impact starts and its impacts. One that is both is a start. */
 function relevantIn(
+  revision: Revision,
   graph: DependencyGraph,
   { changes }: ImpactInput,
   impacts: readonly Impact[],
 ): Map<string, Relevant> {
   const relevant = new Map<string, Relevant>();
-  for (const { entityId, revision, distance, inferred, causedBy } of impacts) {
+  for (const { entityId, distance, inferred, causedBy, ...impact } of impacts) {
+    if (impact.revision !== revision) continue;
     const first = graph.node([...causedBy].sort(compare)[0] ?? '')?.entity;
-    if (revision !== 'head' || !first) continue;
+    if (!first) continue;
     const cause = { distance, first, others: causedBy.length - 1 };
     relevant.set(entityId, { distance, inferred, cause });
   }
   for (const each of withImpact(changes.changedEntities)) {
-    const id = idIn('head', each);
+    const id = idIn(revision, each);
     if (id === undefined) continue;
     relevant.set(id, { distance: 0, inferred: false, cause: { changeKind: each.changeKind } });
   }
@@ -70,17 +75,81 @@ const compareReasons = (a: Use | OwnChange, b: Use | OwnChange) =>
   Number(a.status === 'inferred') - Number(b.status === 'inferred') ||
   compare(a.testPath, b.testPath) ||
   Number(!a.link) - Number(!b.link) ||
+  Number(a.revision === 'base') - Number(b.revision === 'base') ||
   compare(a.entityId, b.entityId);
+
+/** One revision, with the test files that count: those that are also test files of head. */
+interface Side {
+  revision: Revision;
+  graph: DependencyGraph;
+  relevant: ReadonlyMap<string, Relevant>;
+  /** The path of each test file in this revision, by its path in head. */
+  tests: ReadonlyMap<string, string>;
+}
+
+/** Each relevant entity that a test uses in one revision, and every entity that it uses. */
+function usesIn({ revision, graph, relevant, tests }: Side) {
+  const uses: Use[] = [];
+  const linked = new Map<string, ReadonlySet<string>>();
+  for (const [testPath, path] of tests) {
+    const links = linksOf(graph, path);
+    linked.set(testPath, new Set(links.map(({ entityId }) => entityId)));
+    for (const link of links) {
+      const { entityId, between } = link;
+      const found = relevant.get(entityId);
+      if (!found) continue;
+      const status = found.inferred ? 'inferred' : link.status;
+      const distance = found.distance + between;
+      uses.push({ testPath, distance, status, entityId, revision, link, cause: found.cause });
+    }
+  }
+  return { uses, linked };
+}
+
+/**
+ * The uses of both revisions, one for each test and entity: the better one. A use in base of an
+ * entity that head has counts only when the test still uses it there.
+ */
+function usesOf(base: Side, head: Side, headIds: ReadonlyMap<string, string>): Use[] {
+  const inHead = usesIn(head);
+  const best = new Map(
+    inHead.uses.map((use) => [JSON.stringify([use.testPath, use.entityId]), use]),
+  );
+  for (const use of usesIn(base).uses) {
+    const headId = headIds.get(use.entityId);
+    if (headId !== undefined && !inHead.linked.get(use.testPath)?.has(headId)) continue;
+    const key = JSON.stringify([use.testPath, headId ?? use.entityId]);
+    const held = best.get(key);
+    if (!held || compareReasons(use, held) < 0) best.set(key, use);
+  }
+  return [...best.values()];
+}
+
+/**
+ * The relevant entities that no test reaches, each once: by its ID in head and judged by head, or
+ * by base when it has no head side.
+ */
+function withoutTests(base: Side, head: Side, headIds: ReadonlyMap<string, string>): string[] {
+  const inHead = [...base.relevant.keys()].flatMap((id) => headIds.get(id) ?? []);
+  const inBase = [...base.relevant.keys()].filter((id) => !headIds.has(id));
+  const unreached = ({ graph, tests }: Side, ids: Iterable<string>) => {
+    const reached = reachedFrom(graph, [...tests.values()]);
+    return [...ids].filter((id) => {
+      const entity = graph.node(id)?.entity;
+      return entity && entity.layer !== 'test' && entity.kind !== 'package' && !reached.has(id);
+    });
+  };
+  return [
+    ...unreached(head, new Set([...head.relevant.keys(), ...inHead])),
+    ...unreached(base, inBase),
+  ].sort(compare);
+}
 
 /**
  * The change of a test file as a reason, by its first changed entity: an entity of the file where
  * impact starts. The file was added when its own entity was.
  */
-function ownChange(
-  graph: DependencyGraph,
-  testPath: string,
-  relevant: ReadonlyMap<string, Relevant>,
-): OwnChange[] {
+function ownChange({ revision, graph, relevant }: Side, testPath: string): OwnChange[] {
   const changed = graph.inFile(testPath).flatMap((entity) => {
     const cause = relevant.get(entity.id)?.cause;
     return cause && 'changeKind' in cause ? [{ entity, changeKind: cause.changeKind }] : [];
@@ -94,6 +163,7 @@ function ownChange(
       distance: 0,
       status: 'resolved',
       entityId: first.entity.id,
+      revision,
       changeKind: added ? 'added' : 'modified',
     },
   ];
@@ -111,36 +181,42 @@ function whyEmpty(testFiles: number): ReportLimitation {
 
 /**
  * The tests of head that use changed or affected code or were changed, best first, and what no test
- * reaches.
+ * reaches. Base and head are walked apart, so nothing joins links of both.
  */
 export function recommendTests(input: ImpactInput, impacts: readonly Impact[]): TestResult {
-  const { head, changes } = input;
+  const { changes, diff } = input;
   if (changes.changedEntities.length === 0) {
     return { testMappings: [], testRecommendations: [], entitiesWithoutTests: [], limitations: [] };
   }
-  const graph = buildGraph(head.index);
-  const relevant = relevantIn(graph, input, impacts);
-  const testPaths = head.testFiles.map(({ path }) => path);
-
-  const uses = testPaths.flatMap((testPath) =>
-    linksOf(graph, testPath).flatMap((link): Use[] => {
-      const { entityId, between } = link;
-      const found = relevant.get(entityId);
-      if (!found) return [];
-      const status = found.inferred ? 'inferred' : link.status;
-      const distance = found.distance + between;
-      return [{ testPath, distance, status, entityId, link, cause: found.cause }];
-    }),
+  const testPaths = new Set(input.head.testFiles.map(({ path }) => path));
+  const renames = renamedPaths(diff.files);
+  const sideOf = (revision: Revision): Side => {
+    const graph = buildGraph(input[revision].index);
+    const tests = input[revision].testFiles
+      .map(({ path }): [string, string] => [
+        revision === 'base' ? (renames.get(path) ?? path) : path,
+        path,
+      ])
+      .filter(([inHead]) => testPaths.has(inHead));
+    const relevant = relevantIn(revision, graph, input, impacts);
+    return { revision, graph, relevant, tests: new Map(tests) };
+  };
+  const [base, head] = [sideOf('base'), sideOf('head')];
+  const headIds = new Map(
+    matchRevisions(input, changes).flatMap((pair): [string, string][] =>
+      pair.base && pair.head ? [[pair.base.id, pair.head.id]] : [],
+    ),
   );
+
+  const uses = usesOf(base, head, headIds);
   const reasons = [
     ...uses,
-    ...testPaths.flatMap((testPath) => ownChange(graph, testPath, relevant)),
+    ...[...testPaths].flatMap((testPath) => ownChange(head, testPath)),
   ].sort(compareReasons);
   // The first of each test is its best reason.
   const best = new Map<string, Use | OwnChange>();
   for (const each of reasons) if (!best.has(each.testPath)) best.set(each.testPath, each);
 
-  const reached = reachedFrom(graph, testPaths);
   return {
     testMappings: uses
       .map(
@@ -153,20 +229,15 @@ export function recommendTests(input: ImpactInput, impacts: readonly Impact[]): 
       )
       .sort((a, b) => compare(a.testPath, b.testPath) || compare(a.entityId, b.entityId)),
     testRecommendations: [...best.values()].flatMap((each, i) => {
-      const { testPath, distance, status, entityId } = each;
-      const entity = graph.node(entityId)?.entity;
+      const { testPath, distance, status, entityId, revision } = each;
+      const entity = { base, head }[revision].graph.node(entityId)?.entity;
       if (!entity) return [];
       const reason = each.link
-        ? reasonOf(each.link, entity, each.cause, status)
+        ? reasonOf(each.link, entity, each.cause, status, revision)
         : ownReason(each.changeKind);
       return { testPath, rank: i + 1, reason, distance, status, entityId };
     }),
-    entitiesWithoutTests: [...relevant.keys()]
-      .filter((id) => {
-        const entity = graph.node(id)?.entity;
-        return entity && entity.layer !== 'test' && entity.kind !== 'package' && !reached.has(id);
-      })
-      .sort(compare),
-    limitations: best.size === 0 ? [whyEmpty(testPaths.length)] : [],
+    entitiesWithoutTests: withoutTests(base, head, headIds),
+    limitations: best.size === 0 ? [whyEmpty(testPaths.size)] : [],
   };
 }
