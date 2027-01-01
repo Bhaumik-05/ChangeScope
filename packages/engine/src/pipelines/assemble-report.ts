@@ -19,16 +19,10 @@ import {
   sortCandidates,
 } from '../order.ts';
 import { scoreChanges } from '../score/factors.ts';
+import { recommendTests } from '../tests/recommend.ts';
 import { ENGINE_VERSION } from '../version.ts';
 import { checkOutput } from './check-output.ts';
 import { DANGLING_DEPENDENCY } from './stages.ts';
-
-/** Until F09 fills the lists of tests. */
-const TESTS_NOT_ANALYZED: ReportLimitation = {
-  code: 'TESTS_NOT_ANALYZED',
-  message:
-    'Test recommendation is not available yet, so an empty list does not mean that no tests are needed.',
-};
 
 /** Every entity that an impact names: itself, its causes and both ends of each step. */
 const idsOfImpact = ({ entityId, causedBy, evidencePath }: Impact) => [
@@ -109,7 +103,8 @@ function sortedLimitations(limitations: readonly ReportLimitation[]): ReportLimi
 }
 
 /**
- * Puts what changed, what it affects, the scores and what could not be done in one report (FR-22).
+ * Puts what changed, what it affects, the tests to run, the scores and what could not be done in one
+ * report (FR-22, FR-25).
  * It holds no source text. A result that does not match the contract is `INVALID_STAGE_OUTPUT`.
  */
 export function assembleReport(
@@ -121,6 +116,12 @@ export function assembleReport(
   const impactIds = (revision: Impact['revision']) =>
     impacts.filter((impact) => impact.revision === revision).flatMap(idsOfImpact);
   const unresolved = unresolvedOf(head.index);
+  const { limitations: testLimitations, ...tests } = recommendTests(input, impacts);
+  // The ID of a recommendation is that of one of the mappings.
+  const testIds = [
+    ...tests.testMappings.map(({ entityId }) => entityId),
+    ...tests.entitiesWithoutTests,
+  ];
 
   const candidate: AnalysisReport = {
     ...revisions,
@@ -132,6 +133,7 @@ export function assembleReport(
     headEntities: entitiesOf(head.index, [
       ...changedEntities.map(({ headId }) => headId),
       ...impactIds('head'),
+      ...testIds,
       ...unresolved.references.flatMap((each) => [each.sourceId, ...each.candidateTargetIds]),
     ]),
     unresolvedReferences: unresolved.references,
@@ -140,12 +142,10 @@ export function assembleReport(
       .sort(compareChanges),
     impacts: [...impacts].sort(compareImpacts),
     testFiles: [...head.testFiles].sort((a, b) => compare(a.path, b.path)),
-    testMappings: [],
-    testRecommendations: [],
-    entitiesWithoutTests: [],
+    ...tests,
     ...scoreChanges(input, affected),
     limitations: sortedLimitations([
-      TESTS_NOT_ANALYZED,
+      ...testLimitations,
       ...diff.limitations,
       ...changes.limitations,
       ...diagnosticsOf(base.index, head.index),

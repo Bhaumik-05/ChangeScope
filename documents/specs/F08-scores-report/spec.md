@@ -83,7 +83,7 @@ The weights and divisors are kept in one file. A change to one of them, or to a 
 | `changedEntities`, `impacts` | Those of F06 and F07. F08 sorts them itself, in the order that F06 and F07 define, whatever the order of its input. |
 | `unresolvedReferences` | **All of the head index**, without `expression`. F08 sorts them and their candidates itself in the order of F05, before `expression` is dropped. Those of base are not listed; F07's `POSSIBLE_DEPENDENTS_NOT_FOLLOWED` covers both revisions. |
 | `baseEntities`, `headEntities` | See "Entities" |
-| `testFiles`, `testMappings`, `testRecommendations` | Empty until F09 ships, with the limitation `TESTS_NOT_ANALYZED` |
+| `testFiles`, `testMappings`, `testRecommendations`, `entitiesWithoutTests` | Filled by F09, see its spec |
 | `structuralImpactScore`, `heuristicRiskScore`, `scoreFactors` | See above |
 | `limitations` | See "Limitations" |
 
@@ -101,11 +101,9 @@ Each list is sorted by ID. `signature` is left out (NFR-02). F05 does not check 
 | --- | --- |
 | Diagnostics of an index | That revision. An entry with equal code, message, path and range in both is listed once, with `base` and `head`. |
 | F07 | The revision it is about |
-| F02's diff, F06, `TESTS_NOT_ANALYZED` | Absent: it is about the comparison |
+| F02's diff, F06, and `NO_TEST_FILES` and `NO_MATCHING_TEST` of F09 | Absent: it is about the comparison |
 
 Entries that are equal in every field are listed once. The order is that of F05's diagnostics; between entries that are equal there, absent `revisions` comes first, then `base`, then `head`.
-
-**`TESTS_NOT_ANALYZED`** has no path. It says that test recommendation is not available yet, so an empty list does not mean that no tests are needed. F09 removes it.
 
 ### Contract changes
 
@@ -137,7 +135,7 @@ Task T1, both rows in one small pull request of its own, merged before the other
 | `DEPENDENCY_CYCLE` | 0 | 0.00 | 0 | 0.00 |
 | **Heuristic risk** | | **23.74** | | **12.03** |
 
-In the real run `OrderSchema` is a `variable` with the detail kind `declaration`, so no interface counts until F11 makes the `schema`. The report then has 1 changed entity, 8 impacts, 5 base and 5 head entities, no unresolved reference, and `TESTS_NOT_ANALYZED` as its only limitation.
+In the real run `OrderSchema` is a `variable` with the detail kind `declaration`, so no interface counts until F11 makes the `schema`. The report then has 1 changed entity, 8 impacts, 5 base and 5 head entities, no unresolved reference and no limitation. F09 lists its tests.
 
 ## Changes to other specs
 
@@ -148,7 +146,7 @@ For those features, unless a row says otherwise.
 | F07 | Its limitations are handed over with the revision that each is about. Only this engine-internal type changes, and F08 makes the change. |
 | SRS §3.6 | The wording in decision 0006. Done on 2026-12-31. |
 | `contracts.md`, class diagram | The new fields, with the contract pull request |
-| F09 | Fills the three test lists and removes `TESTS_NOT_ANALYZED`. Updates AC2, AC18 and the text below the `mern-orders` table. The entities of its mappings are added by the rule in "Entities". |
+| F09 | Fills the lists of tests. It removed the limitation `TESTS_NOT_ANALYZED` and updated AC2, AC18 and the text below the `mern-orders` table. The entities of its mappings are added by the rule in "Entities". |
 | F10, F11 | Update the real run in "`mern-orders`". With both shipped it equals the hand-written graph. |
 | F12 | Uses the same cycle rule for feature F20. Decides itself how F13 to F16 and F19 count. |
 | F20, F21 | Show `value` beside the points. Say that the number of affected entities leaves out changed ones, so it can be lower than the list of impacts. |
@@ -170,7 +168,7 @@ For those features, unless a row says otherwise.
 Each one can be checked by a test. Never renumber them. No row of SRS §3.5 names FR-22; AC1 covers the worked example of §3.4.
 
 - **AC1** (FR-22, SRS §3.4) Given the hand-written `mern-orders` graphs with `OrderSchema` modified, then the eight factors and both scores are those of the left half of the table in "`mern-orders`".
-- **AC2** (FR-22) Given the real `mern-orders` repository, then the factors and scores are those of the right half, and the report has the counts and the one limitation listed below the table.
+- **AC2** (FR-22) Given the real `mern-orders` repository, then the factors and scores are those of the right half, and the report has the counts listed below the table and no limitation.
 - **AC3** (FR-22, SRS §3.6) Given a value below and at each divisor, and above it for the five factors that can exceed it (not `LAYERS_REACHED`, `STRUCTURAL_IMPACT` and `DEPENDENCY_CYCLE`), then the contribution is in proportion below it and the maximum at and above it. Given 80 counted entities, then `value` is 80 and the contribution is 35. Given every factor at or above its divisor, then both scores are exactly 100.
 - **AC4** (FR-22, decision 0006, must not) Given 30 added functions that call each other in a chain and that nothing else uses, then `AFFECTED_ENTITIES`, `DIRECT_DEPENDENTS` and `IMPACT_DISTANCE` are 0, although the report lists their impacts. Given one unchanged function that calls the first of them, then the values are 1, 1 and 1. Given a file that was only renamed, that imports a changed file and that nothing imports, then the values are 1, 1 and 1. Given an edit to `render` of a class component that a page renders, then only the page counts, not the component.
 - **AC5** (FR-22) Given a hand-written graph with a changed function and the unchanged callers `a` and `b` in base and `b` and `c` in head, then `DIRECT_DEPENDENTS` is 3. Given `a` and `c` as changed entities, then it is 1. A caller with two links to it counts once. A caller in a test file and one that was changed itself do not count. Given two changed functions with 2 and 3 callers of their own, then the value is 3.
@@ -186,7 +184,7 @@ Each one can be checked by a test. Never renumber them. No row of SRS §3.5 name
 - **AC15** (NFR-06) Given a report with changes, impacts in both revisions and an unresolved reference with two candidates, then no ID that appears anywhere in the report, those of path steps, causes, callers and candidates included, is missing from `baseEntities` (base IDs) or `headEntities` (head IDs). An entity that the report does not refer to is in neither. The lists are sorted by ID. Given a candidate that has no entity in the index, then it is left out and `DANGLING_DEPENDENCY` is given.
 - **AC16** (FR-22, NFR-06) Given a renamed file that a head file still imports by its old path, then the report lists that unresolved reference. Given an unresolved reference that exists in base only, then the report does not list it.
 - **AC17** (NFR-06) Given a file with a syntax error in base only, one with the same error at the same place in both, a changed `package.json` and an impact cut in head only, then the first limitation has `revisions` `base`, the second is listed once with `base` and `head`, `CONFIG_CHANGED` has none and the limit has `head`.
-- **AC18** (NFR-06) Given any comparison before F09 ships, then the three test lists are empty and there is one `TESTS_NOT_ANALYZED`, whose message says that test recommendation is not available.
+- **AC18** (NFR-06) Replaced by F09 AC18: an empty list of tests is explained by `NO_TEST_FILES` or `NO_MATCHING_TEST` when something changed.
 - **AC19** (FR-22, NFR-06) Given base equal to head, and a comparison where only comments changed, then there is no changed entity and no impact, both scores are 0 and all eight factors are 0. Given an edit to a `.vue` file only, then the scores are 0 and `CHANGE_NOT_FULLY_ANALYZED` is in the report.
 - **AC20** (NFR-02) Given a marker string in the comments, string literals that are not part of an entity's name, parameter defaults and unresolved expressions of changed and affected code, then it appears nowhere in the report, and no entity has a `signature`.
 - **AC21** (NFR-04) Given two runs on the same revisions, then the reports are byte-identical as JSON. Given the same comparison with every input list in another order, then so is the report. Given a base branch with a commit that head lacks, then `requestedBaseSha` and `effectiveBaseSha` differ, and that commit's change is not in the report.

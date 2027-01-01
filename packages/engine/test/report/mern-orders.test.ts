@@ -9,16 +9,6 @@ import { reportOf, reportOfInput } from './helpers.ts';
 // F08 T4: a report from end to end (AC2, AC13, AC18). The expected numbers are those of the
 // "mern-orders" table of the spec and the text below it, both worked out by hand.
 
-const notAnalyzed = {
-  code: 'TESTS_NOT_ANALYZED',
-  message: expect.stringMatching(/test recommendation is not available/i),
-};
-const noTests = {
-  testMappings: [],
-  testRecommendations: [],
-  entitiesWithoutTests: [],
-};
-
 it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async () => {
   const fixture = fileURLToPath(new URL('../../../../fixtures/mern-orders/', import.meta.url));
   const repo = buildFixtureRepo(fixture);
@@ -65,26 +55,22 @@ it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async 
       entities.map((key) => `${repo.headSha}:${key}`),
     );
     expect(report.unresolvedReferences).toEqual([]);
-    expect(report).toMatchObject(noTests);
-    // F09 AC2: both import `vitest`.
-    expect(report.testFiles).toEqual([
-      { path: 'client/test/Checkout.test.tsx', framework: 'vitest', package: 'client' },
-      { path: 'server/test/orders.test.ts', framework: 'vitest', package: 'server' },
-    ]);
-    expect(report.limitations).toEqual([notAnalyzed]);
+    // The lists of tests are in tests/mern-orders.test.ts (F09 AC2).
+    expect(report.limitations).toEqual([]);
   } finally {
     repo.remove();
   }
 });
 
 describe('a report of graphs written by hand', () => {
-  it('says that tests are not analyzed when nothing changed too (AC13, AC18)', () => {
+  it('explains a missing recommendation only when something changed (AC13, AC18)', () => {
     for (const changed of [[], ['s']]) {
       const report = reportOfInput(linked(['user -> s'], changed));
 
       expect(report.changedEntities).toHaveLength(changed.length);
-      expect(report).toMatchObject(noTests);
-      expect(report.limitations).toEqual([notAnalyzed]);
+      expect(report.limitations.map(({ code }) => code)).toEqual(
+        changed.length === 0 ? [] : ['NO_TEST_FILES'],
+      );
     }
   });
 

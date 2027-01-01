@@ -27,7 +27,8 @@ function withDiagnostics(input: ImpactInput, inBase: Limitation[], inHead: Limit
   };
 }
 
-const notAnalyzed = expect.objectContaining({ code: 'TESTS_NOT_ANALYZED' });
+/** None of these comparisons has a test file (F09). */
+const noTestFiles = expect.objectContaining({ code: 'NO_TEST_FILES' });
 const plain = linked(['user -> changed', 'page -> user', 'apart -> lone'], ['changed']);
 
 describe('the revisions of a limitation (AC17)', () => {
@@ -42,7 +43,7 @@ describe('the revisions of a limitation (AC17)', () => {
     );
 
     expect(report.limitations).toEqual([
-      notAnalyzed,
+      noTestFiles,
       { ...syntaxError(1), revisions: ['base', 'head'] },
       { ...syntaxError(2), revisions: ['base'] },
       { ...syntaxError(3), revisions: ['head'] },
@@ -59,7 +60,7 @@ describe('the revisions of a limitation (AC17)', () => {
     });
 
     expect(report.limitations).toEqual([
-      notAnalyzed,
+      noTestFiles,
       syntaxError(1),
       { ...syntaxError(1), revisions: ['base'] },
     ]);
@@ -95,7 +96,7 @@ describe('the revisions of a limitation (AC17)', () => {
         report.limitations.map(({ code, path, revisions }) => [code, path, revisions]),
       ).toEqual([
         ['IMPACT_DEPTH_LIMIT', undefined, ['head']],
-        ['TESTS_NOT_ANALYZED', undefined, undefined],
+        ['NO_TEST_FILES', undefined, undefined],
         ['PARSE_ERROR', 'both.js', ['base', 'head']],
         ['CHANGE_NOT_FULLY_ANALYZED', 'fixed.js', undefined],
         ['PARSE_ERROR', 'fixed.js', ['base']],
@@ -147,7 +148,7 @@ describe('the scores (AC14)', () => {
     expect(report.limitations).toEqual([
       expect.objectContaining({ code, revisions: ['base'] }),
       expect.objectContaining({ code, revisions: ['head'] }),
-      notAnalyzed,
+      noTestFiles,
     ]);
   });
 });
