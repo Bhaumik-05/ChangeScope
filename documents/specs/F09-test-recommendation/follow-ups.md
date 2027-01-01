@@ -7,6 +7,7 @@ make it. The first one leaves a criterion unmet.
 
 ### 1. AC12 fails when the edit of a test file only deletes code
 
+- **Priority:** fix first, in one small spec change after F09 ships.
 - **Effect:** the edited test is not recommended, and the report can say `NO_MATCHING_TEST`.
 - **Reproduce:** in base, `a.test.js` has `function unused() { return 1; }` before its tests. Head
   deletes that line only. Expected by AC12 and the edge case "Only a test file was edited": the test at
@@ -18,6 +19,8 @@ make it. The first one leaves a criterion unmet.
 
 ### 2. A `vite.config.*` is ignored beside a `vitest.config.e2e.*`
 
+- **Priority:** fix first, in one small spec change after F09 ships.
+- **Gives wrong results without a warning.**
 - **Effect:** the unit tests of such a project can be missing, without a limitation.
 - **Reproduce:** `vite.config.ts` with `test.include: ['unit/*.js']` beside `vitest.config.e2e.ts` with
   `test.include: ['e2e/*.js']`. `vitest list` finds `unit/a.js`; the engine finds only the file in `e2e`.
@@ -25,6 +28,8 @@ make it. The first one leaves a criterion unmet.
 
 ### 3. `test.root` of Vitest is not read
 
+- **Priority:** fix first, in one small spec change after F09 ships.
+- **Gives wrong results without a warning.**
 - **Effect:** files outside that folder are listed as tests and can be recommended, without a limitation.
 - **Reproduce:** `export default { test: { root: 'app' } }` with `a.test.js` and `app/b.test.js`. Vitest
   5.1.2 finds only the second; the engine finds both.
@@ -32,6 +37,7 @@ make it. The first one leaves a criterion unmet.
 
 ### 4. `testMatch: []` names no file, but switches the filter off in Jest
 
+- **Priority:** fix first, in one small spec change after F09 ships.
 - **Effect:** no test file is found, without a limitation. Jest 30.5.2 takes every script file.
 - **Suggested fix:** give `TEST_CONFIG_NOT_READ` and use the defaults. Doing as Jest does would give
   every source file the role `test` and hide it from the impact.
