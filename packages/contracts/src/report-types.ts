@@ -108,6 +108,8 @@ export const TestRecommendationSchema = z.strictObject({
   reason: nonEmpty,
   distance: z.int().min(0),
   status: ResolutionStatusSchema,
+  /** The entity of the best reason, in its revision. For a changed test file, one of its own. */
+  entityId: nonEmpty,
 });
 export type TestRecommendation = z.infer<typeof TestRecommendationSchema>;
 
@@ -151,6 +153,8 @@ export const AnalysisReportSchema = z.strictObject({
   testFiles: z.array(TestFileSchema),
   testMappings: z.array(TestMappingSchema),
   testRecommendations: z.array(TestRecommendationSchema),
+  /** IDs of the changed and affected entities with no known test, which does not mean untested. */
+  entitiesWithoutTests: z.array(nonEmpty),
   structuralImpactScore: score,
   heuristicRiskScore: score,
   scoreFactors: z.array(ScoreFactorSchema),

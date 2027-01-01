@@ -142,6 +142,7 @@ export function assembleReport(
     testFiles: [],
     testMappings: [],
     testRecommendations: [],
+    entitiesWithoutTests: [],
     ...scoreChanges(input, affected),
     limitations: sortedLimitations([
       TESTS_NOT_ANALYZED,

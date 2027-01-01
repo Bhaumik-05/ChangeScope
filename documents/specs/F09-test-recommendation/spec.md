@@ -1,6 +1,6 @@
 # F09 — Test recommendation
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, dhruvrajsinh9765, 2027-01-01 (typed on the computer of Raj Mevawala)
 Approved: plan, Raj Mevawala, 2027-01-01
 **Requirements:** FR-23, FR-24, FR-25. Touches NFR-01, NFR-02, NFR-03, NFR-04, NFR-06.

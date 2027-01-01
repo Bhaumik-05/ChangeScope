@@ -100,6 +100,7 @@ const recommendation = {
   reason: 'Imports an impacted entity',
   distance: 1,
   status: 'resolved',
+  entityId: endpoint.id,
 };
 
 const factor = {
@@ -130,6 +131,7 @@ const report = {
   testFiles: [testFile],
   testMappings: [mapping],
   testRecommendations: [recommendation],
+  entitiesWithoutTests: [entity.id],
   structuralImpactScore: 42,
   heuristicRiskScore: 30,
   scoreFactors: [factor],
@@ -245,6 +247,34 @@ describe('F08 AC23 score factors and limitations of a report', () => {
     expect(accepts('limitations', plain)).toBe(true);
     expect(LimitationSchema.safeParse(plain).success).toBe(true);
     expect(LimitationSchema.safeParse(limitation).success).toBe(false);
+  });
+});
+
+describe('F09 AC23 tests of a report', () => {
+  it('rejects a report without entitiesWithoutTests, and accepts an empty list', () => {
+    const { entitiesWithoutTests: _removed, ...rest } = report;
+    expect(AnalysisReportSchema.safeParse(rest).success).toBe(false);
+    expect(AnalysisReportSchema.safeParse({ ...rest, entitiesWithoutTests: [] }).success).toBe(
+      true,
+    );
+  });
+
+  it('accepts only entity IDs in entitiesWithoutTests', () => {
+    for (const entitiesWithoutTests of [[''], [entity], entity.id]) {
+      expect(AnalysisReportSchema.safeParse({ ...report, entitiesWithoutTests }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('rejects a recommendation without entityId, alone and in a report', () => {
+    const { entityId: _removed, ...rest } = recommendation;
+    for (const sample of [rest, { ...rest, entityId: '' }]) {
+      expect(TestRecommendationSchema.safeParse(sample).success).toBe(false);
+      expect(
+        AnalysisReportSchema.safeParse({ ...report, testRecommendations: [sample] }).success,
+      ).toBe(false);
+    }
   });
 });
 
