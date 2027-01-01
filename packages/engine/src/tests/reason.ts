@@ -25,6 +25,9 @@ function whyOf(cause: Cause): string {
   return `depends on the changed ${nameOf(first)}${more} at distance ${distance}`;
 }
 
+/** For a test file that was changed itself. */
+export const ownReason = (changeKind: ChangeKind) => `The test file itself was ${changeKind}.`;
+
 export function reasonOf(
   { between, last }: TestLink,
   entity: Entity,

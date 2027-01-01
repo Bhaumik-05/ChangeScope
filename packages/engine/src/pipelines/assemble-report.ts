@@ -117,7 +117,7 @@ export function assembleReport(
     impacts.filter((impact) => impact.revision === revision).flatMap(idsOfImpact);
   const unresolved = unresolvedOf(head.index);
   const { limitations: testLimitations, ...tests } = recommendTests(input, impacts);
-  // The ID of a recommendation is that of one of the mappings.
+  // The ID of a recommendation is that of a mapping or of a changed entity.
   const testIds = [
     ...tests.testMappings.map(({ entityId }) => entityId),
     ...tests.entitiesWithoutTests,
