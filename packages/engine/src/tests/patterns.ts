@@ -6,8 +6,18 @@ import { type AST, RegExpParser } from '@eslint-community/regexpp';
 
 export type PathMatcher = (path: string) => boolean;
 
-/** More states than this are refused, and as many characters. */
-export const MAX_STATES = 5_000;
+/**
+ * The size that all patterns matched against one file may have together, and the most characters of
+ * one. The size is the number of ways from one state to another, because each can cost time.
+ */
+const MAX_SIZE = 5_000;
+
+/** What is left of the size. Patterns that are compiled with the same budget share it. */
+export interface Budget {
+  left: number;
+}
+export const newBudget = (): Budget => ({ left: MAX_SIZE });
+
 /** Groups inside groups. The limit keeps reading a pattern within the stack of every computer. */
 const MAX_DEPTH = 100;
 
@@ -27,7 +37,7 @@ function isTooDeep(source: string): boolean {
 }
 
 /** Whether a pattern or glob, as it is in the configuration, is refused before it is read. */
-export const isTooLarge = (source: string) => source.length > MAX_STATES || isTooDeep(source);
+export const isTooLarge = (source: string) => source.length > MAX_SIZE || isTooDeep(source);
 
 type Interval = readonly [from: number, to: number];
 
@@ -139,15 +149,22 @@ class Builder {
   readonly classes: Interval[][] = [];
   readonly conditions: Condition[] = [];
   readonly #classIds = new Map<string, number>();
+  readonly #budget: Budget;
 
-  state(): number {
-    if (this.incoming.length >= MAX_STATES) throw new Refused();
+  constructor(budget: Budget) {
+    this.#budget = budget;
+  }
+
+  /** A state with `ways` ways out of it. One with none counts as one. */
+  state(ways = 1): number {
+    this.#budget.left -= Math.max(ways, 1);
+    if (this.#budget.left < 0) throw new Refused();
     return this.incoming.push({ free: [], over: [] }) - 1;
   }
 
   /** A state from which each of `targets` is reached without reading. */
   fork(...targets: number[]): number {
-    const from = this.state();
+    const from = this.state(targets.length);
     for (const target of targets) this.#into(target).free.push({ from });
     return from;
   }
@@ -213,7 +230,9 @@ class Builder {
   #repeat({ element, min, max }: AST.Quantifier, next: number): number {
     let after = next;
     if (max === Number.POSITIVE_INFINITY) {
-      after = this.fork(next);
+      // The way into the element is the second one.
+      after = this.state(2);
+      this.#into(next).free.push({ from: after });
       this.#into(this.#element(element, after)).free.push({ from: after });
     } else {
       for (let i = min; i < max; i += 1) after = this.fork(this.#element(element, after), next);
@@ -227,8 +246,45 @@ class Builder {
 const isWordAt = (text: string, at: number) =>
   at >= 0 && at < text.length && includes(wordUnits, text.charCodeAt(at));
 
+/** The ways into the states, each list in one array, because reading a text is a tight loop. */
+interface Ways {
+  classes: Interval[][];
+  conditions: Condition[];
+  /** The ways into state `s` are those from `freeStart[s]` up to `freeStart[s + 1]`. */
+  freeStart: Int32Array;
+  freeFrom: Int32Array;
+  /** -1 for a way without a condition. */
+  freeCondition: Int32Array;
+  overStart: Int32Array;
+  overFrom: Int32Array;
+  overUnits: Int32Array;
+}
+
+function waysOf({ incoming, classes, conditions }: Builder): Ways {
+  const startsOf = (lengths: number[]) => {
+    const starts = new Int32Array(lengths.length + 1);
+    for (const [i, length] of lengths.entries()) starts[i + 1] = (starts[i] ?? 0) + length;
+    return starts;
+  };
+  const free = incoming.flatMap((into) => into.free);
+  const over = incoming.flatMap((into) => into.over);
+  return {
+    classes,
+    conditions,
+    freeStart: startsOf(incoming.map((into) => into.free.length)),
+    freeFrom: Int32Array.from(free, ({ from }) => from),
+    freeCondition: Int32Array.from(free, ({ condition }) => condition ?? -1),
+    overStart: startsOf(incoming.map((into) => into.over.length)),
+    overFrom: Int32Array.from(over, ({ from }) => from),
+    overUnits: Int32Array.from(over, ({ units }) => units),
+  };
+}
+
 /** What is noted while one text is read. Machines share it, because none has a state of another. */
 interface Notes {
+  /** The states that are alive at a place, and those at the place behind it. */
+  alive: Int32Array;
+  next: Int32Array;
   /** The place where each state was last alive. */
   aliveAt: Int32Array;
   /** The place where each class was last asked for, and whether it has the code unit there. */
@@ -242,12 +298,15 @@ interface Notes {
  * every place where a match or a lookahead can start.
  */
 function readBackwards(
-  { incoming, classes, conditions }: Builder,
+  ways: Ways,
   { start, accept }: Machine,
   text: string,
   lookaheads: ReadonlyMap<Machine, Uint8Array>,
-  { aliveAt, askedAt, answers }: Notes,
+  notes: Notes,
 ): Uint8Array {
+  const { classes, conditions, freeStart, freeFrom, freeCondition } = ways;
+  const { overStart, overFrom, overUnits } = ways;
+  const { aliveAt, askedAt, answers } = notes;
   const matches = new Uint8Array(text.length + 1);
   const holds = (condition: Condition, at: number): boolean => {
     if (condition.kind === 'start') return at === 0;
@@ -259,31 +318,41 @@ function readBackwards(
     return found !== condition.negate;
   };
 
-  let alive: number[] = [];
+  let { alive, next } = notes;
+  let count = 0;
   for (let at = text.length; at >= 0; at -= 1) {
-    const next = alive;
-    alive = [];
-    const reach = (state: number) => {
-      if (aliveAt[state] === at) return;
-      aliveAt[state] = at;
-      alive.push(state);
-    };
-    reach(accept);
+    [alive, next] = [next, alive];
+    const behind = count;
+    aliveAt[accept] = at;
+    alive[0] = accept;
+    count = 1;
     // None is alive behind the end of the text.
     const unit = text.charCodeAt(at);
-    for (const state of next) {
-      for (const { from, units } of incoming[state]?.over ?? []) {
+    for (let i = 0; i < behind; i += 1) {
+      const state = next[i] as number;
+      for (let way = overStart[state] as number; way < (overStart[state + 1] as number); way += 1) {
+        const from = overFrom[way] as number;
+        if (aliveAt[from] === at) continue;
+        const units = overUnits[way] as number;
         if (askedAt[units] !== at) {
           askedAt[units] = at;
           answers[units] = includes(classes[units] ?? [], unit) ? 1 : 0;
         }
-        if (answers[units] === 1) reach(from);
+        if (answers[units] === 0) continue;
+        aliveAt[from] = at;
+        alive[count++] = from;
       }
     }
     // The list grows while it is read.
-    for (const state of alive) {
-      for (const { from, condition } of incoming[state]?.free ?? []) {
-        if (condition === undefined || holds(conditions[condition] as Condition, at)) reach(from);
+    for (let i = 0; i < count; i += 1) {
+      const state = alive[i] as number;
+      for (let way = freeStart[state] as number; way < (freeStart[state + 1] as number); way += 1) {
+        const from = freeFrom[way] as number;
+        if (aliveAt[from] === at) continue;
+        const condition = freeCondition[way] as number;
+        if (condition >= 0 && !holds(conditions[condition] as Condition, at)) continue;
+        aliveAt[from] = at;
+        alive[count++] = from;
       }
     }
     if (aliveAt[start] === at) matches[at] = 1;
@@ -306,14 +375,14 @@ function repeatsInside(node: AST.Element, isInside = false): boolean {
 /**
  * A matcher for the source of a regular expression without flags, which may match anywhere in the
  * text. `undefined` when it is not valid or is refused. `isFromGlob` is for what `picomatch` made: it
- * may nest repetitions, and it is longer than the glob, so only its states are limited.
+ * may nest repetitions, and it is longer than the glob, so only its size is limited.
  */
 export function compileRegExp(
   source: string,
-  { isFromGlob = false }: { isFromGlob?: boolean } = {},
+  { isFromGlob = false, budget = newBudget() }: { isFromGlob?: boolean; budget?: Budget } = {},
 ): PathMatcher | undefined {
   if (isFromGlob ? isTooDeep(source) : isTooLarge(source)) return undefined;
-  const builder = new Builder();
+  const builder = new Builder(budget);
   let whole: Machine;
   try {
     const { alternatives } = new RegExpParser({ ecmaVersion: 2025 }).parsePattern(source);
@@ -324,17 +393,20 @@ export function compileRegExp(
     return undefined;
   }
   // An inner lookahead is made, and so read, before the one that holds it.
+  const ways = waysOf(builder);
   const inner = builder.conditions.flatMap((each) => (each.kind === 'ahead' ? [each.machine] : []));
   return (text) => {
     const lookaheads = new Map<Machine, Uint8Array>();
     const notes: Notes = {
+      alive: new Int32Array(builder.incoming.length),
+      next: new Int32Array(builder.incoming.length),
       aliveAt: new Int32Array(builder.incoming.length).fill(-1),
       askedAt: new Int32Array(builder.classes.length).fill(-1),
       answers: new Uint8Array(builder.classes.length),
     };
     for (const machine of inner) {
-      lookaheads.set(machine, readBackwards(builder, machine, text, lookaheads, notes));
+      lookaheads.set(machine, readBackwards(ways, machine, text, lookaheads, notes));
     }
-    return readBackwards(builder, whole, text, lookaheads, notes).includes(1);
+    return readBackwards(ways, whole, text, lookaheads, notes).includes(1);
   };
 }

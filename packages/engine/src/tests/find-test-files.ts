@@ -3,6 +3,7 @@ import type { Limitation, TestFile } from '@cs/contracts';
 import { compare, fileName, folderOf, testConfigKind } from '../git/paths.ts';
 import type { Parsers } from '../parse/grammars.ts';
 import { applyConfig, type Configured } from './configured.ts';
+import { type Budget, newBudget } from './patterns.ts';
 import { type ReadConfig, readConfigText, readJestKey, unread } from './read-config.ts';
 
 export type Framework = 'jest' | 'vitest';
@@ -36,6 +37,8 @@ interface Setup {
   mocha: boolean;
   /** Of each framework, the configurations in the folder. Matching one is enough. */
   configs: Record<Framework, Configured[]>;
+  /** What the patterns of these configurations may still cost. */
+  budgets: Record<Framework, Budget>;
 }
 
 // The patterns are our own constants. Those of a repository never become a `RegExp` (NFR-03).
@@ -67,19 +70,23 @@ function readSetups(
       underSrc: false,
       mocha: false,
       configs: { jest: [], vitest: [] },
+      budgets: { jest: newBudget(), vitest: newBudget() },
     };
     setups.set(folder, setup);
     return setup;
   };
   const add = (path: string, framework: Framework, config: ReadConfig) => {
     const folder = folderOf(path);
-    const configured = applyConfig(config, folder, framework);
+    const configured = applyConfig(config, folder, framework, setupOf(folder).budgets[framework]);
     setupOf(folder).frameworks.add(framework);
     setupOf(folder).configs[framework].push(configured);
     if (!configured.isComplete) notRead.push(path);
   };
 
-  const kinds = files.map((file) => ({ ...file, kind: testConfigKind(fileName(file.path)) }));
+  // In a fixed order, because the first ones take from the budget first.
+  const kinds = files
+    .map((file) => ({ ...file, kind: testConfigKind(fileName(file.path)) }))
+    .sort((a, b) => compare(a.path, b.path));
   const withVitest = new Set(
     kinds.filter(({ kind }) => kind === 'vitest').map(({ path }) => folderOf(path)),
   );

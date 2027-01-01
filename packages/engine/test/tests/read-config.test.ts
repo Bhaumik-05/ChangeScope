@@ -147,3 +147,51 @@ describe('what cannot be read (AC6)', () => {
     });
   });
 });
+
+describe('code that looks like a form that is read', () => {
+  it.each([
+    [
+      'the export in brackets',
+      "module.exports = { testRegex: 'a' };\nmodule['exports'].testRegex = 'b';",
+    ],
+    [
+      'a `defineConfig` of its own',
+      "const defineConfig = (c) => ({ ...c, testRegex: 'b' });\nmodule.exports = defineConfig({ testRegex: 'a' });",
+    ],
+    [
+      'a function of that name',
+      "function defineConfig() { return {}; }\nmodule.exports = defineConfig({ testRegex: 'a' });",
+    ],
+  ])('reads nothing from %s', (_name, text) => {
+    expect(read('jest.config.js', text)).toEqual({ isComplete: false });
+  });
+
+  it('takes `defineConfig` from a package', () => {
+    const text =
+      "const { defineConfig } = require('x');\nmodule.exports = defineConfig({ testRegex: 'a' });";
+    expect(read('jest.config.js', text)).toEqual({ testRegex: ['a'], isComplete: true });
+  });
+
+  it('decodes an escape by its exact letter, also in a key', () => {
+    const text =
+      "module.exports = { testRegex: '\\U0041\\X41\\u0041\\x41', 'test\\x4datch': ['a'] };";
+    expect(read('jest.config.js', text)).toEqual({
+      testRegex: ['U0041X41AA'],
+      testMatch: ['a'],
+      isComplete: true,
+    });
+  });
+
+  it.each(["__proto__: { testMatch: ['a'] }", "'__proto__': base", "test\\u004datch: ['a']"])(
+    'does not take the object for complete with %s',
+    (part) => {
+      const { isComplete } = read('jest.config.js', `module.exports = { ${part} };`);
+      expect(isComplete).toBe(false);
+    },
+  );
+
+  it('reads a long chain of names in a short time', () => {
+    const text = `module.exports${'.a'.repeat(20_000)} = 1;`;
+    expect(read('jest.config.js', text)).toEqual({ isComplete: false });
+  });
+});

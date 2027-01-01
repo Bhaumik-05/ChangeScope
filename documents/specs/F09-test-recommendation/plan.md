@@ -5,7 +5,7 @@
 - **Finding runs inside the snapshot stage.** `readSnapshot` reads the modules of every script first, then calls `findTestFiles`, then gives the roles. The role is needed before parsing, because it becomes the layer. The result goes through `SnapshotResult.testFiles` and `IndexedRevision.testFiles`, and the limitations join the diagnostics of the index. The index contract does not change.
 - **Linking walks forward from each test file**, breadth first over the graph of one revision, and goes on only through test code. All entities of the file start together, so links inside the file cost nothing. For each entity reached it keeps the best resolved chain and the best chain of any status, because a later inferred link can change which one wins. Parallel links between the same two entities are first reduced to one, in F07's order.
 - **`recommendTests(input, impact)`** makes the mappings, ranks, reasons, `entitiesWithoutTests` and limitations. `assembleReport` calls it as it calls `scoreChanges`, so its signature stays. Entities are matched between base and head by the code that F07 uses, moved to a shared function.
-- **Patterns of the analyzed repository never reach `RegExp`.** `picomatch`, the library of Jest 30 and Vitest 5, turns a glob into a regular expression. `@eslint-community/regexpp` parses that, or a `testRegex`, and a small state machine of ours matches it. It visits each state once for each character, so no pattern can be slow. The default patterns are our own constants and use `RegExp`.
+- **Patterns of the analyzed repository never reach `RegExp`.** `picomatch`, the library of Jest 30 and Vitest 5, turns a glob into a regular expression. `@eslint-community/regexpp` parses that, or a `testRegex`, and a small state machine of ours matches it. It visits each state once for each character, and the size of all patterns together is limited, so none can be slow. The default patterns are our own constants and use `RegExp`.
 - **Configurations are read with Tree-sitter**, as the source files are.
 
 **Rejected:**
@@ -63,7 +63,7 @@ Between T2 and T9 a configuration is ignored without a limitation. This holds on
 ## Choices that fill gaps in the spec (approving the plan approves them)
 
 - **Repetition inside repetition** is refused in `testRegex` and `testPathIgnorePatterns`, as AC7 asks, but not in a glob. Real projects copy `**/+(*.)+(spec|test).+(ts|js)?(x)` from the documentation of their tools, and our matcher is not slow on it.
-- Also refused, each from its text alone: lookbehind, a back reference, and a pattern of more than 5,000 states, such as `((a{50}){50}){50}`.
+- Also refused, each from its text alone: lookbehind, a back reference, and patterns of a size of more than 5,000, such as `((a{50}){50}){50}`. Changed by the verification: the size counts the ways between states, not the states, and all configurations of one folder share it.
 - `as`, `satisfies`, a type annotation and parentheses around the exported object are read through, because they do nothing when run.
 - A Vitest pattern that starts with `../` is treated like a `dir` that leads out of the folder: `TEST_CONFIG_NOT_READ`.
 - A configuration that F02 skipped as oversized or over the file limit gives `TEST_CONFIG_NOT_READ`. One in `node_modules` or build output, or one that is a symlink, does not exist for F09.
@@ -78,12 +78,12 @@ Between T2 and T9 a configuration is ignored without a limitation. This holds on
 | --- | --- |
 | Does our reading of patterns choose the files that the tools choose? | Yes, for 25 files: 16 of 16 configurations with `jest --listTests` (30.5.2), and 12 of 12 with `vitest list --filesOnly` (5.1.2) |
 | Is the matcher equal to the libraries? | No difference in 440,000 comparisons with `picomatch`, 120,000 with `RegExp`, and 1,500 random Vitest pattern lists with `tinyglobby` |
-| Is it fast enough? | At most 70 ms for any pattern tried on a path of 4,096 characters. 10,000 files with the defaults of Jest: 1.3 s, which `RegExp` avoids for the defaults. |
+| Is it fast enough? | At most 70 ms for any pattern tried on a path of 4,096 characters. The verification found slower ones; see `follow-ups.md`. 10,000 files with the defaults of Jest: 1.3 s, which `RegExp` avoids for the defaults. |
 | Would a strict rule against nested repetition do for globs? | No. It refused two common globs, so globs are exempt. |
 | Which links does F04 give in test files? | Those that AC9 and AC11 expect: `IMPORTS`, `CALLS`, and `REFERENCES` with the rule `jsx` or `reference`, each with its range. Calls inside `test(…)` belong to the file. |
 | Real `mern-orders` | As in the spec: `app.ts`, own distance 4, one link, `resolved`, no entity without a test |
 | A real project: VRMS, 40 commits, 34 test files | 121 mappings in both revisions, 27 tests recommended. Linking took 19 ms of 19 s. |
-| A large project: GrowthBook, 1,183 test files | **Not measured.** The run was stopped after 175 s, with two other runs beside it. |
+| A large project: GrowthBook, 1,183 test files | The run was stopped after 175 s, with two other runs beside it. Measured by the verification: at most 1,609 mappings, 0.5 MB. See `follow-ups.md`. |
 
 Of the configurations looked at in GrowthBook, LibreChat and VRMS (at most eight in each), two hold a spread and give `TEST_CONFIG_NOT_READ`. The pattern keys of the others are in forms that the spec reads.
 

@@ -85,7 +85,7 @@ function stringOf(node: Node): string | undefined {
   const value = node.text
     .slice(1, -1)
     .replace(
-      /\\(?:u\{([\da-f]+)\}|u([\da-f]{4})|x([\da-f]{2})|(\r\n|[\s\S]))/gi,
+      /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[\s\S]))/g,
       (_, point?: string, unit?: string, byte?: string, char = '') => {
         const code = Number.parseInt(point ?? unit ?? byte ?? '', 16);
         if (Number.isNaN(code)) return escapes[char] ?? char;
@@ -94,6 +94,14 @@ function stringOf(node: Node): string | undefined {
       },
     );
   return isValid ? value : undefined;
+}
+
+/** The name of a property, or nothing when it is computed, has an escape or sets the prototype. */
+function keyOf(node: Node): string | undefined {
+  const name = node.type === 'string' ? stringOf(node) : propertyName(node);
+  return name === '__proto__' || (node.type !== 'string' && name?.includes('\\'))
+    ? undefined
+    : name;
 }
 
 function valueOfNode(expression: Node | null, depth = 2): Value {
@@ -112,19 +120,13 @@ function valueOfNode(expression: Node | null, depth = 2): Value {
     if (isComment(part)) continue;
     const key = part.childForFieldName(part.type === 'method_definition' ? 'name' : 'key');
     const name =
-      part.type === 'shorthand_property_identifier'
-        ? part.text
-        : key
-          ? propertyName(key)
-          : undefined;
-    // A spread, or a computed key, can set any of them.
+      part.type === 'shorthand_property_identifier' ? part.text : key ? keyOf(key) : undefined;
+    // A spread, or a key that is not known, can set any of them.
     if (name === undefined) fields.isClosed = false;
     else fields.properties.set(name, valueOfNode(part.childForFieldName('value'), depth - 1));
   }
   return fields;
 }
-
-const isExportsName = (node: Node) => dottedName(node) === 'module.exports';
 
 /** The one value that the script exports by `export default` or `module.exports`. */
 function exportedBy(root: Node): Node | undefined {
@@ -135,12 +137,17 @@ function exportedBy(root: Node): Node | undefined {
     const assigned = statement.type === 'expression_statement' ? firstCode(statement) : undefined;
     const target = assigned?.childForFieldName('left');
     const right = assigned?.childForFieldName('right');
-    if (assigned?.type === 'assignment_expression' && target && right && isExportsName(target)) {
+    if (
+      assigned?.type === 'assignment_expression' &&
+      target &&
+      right &&
+      dottedName(target) === 'module.exports'
+    ) {
       values.push(right);
     }
   }
-  // Another use of `module.exports` can change it.
-  const uses = root.descendantsOfType('member_expression').filter(isExportsName);
+  // Another use of `module` can change it.
+  const uses = root.descendantsOfType('identifier').filter(({ text }) => text === 'module');
   return values.length === 1 && uses.length <= 1 ? values[0] : undefined;
 }
 
@@ -159,6 +166,12 @@ function constantNamed(name: string, root: Node): Node | undefined {
   );
 }
 
+/** Whether the file declares `defineConfig` itself, which then can return anything. */
+const hasOwnDefineConfig = (root: Node) =>
+  root
+    .descendantsOfType(['variable_declarator', 'function_declaration'])
+    .some((each) => each.childForFieldName('name')?.text === 'defineConfig');
+
 function valueOfScript(root: Node): Value {
   if (root.hasError) return undefined;
   let node = exportedBy(root);
@@ -167,7 +180,8 @@ function valueOfScript(root: Node): Value {
   node &&= unwrap(node);
   if (
     node?.type === 'call_expression' &&
-    node.childForFieldName('function')?.text === 'defineConfig'
+    node.childForFieldName('function')?.text === 'defineConfig' &&
+    !hasOwnDefineConfig(root)
   ) {
     const passed = node.childForFieldName('arguments')?.namedChildren.filter((c) => !isComment(c));
     node = passed?.length === 1 ? passed[0] : undefined;
