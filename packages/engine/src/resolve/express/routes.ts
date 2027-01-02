@@ -21,6 +21,10 @@ export interface RouteCall {
   httpMethod: string;
   /** The paths that can be read. */
   paths: readonly string[];
+  /** Whether its first argument is the path. In a `route()` chain it has none. */
+  hasPath: boolean;
+  /** The calls of `all` before it in a `route()` chain, which give it middleware. */
+  before: readonly ts.CallExpression[];
 }
 
 /** A router that `use` puts in an application or in another router. */
@@ -120,13 +124,15 @@ export function routeCollector(context: ScriptContext, links: readonly Dependenc
   /** What `x.route(path)` is called on and with, below the calls that are chained on it. */
   function routeBelow(expression: ts.Expression) {
     let base = expression;
+    const before: ts.CallExpression[] = [];
     for (let on = methodCall(base); on; on = methodCall(base)) {
       if (on.name.text === 'route') {
         const [path] = (base as ts.CallExpression).arguments;
         const routers = path ? routersOf(on.object) : [];
-        return path && routers.length > 0 ? { on: routers, path } : undefined;
+        return path && routers.length > 0 ? { on: routers, path, before } : undefined;
       }
       if (!methods.has(on.name.text)) return undefined;
+      if (on.name.text === 'all') before.unshift(base as ts.CallExpression);
       base = on.object;
     }
     return undefined;
@@ -144,7 +150,15 @@ export function routeCollector(context: ScriptContext, links: readonly Dependenc
     // It gives middleware for the methods after it.
     if (route && name.text === 'all' && isFollowed) return;
     const from = isChained(call, object) ? name : call;
-    routes.push({ call, from, on, httpMethod: name.text.toUpperCase(), paths: pathsOf(path) });
+    routes.push({
+      call,
+      from,
+      on,
+      httpMethod: name.text.toUpperCase(),
+      paths: pathsOf(path),
+      hasPath: !route,
+      before: route?.before ?? [],
+    });
   }
 
   /** The paths that lead from an application down to a router. */

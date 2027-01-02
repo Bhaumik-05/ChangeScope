@@ -29,3 +29,35 @@ export function newOwners(added: readonly Entity[]) {
     return owner?.id;
   };
 }
+
+/**
+ * The places that belong to entities which a resolver found, and not to the function or file around
+ * them: the arguments of a route call belong to its endpoints. One register for each revision, so
+ * that later resolvers give their links the same sources.
+ */
+export function placeOwners() {
+  const ofPath = new Map<string, { range: Range; ids: string[] }[]>();
+  return {
+    add(path: string, range: Range, ids: readonly string[]): void {
+      const held = ofPath.get(path) ?? [];
+      ofPath.set(path, held);
+      const same = held.find((each) => holds(each.range, range) && holds(range, each.range));
+      if (same) same.ids.push(...ids);
+      else held.push({ range, ids: [...ids] });
+    },
+
+    /**
+     * The owners of a use, instead of the source that it has without them. A named function inside
+     * the place keeps its own uses.
+     */
+    of(source: Entity, range: Range): readonly string[] | undefined {
+      let owner: { range: Range; ids: string[] } | undefined;
+      for (const place of ofPath.get(source.path) ?? []) {
+        if (!holds(place.range, range)) continue;
+        if (source.kind !== 'file' && !holds(source.range, place.range)) continue;
+        if (!owner || holds(owner.range, place.range)) owner = place;
+      }
+      return owner?.ids;
+    },
+  };
+}

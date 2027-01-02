@@ -70,7 +70,10 @@ function isCalledOn(node: ts.Node): boolean {
 export const linkMongo =
   (parsers: Parsers): ScriptStep =>
   (context, input) => {
-    const { files, sources, byId, entityOf, entitiesOf, fileEntity, rangeOf, attempt } = context;
+    const { files, sources, entityOf, entitiesOf, fileEntity, rangeOf, owners, attempt } = context;
+    // The endpoints, which are the sources of what is used in a route call, are among them.
+    const made = input.earlier.flatMap((output) => output.entities ?? []);
+    const byId = new Map([...context.byId, ...made.map((each) => [each.id, each] as const)]);
     const { definitionsIn, lookupsIn } = mongooseDefinitions(context);
     const readAgain = fileReader(input, parsers);
     const at = (path: string, range: Range) => `${path} ${JSON.stringify(range)}`;
@@ -136,6 +139,9 @@ export const linkMongo =
     /** What a place in the code belongs to: the function around it, or the file. */
     const sourceAt = (path: string, { startLine, startColumn }: Range) =>
       enclosingEntity(entitiesOf.get(path) ?? [], path, { line: startLine, column: startColumn });
+    /** The ids of the sources of a use: the endpoints of the route call around it, or that one. */
+    const sourcesOf = (source: Entity | undefined, range: Range) =>
+      source ? (owners.of(source, range) ?? [newId(source.id)]) : [];
 
     const lookUp = modelLookup(context, ids.keys());
     const lookedUp = new Map<Lookup, LookedUp>();
@@ -151,8 +157,6 @@ export const linkMongo =
       const variable = ts.isVariableDeclaration(holder)
         ? byId.get(entityOf(holder) ?? '')
         : undefined;
-      const source = variable ?? sourceAt(path, range);
-      if (!source) continue;
       if ('model' in found) {
         const targetId = ids.get(found.model);
         if (variable && targetId !== undefined) {
@@ -160,13 +164,15 @@ export const linkMongo =
         }
         continue;
       }
-      unresolvedReferences.push({
-        sourceId: newId(source.id),
-        expression: shorten(node.getText()),
-        reason: found.reason,
-        range,
-        candidateTargetIds: found.candidates.flatMap((each) => ids.get(each) ?? []).sort(),
-      });
+      for (const sourceId of sourcesOf(variable ?? sourceAt(path, range), range)) {
+        unresolvedReferences.push({
+          sourceId,
+          expression: shorten(node.getText()),
+          reason: found.reason,
+          range,
+          candidateTargetIds: found.candidates.flatMap((each) => ids.get(each) ?? []).sort(),
+        });
+      }
     }
 
     /**
@@ -216,14 +222,16 @@ export const linkMongo =
         for (const operation of operationsIn(file, targetOf, documentOf, collectionOf)) {
           const { type, call } = operation;
           const range = rangeOf(call);
-          const source = sourceAt(path, range);
+          const sourceIds = sourcesOf(sourceAt(path, range), range);
           operations.add(at(path, range));
           if ('collection' in operation) {
             const { collection } = operation;
             const targetId = idOf(collection, path);
             const status = collection.isProven ? 'resolved' : 'inferred';
-            if (!source || targetId === undefined) continue;
-            link(newId(source.id), targetId, range, { type, rule: 'driver-operation', status });
+            if (targetId === undefined) continue;
+            for (const sourceId of sourceIds) {
+              link(sourceId, targetId, range, { type, rule: 'driver-operation', status });
+            }
             continue;
           }
           const { on, target } = operation;
@@ -232,10 +240,11 @@ export const linkMongo =
           const modelId = 'at' in target ? undefined : ids.get(target);
           if (on) operatedOn.set(at(path, rangeOf(on)), modelId);
           const targetId = found && 'model' in found ? ids.get(found.model) : undefined;
-          if (!source || targetId === undefined) continue;
+          if (targetId === undefined) continue;
           const edge = 'at' in target ? byModelName : { rule: 'model-operation' };
           const rule = on ? edge.rule : 'document-operation';
-          link(newId(source.id), targetId, range, { type, ...edge, rule });
+          for (const sourceId of sourceIds)
+            link(sourceId, targetId, range, { type, ...edge, rule });
         }
       });
     }

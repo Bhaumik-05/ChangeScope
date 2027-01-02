@@ -1,19 +1,25 @@
 import {
   type Dependency,
+  type Entity,
   type Limitation,
   type Range,
   shorten,
   type UnresolvedReference,
 } from '@cs/contracts';
-import type ts from 'typescript';
+import ts from 'typescript';
 import { enclosingEntity } from '../../parse/enclosing.ts';
 import type { Parsers } from '../../parse/grammars.ts';
 import type { Addition } from '../../parse/types.ts';
 import type { Edits, UseOfLink } from '../../pipelines/stages.ts';
 import type { ScriptStep } from '../context.ts';
+import { nodeFinder } from '../node-finder.ts';
 import { fileReader, type ReadAgain } from '../read-again.ts';
-import { unwrap } from '../syntax.ts';
+import { isRequire } from '../syntax.ts';
+import { type Role, rolesIn } from './arguments.ts';
 import { type RouteCall, routeCollector } from './routes.ts';
+
+const callables = new Set(['function', 'method', 'component', 'hook']);
+const isFunction = (entity: Entity | undefined) => !!entity && callables.has(entity.kind);
 
 /** What F03 is to make of a route call: an endpoint for each full path that leads to it. */
 function additionsOf({ call, from, httpMethod }: RouteCall, paths: readonly string[]): Addition[] {
@@ -32,7 +38,7 @@ function additionsOf({ call, from, httpMethod }: RouteCall, paths: readonly stri
 export const linkExpress =
   (parsers: Parsers): ScriptStep =>
   (context, input) => {
-    const { files, sources, tests, byId, entitiesOf, rangeOf, attempt } = context;
+    const { files, sources, tests, byId, entitiesOf, rangeOf, owners, attempt } = context;
     const at = (path: string, range: Range) => `${path} ${JSON.stringify(range)}`;
 
     const links = input.earlier.flatMap((output) => output.dependencies);
@@ -61,8 +67,16 @@ export const linkExpress =
 
     const readAgain = fileReader(input, parsers);
     const read: ReadAgain[] = [];
-    /** The endpoints of each route call, by where its handler is written. */
-    const handledAt = new Map<string, string[]>();
+    /** What F04 has proven in the files with routes: the calls, and the other uses. */
+    const proven = { calls: new Set<string>(), uses: new Set<string>() };
+    for (const { sourceId, type, evidence } of links) {
+      const path = byId.get(sourceId)?.path ?? '';
+      const places = type === 'CALLS' ? proven.calls : proven.uses;
+      if (type === 'IMPORTS' || !routesIn.has(path)) continue;
+      for (const range of evidence) places.add(at(path, range));
+    }
+    /** The role of each place in the arguments of a route call. */
+    const roleAt = new Map<string, Role>();
     for (const [path, routes] of routesIn) {
       attempt(path, () => {
         const additions = routes.flatMap((route) =>
@@ -76,39 +90,44 @@ export const linkExpress =
           const place = at(path, range);
           endpoints.set(place, [...(endpoints.get(place) ?? []), id]);
         }
-        for (const { call, from } of routes) {
-          const handler = call.arguments.at(-1);
+        for (const route of routes) {
+          const { call, from, before } = route;
           const ids = endpoints.get(at(path, { ...rangeOf(call), ...startOf(from) }));
-          if (handler && ids) handledAt.set(at(path, rangeOf(unwrap(handler))), ids);
+          if (!ids) continue;
+          for (const each of [...before, call]) {
+            // The router or application itself stays a use of what is around the call.
+            const { endLine: startLine, endColumn: startColumn } = rangeOf(each.expression);
+            owners.add(path, { ...rangeOf(each), startLine, startColumn }, ids);
+          }
+          const isLinked = (node: ts.Node) =>
+            (ts.isCallExpression(node) && !isRequire(node) ? proven.calls : proven.uses).has(
+              at(path, rangeOf(node)),
+            );
+          for (const [node, role] of rolesIn(route, isLinked))
+            roleAt.set(at(path, rangeOf(node)), role);
         }
       });
     }
 
     const dependencies: Dependency[] = [];
     const evidence: UseOfLink[] = [];
-    for (const link of links) {
-      const { sourceId, targetId, type } = link;
+    for (const { sourceId, targetId, type, rule, status, evidence: uses } of links) {
       const source = byId.get(sourceId);
-      if (!source || type !== 'REFERENCES') continue;
-      for (const range of link.evidence) {
-        // F04 has proven what the argument leads to: its link gets a type of its own.
-        const endpoints = handledAt.get(at(source.path, range));
+      if (!source || type === 'IMPORTS') continue;
+      for (const range of uses) {
+        const endpoints = owners.of(source, range);
         if (!endpoints) continue;
         evidence.push({ sourceId, targetId, type, range });
+        const given = roleAt.get(at(source.path, range));
+        const hasRole = given && (!given.functionsOnly || isFunction(byId.get(targetId)));
+        const edge = hasRole ? { type: given.type, rule: given.rule } : { type, rule };
         for (const endpoint of endpoints) {
-          dependencies.push({
-            sourceId: endpoint,
-            targetId,
-            type: 'HANDLED_BY',
-            status: 'resolved',
-            rule: 'handler',
-            evidence: [range],
-          });
+          dependencies.push({ sourceId: endpoint, targetId, ...edge, status, evidence: [range] });
         }
       }
     }
 
-    const unresolvedReferences = [...collector.computed].flatMap((node): UnresolvedReference[] => {
+    const computed = [...collector.computed].flatMap((node): UnresolvedReference[] => {
       const path = pathOf(node);
       const range = rangeOf(node);
       const { startLine: line, startColumn: column } = range;
@@ -118,6 +137,22 @@ export const linkExpress =
       const reason = 'computed-route-path';
       return [{ sourceId: source.id, expression, reason, range, candidateTargetIds: [] }];
     });
+    const nodeAt = nodeFinder(context);
+    const removed: UnresolvedReference[] = [];
+    const moved: UnresolvedReference[] = [];
+    for (const reference of input.earlier.flatMap((output) => output.unresolvedReferences)) {
+      const source = byId.get(reference.sourceId);
+      const endpoints = source && owners.of(source, reference.range);
+      if (!source || !endpoints) continue;
+      attempt(source.path, () => {
+        const node = nodeAt(source.path, reference.range);
+        // A module that is not found is missing for the file.
+        if (!node || isRequire(node)) return;
+        removed.push(reference);
+        for (const sourceId of endpoints) moved.push({ ...reference, sourceId });
+      });
+    }
+
     const limitations = collector.notMounted().map(
       ({ router: { made }, routeCalls }): Limitation => ({
         code: 'ROUTER_NOT_MOUNTED',
@@ -130,13 +165,13 @@ export const linkExpress =
     const edits: Edits = {
       entities: read.flatMap(({ replaced }) => replaced),
       evidence,
-      unresolvedReferences: [],
+      unresolvedReferences: removed,
       files: read.map(({ file }) => file),
     };
     return {
       entities: read.flatMap(({ added }) => added),
       dependencies,
-      unresolvedReferences,
+      unresolvedReferences: [...computed, ...moved],
       externalCallCount: 0,
       limitations,
       edits,
