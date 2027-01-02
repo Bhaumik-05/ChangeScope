@@ -17,14 +17,10 @@ const CREATE_ORDER = 'server|server/src/controllers/orders.ts|function|createOrd
 const ENDPOINT = 'server|server/src/routes/orders.ts|endpoint|POST /api/orders';
 const ROUTES_FILE = 'server|server/src/routes/orders.ts|file|orders.ts';
 const MODEL = 'server|server/src/models/order.ts|model|Order';
-const SCHEMA = 'server|server/src/models/order.ts|schema|OrderSchema';
-const ORDER = 'server|server/src/models/order.ts|variable|Order';
-const ORDER_SCHEMA = 'server|server/src/models/order.ts|variable|OrderSchema';
 
-/** `endpoint`, `schema` and `model` entities (F11). */
-const missingKeys = [ENDPOINT, MODEL, SCHEMA];
-/** F03 makes variables of the schema and the model until F11 does. */
-const extraKeys = [ORDER, ORDER_SCHEMA];
+/** The `endpoint` entity (F11, part 2). The schema and the model have their kinds since T3. */
+const missingKeys = [ENDPOINT];
+const extraKeys: string[] = [];
 
 const missingRows = [
   // F10
@@ -35,13 +31,11 @@ const missingRows = [
   `${PLACE_ORDER} REQUESTS ${ENDPOINT} inferred`,
   `${ENDPOINT} HANDLED_BY ${CREATE_ORDER} resolved`,
   `${CREATE_ORDER} WRITES ${MODEL} resolved`,
-  `${MODEL} USES_SCHEMA ${SCHEMA} resolved`,
 ];
 /** F04 links that F11 will replace. */
 const extraRows = [
   `${ROUTES_FILE} REFERENCES ${CREATE_ORDER} resolved`,
-  `${CREATE_ORDER} REFERENCES ${ORDER} resolved`,
-  `${ORDER} REFERENCES ${ORDER_SCHEMA} resolved`,
+  `${CREATE_ORDER} REFERENCES ${MODEL} resolved`,
 ];
 
 const without = (all: string[], others: string[]) => all.filter((x) => !others.includes(x)).sort();

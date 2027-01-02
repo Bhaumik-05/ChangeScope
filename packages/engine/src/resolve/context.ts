@@ -6,6 +6,7 @@ import { readConfigs } from './config.ts';
 import { follower, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
+import { packageFollower } from './packages.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
 import { declaredAlike } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
@@ -102,12 +103,14 @@ export function scriptContext(
   const reaches = reachable(imports);
 
   const tests = new Set(tree.filter((file) => file.role === 'test').map((file) => file.path));
-  const follow = follower({
+  const following = {
     ...sources,
-    isTest: (path) => tests.has(path),
+    isTest: (path: string) => tests.has(path),
     resolve: scriptOf,
-    isExternal: (from, specifier) => moduleOf(from, specifier).kind === 'external',
-  });
+    isExternal: (from: string, specifier: string) => moduleOf(from, specifier).kind === 'external',
+  };
+  const follow = follower(following);
+  const packageMember = packageFollower(following, follow);
 
   /**
    * The entities of a value, when the file has a path of imports to it: several only for one that
@@ -187,6 +190,7 @@ export function scriptContext(
     files,
     sources,
     follow,
+    packageMember,
     moduleOf,
     scriptOf,
     tests,

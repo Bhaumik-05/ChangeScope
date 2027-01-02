@@ -714,6 +714,14 @@ export function follower(following: Following) {
     return found;
   }
 
+  /** Whether a variable is given another value after its declaration. */
+  function isSetAgain(declaration: ts.VariableDeclaration | ts.BindingElement): boolean {
+    if (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) return false;
+    const { name } = declaration;
+    const symbol = ts.isIdentifier(name) ? checker.getSymbolAtLocation(name) : undefined;
+    return !symbol || assignments().has(symbol);
+  }
+
   const inTest = (node: ts.Node) => isTest(pathOf(node.getSourceFile()) ?? '');
 
   /** What has been found for uses in tests, and for all others. */
@@ -975,5 +983,9 @@ export function follower(following: Following) {
     leadsNowhere,
     choices,
     leadsOut: writtenLeadsOut,
+    tableOf,
+    symbolOf,
+    givenLater,
+    isSetAgain,
   };
 }

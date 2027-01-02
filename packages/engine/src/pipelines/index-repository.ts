@@ -12,11 +12,12 @@ import type { IndexedRevision, Stages } from './stages.ts';
 async function defaultStages(): Promise<Stages> {
   const { scriptResolvers } = await import('../resolve/context.ts');
   const { linkScripts } = await import('../resolve/resolve-scripts.ts');
+  const { linkMongo } = await import('../resolve/mongo/link-mongo.ts');
   return {
     snapshot: ({ repositoryPath, ref }) => readSnapshot(repositoryPath, ref),
     parse: ({ commitSha, packages, parsable }) =>
       parseSources({ commitSha, packages, files: parsable }),
-    resolvers: scriptResolvers([linkScripts]),
+    resolvers: scriptResolvers([linkScripts, linkMongo]),
   };
 }
 

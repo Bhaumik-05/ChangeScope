@@ -115,18 +115,18 @@ it('gives the four impacts of the real mern-orders (AC2)', { timeout: 60_000 }, 
     /** `schemaLine` is where `OrderSchema` is used, which the field added in head moves. */
     const rows = (revision: Revision, sha: string, schemaLine: number) => {
       const steps = [
-        `REFERENCES ${model('variable', 'Order')} @ ${schemaLine}`,
+        `USES_SCHEMA ${model('model', 'Order')} @ ${schemaLine}`,
         `REFERENCES ${createOrder} @ 5`,
         `REFERENCES ${routes} @ 6`,
         `IMPORTS ${app} @ 2`,
       ];
-      return [model('variable', 'Order'), createOrder, routes, app].map((key, i) => ({
+      return [model('model', 'Order'), createOrder, routes, app].map((key, i) => ({
         key,
         revision,
         distance: i + 1,
         inferred: false,
         truncated: false,
-        causedBy: [`${sha}:${model('variable', 'OrderSchema')}`],
+        causedBy: [`${sha}:${model('schema', 'OrderSchema')}`],
         steps: steps.slice(0, i + 1),
       }));
     };
