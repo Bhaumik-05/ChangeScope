@@ -62,9 +62,9 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [x] **T7** Documents. Test: `mongo/documents.test.ts`. Covers: AC23
 - [x] **T8** Native driver and collections. Test: `mongo/driver.test.ts`. Covers: AC24
 - [x] **T9** Comparison of schemas, models and collections: detail kinds, a file renamed to another grammar, a file that was not read. Test: `packages/engine/test/change/data-entities.test.ts`, `packages/engine/test/change/mern-orders.test.ts`. Covers: AC10 (collection), AC20, AC28 (schema, model)
-- [ ] **T27** *(waits for the approval of A2)* A schema in a local `const` that is given to a `model` call of the same function. Then count the models of LibreChat's `data-schemas` that have their schema: 71 of 100 before. Test: `mongo/local-schema.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC31
-- [ ] **T28** *(waits for the approval of A2)* The files that a collection came through, recorded where the follower steps into another file, and handed over in `foundIn`. T17 reuses it for endpoints. Test: `mongo/driver.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC10 (collection: name, database, passed on)
-- [ ] **T29** *(waits for the approval of A2)* Firestore: a chain of calls that starts at a Firebase package, and a test for each other case. Test: `mongo/driver.test.ts`. Covers: AC32
+- [ ] **T27** A schema in a local `const` that is given to a `model` call of the same function. Then count the models of LibreChat's `data-schemas` that have their schema: 71 of 100 before. Test: `mongo/local-schema.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC31
+- [ ] **T28** The files that a collection came through, recorded where the follower steps into another file, and handed over in `foundIn`. T17 reuses it for endpoints. Test: `mongo/driver.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC10 (collection: name, database, passed on)
+- [ ] **T29** Firestore: a chain of calls that starts at a Firebase package, and a test for each other case. Test: `mongo/driver.test.ts`. Covers: AC32
 - [ ] **T10** What holds for everything, for MongoDB; SRS, decision 0007, specs and `CLAUDE.md`. Measure GrowthBook and LibreChat again, and report the time and memory that F11 added. Test: `mongo/safety.test.ts`. Covers: AC27 (MongoDB), choice 4. **First pull request.**
 
 **Part 2: Express** (engine 0.5.0)
@@ -111,7 +111,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - **Where the numbers come from:** not from T1. A throwaway script read the syntax of the LibreChat files at commit `94707095c4` on 2027-01-02, without F04's follower. It took a name as `mongoose` by the import, `require` or parameter around it, and looked for a definition with the same registered name, first in the package and then in the repository. The 916 are the 16 lookups through an import or `require` and the 900 through a plain parameter of this type. Of the other 7, 5 destructure a `mongoose` of this type. AC30 covers them, but the script did not count them. So 916 is an estimate. T6 measured the package `data-schemas` alone, without its tests: 906 of its 914 lookups lead to exactly one model, and the names of the other 8 are computed. T10 gives the number for the whole project.
 - **Risk:** small. A wrong type would be an error of the TypeScript compiler in that project.
 
-## Spec amendment A2 (accepted by the owner on 2027-01-02, waiting for approval)
+## Spec amendment A2 (accepted by the owner and approved by Bhaumik-05 on 2027-01-02)
 
 It closes follow-ups 3 and 4, and writes down a rule that T8 already has. T27 to T29 build it, before T10, so that the first pull request does not merge with a known false "deleted". Nothing is renumbered.
 

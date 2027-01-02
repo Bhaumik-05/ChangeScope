@@ -4,7 +4,7 @@
 Approved: spec, Bhaumik-05, 2027-01-01 (typed on the computer of Raj Mevawala)
 Approved: amendments A1 (AC30) and choice 3, Bhaumik-05, 2027-01-02. Two changes: a `mongoose` parameter with a declared type (AC30), and functions in a file whose text is the same (F06 row). The owner accepted both. Three wording fixes were made during review: what AC30 rules out, "function or method" in the F06 row, and the same case in AC9.
 Approved: plan, Bhaumik-05, 2027-01-02 (typed on the computer of Raj Mevawala)
-**Waiting for approval: amendment A2**, accepted by the owner on 2027-01-02. Three changes: a schema in a local `const` (AC31), a collection behind a file that was not read (AC10), and Firestore (AC32). No code is written for them until a teammate approves it.
+Approved: amendment A2, Bhaumik-05, 2027-01-02 (typed on the computer of Raj Mevawala). Three changes: a schema in a local `const` (AC31), a collection behind a file that was not read (AC10), and Firestore (AC32). The owner accepted them. Tasks T27 to T29 of the plan are approved with it.
 **Requirements:** FR-12, FR-13 (the cross-layer part), FR-10 (inline route handlers). Touches FR-18, FR-24, NFR-01, NFR-02, NFR-04, NFR-06.
 **Depends on:** F04 (Shipped). The change to F03 and F04 for functions assigned to a property of an object (merged on 2027-01-01, pull request #59); see "Changes to other specs". It also changes what F03, F05, F06, F07, F08 and F09 (all Shipped) give; see "Changes to other specs". Decision [0007](../../decisions/0007-cross-layer-matching.md), proposed with this spec.
 **Owner:** Raj
