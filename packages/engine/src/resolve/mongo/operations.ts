@@ -2,6 +2,7 @@ import ts from 'typescript';
 import type { ScriptContext } from '../context.ts';
 import { unwrap } from '../syntax.ts';
 import type { Definition, Lookup } from './definitions.ts';
+import { type documentFollower, documentWrites } from './documents.ts';
 
 const reads = new Set(
   'find findOne findById count countDocuments estimatedDocumentCount distinct exists aggregate where watch'.split(
@@ -20,8 +21,8 @@ const writes = new Set(
 export interface Operation {
   type: 'READS' | 'WRITES';
   call: ts.CallExpression;
-  /** What leads to the model. */
-  on: ts.Expression;
+  /** What leads to the model; missing when the call is made on a document of it. */
+  on?: ts.Expression;
   target: Definition | Lookup;
 }
 
@@ -104,6 +105,7 @@ export function targetFollower(
 export function operationsIn(
   file: ts.SourceFile,
   targetOf: ReturnType<typeof targetFollower>,
+  documentOf: ReturnType<typeof documentFollower>,
 ): Operation[] {
   const found: Operation[] = [];
   // A list, not recursion, which a deeply nested file would overflow.
@@ -125,6 +127,10 @@ export function operationsIn(
     const target = targetOf(on);
     if (target && ('at' in target || target.model)) {
       found.push({ type: writing ? 'WRITES' : 'READS', call: node, on, target });
+    } else if (!target && documentWrites.has(text)) {
+      const model = documentOf(callee.expression);
+      if (model && ('at' in model || model.model))
+        found.push({ type: 'WRITES', call: node, target: model });
     }
   }
   return found;

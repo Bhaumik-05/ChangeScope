@@ -16,6 +16,7 @@ import { newOwners } from '../owner.ts';
 import { fileReader, type ReadAgain } from '../read-again.ts';
 import { isRequire, unwrap } from '../syntax.ts';
 import { type Definition, type Lookup, mongooseDefinitions } from './definitions.ts';
+import { documentFollower } from './documents.ts';
 import { type LookedUp, modelLookup } from './lookups.ts';
 import { operationsIn, targetFollower } from './operations.ts';
 
@@ -148,6 +149,7 @@ export const linkMongo =
     }
 
     const targetOf = targetFollower(context, ids.keys(), lookups);
+    const documentOf = documentFollower(context, targetOf);
     const unresolvedReferences: UnresolvedReference[] = [];
 
     /** What a place in the code belongs to: the function around it, or the file. */
@@ -195,12 +197,15 @@ export const linkMongo =
     for (const { path } of ids.size + lookups.length > 0 ? files : []) {
       attempt(path, () => {
         const file = sources.sourceFile(path);
-        for (const { type, call, on, target } of file ? operationsIn(file, targetOf) : []) {
+        for (const { type, call, on, target } of file
+          ? operationsIn(file, targetOf, documentOf)
+          : []) {
           const range = rangeOf(call);
           const source = sourceAt(path, range);
           const found = 'at' in target ? lookedUp.get(target) : { model: target };
           // What a lookup does not find is reported there, and not at each operation.
-          operatedOn.set(at(path, rangeOf(on)), 'at' in target ? undefined : ids.get(target));
+          const modelId = 'at' in target ? undefined : ids.get(target);
+          if (on) operatedOn.set(at(path, rangeOf(on)), modelId);
           operations.add(at(path, range));
           const targetId = found && 'model' in found ? ids.get(found.model) : undefined;
           if (!source || targetId === undefined) continue;
