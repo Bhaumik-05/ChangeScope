@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { ScriptContext } from '../context.ts';
-import { isExportTarget, unwrap } from '../syntax.ts';
+import { isExportTarget, isInherited, unwrap } from '../syntax.ts';
 
 /** A schema or a model of a file. */
 export interface Definition {
@@ -14,6 +14,8 @@ export interface Definition {
   /** Missing for a schema. */
   model?: {
     registeredName: string;
+    /** The registered name, when it can be read: only then a lookup can find the model. */
+    lookupName?: string;
     /** The second argument of the `model` call. */
     schema: ts.Expression;
   };
@@ -31,8 +33,18 @@ function moduleVariables(file: ts.SourceFile): ts.VariableDeclaration[] {
   return found;
 }
 
+/** A model that is taken by its registered name: `model('Name')` or `models.Name`. */
+export interface Lookup {
+  at: ts.Expression;
+  /** Missing when it cannot be read. */
+  name?: string;
+}
+
 const isAssignment = (node: ts.Node): node is ts.BinaryExpression =>
   ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+
+/** Whether an expression is what an assignment sets. */
+const isAssigned = (node: ts.Expression) => isAssignment(node.parent) && node.parent.left === node;
 
 /** What a variable is given: in `const x = module.exports = …`, what both are. */
 function givenTo(initializer: ts.Expression): ts.Expression {
@@ -140,7 +152,8 @@ export function mongooseDefinitions(context: ScriptContext) {
     const given = modelArguments(made);
     if (!given) return [];
     const [registered, schema] = given;
-    const written = staticText(registered) ?? '';
+    const lookupName = staticText(registered);
+    const written = lookupName ?? '';
     if (!(name || written)) return [];
     const model = {
       made,
@@ -148,7 +161,7 @@ export function mongooseDefinitions(context: ScriptContext) {
       qualifiedName: name || written,
       exported: exportedAs(made) !== undefined,
       ...held,
-      model: { registeredName: written || name, schema },
+      model: { registeredName: written || name, schema, ...(written && { lookupName }) },
     };
     if (!isSchema(schema)) return [model];
     const inside = {
@@ -160,7 +173,49 @@ export function mongooseDefinitions(context: ScriptContext) {
     return [model, inside];
   }
 
-  return (path: string): Definition[] => {
+  /** The lookup that an expression is. */
+  function lookupOf(node: ts.Node, hasModels: boolean): Lookup | undefined {
+    const named = (at: ts.Expression, key: ts.Expression): Lookup => {
+      const name = staticText(key);
+      return { at, ...(name !== undefined && { name }) };
+    };
+    if (ts.isCallExpression(node)) {
+      const [name, schema] = node.arguments;
+      const only = name && (!schema || schema.getText() === 'undefined');
+      return only && isMember(node.expression, 'model') ? named(node, name) : undefined;
+    }
+    if (!hasModels) return undefined;
+    if (ts.isElementAccessExpression(node)) {
+      return isMember(node.expression, 'models') ? named(node, node.argumentExpression) : undefined;
+    }
+    if (!ts.isPropertyAccessExpression(node) || isInherited(node.name)) return undefined;
+    return isMember(node.expression, 'models') ? { at: node, name: node.name.text } : undefined;
+  }
+
+  /** The lookups of a file, without the `models.Name ||` of a definition. */
+  function lookupsIn(path: string, definitions: readonly Definition[]): Lookup[] {
+    const file = sources.sourceFile(path);
+    if (!file) return [];
+    const checks = new Set(
+      definitions.flatMap(({ made }) => (ts.isBinaryExpression(made) ? [unwrap(made.left)] : [])),
+    );
+    // Following each member of each file would be slow, and few files read `models`.
+    const hasModels = file.text.includes('models');
+    const found: Lookup[] = [];
+    const pending: ts.Node[] = [file];
+    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+      const lookup = lookupOf(node, hasModels);
+      const isChanged =
+        ts.isDeleteExpression(node.parent ?? file) || (lookup && isAssigned(lookup.at));
+      if (lookup && !checks.has(lookup.at) && !isChanged) found.push(lookup);
+      ts.forEachChild(node, (child) => {
+        pending.push(child);
+      });
+    }
+    return found;
+  }
+
+  function definitionsIn(path: string): Definition[] {
     const file = sources.sourceFile(path);
     if (!file) return [];
     const found: Definition[] = [];
@@ -204,5 +259,7 @@ export function mongooseDefinitions(context: ScriptContext) {
       });
     }
     return found;
-  };
+  }
+
+  return { definitionsIn, lookupsIn };
 }

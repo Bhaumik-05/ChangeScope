@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { ScriptContext } from '../context.ts';
 import { unwrap } from '../syntax.ts';
-import type { Definition } from './definitions.ts';
+import type { Definition, Lookup } from './definitions.ts';
 
 const reads = new Set(
   'find findOne findById count countDocuments estimatedDocumentCount distinct exists aggregate where watch'.split(
@@ -22,7 +22,7 @@ export interface Operation {
   call: ts.CallExpression;
   /** What leads to the model. */
   on: ts.Expression;
-  model: Definition;
+  target: Definition | Lookup;
 }
 
 /** Whether a pipeline has a literal stage that writes its result to a collection. */
@@ -43,15 +43,25 @@ function writesOut(pipeline: ts.Expression | undefined): boolean {
   );
 }
 
-/** Finds the definition that an expression leads to, through constants and members of objects. */
-export function definitionFollower({ follow }: ScriptContext, definitions: Iterable<Definition>) {
-  const held = new Map<ts.Node, Definition>();
+/**
+ * Finds the definition or the lookup that an expression leads to, through constants and members of
+ * objects.
+ */
+export function targetFollower(
+  { follow }: ScriptContext,
+  definitions: Iterable<Definition>,
+  lookups: Iterable<Lookup>,
+) {
+  const held = new Map<ts.Node, Definition | Lookup>();
   for (const each of definitions) held.set(each.variable ?? each.made, each);
+  for (const each of lookups) held.set(each.at, each);
 
-  return (expression: ts.Node): Definition | undefined => {
+  return (expression: ts.Node): Definition | Lookup | undefined => {
     if (!ts.isExpression(expression)) return undefined;
     let written = unwrap(expression);
     for (let steps = 0; steps < 10; steps += 1) {
+      const here = held.get(written);
+      if (here) return here;
       // What can be several things is none.
       if (ts.isIdentifier(written) && follow.named(written, false).length > 1) return undefined;
       let value = follow.evaluate(written);
@@ -71,8 +81,7 @@ export function definitionFollower({ follow }: ScriptContext, definitions: Itera
       const next = holds ? node.initializer : node;
       if (!next || !ts.isExpression(next)) return undefined;
       const made = unwrap(next);
-      const definition = held.get(made);
-      if (definition || made === written) return definition;
+      if (made === written) return undefined;
       written = made;
     }
     return undefined;
@@ -94,7 +103,7 @@ export function definitionFollower({ follow }: ScriptContext, definitions: Itera
 /** The reads and writes of models that are written in a file (F11 spec, "MongoDB: links"). */
 export function operationsIn(
   file: ts.SourceFile,
-  definitionOf: ReturnType<typeof definitionFollower>,
+  targetOf: ReturnType<typeof targetFollower>,
 ): Operation[] {
   const found: Operation[] = [];
   // A list, not recursion, which a deeply nested file would overflow.
@@ -113,8 +122,10 @@ export function operationsIn(
     if (ts.isPropertyAccessExpression(on) && on.name.text === 'collection') {
       on = unwrap(on.expression);
     }
-    const model = definitionOf(on);
-    if (model?.model) found.push({ type: writing ? 'WRITES' : 'READS', call: node, on, model });
+    const target = targetOf(on);
+    if (target && ('at' in target || target.model)) {
+      found.push({ type: writing ? 'WRITES' : 'READS', call: node, on, target });
+    }
   }
   return found;
 }

@@ -21,7 +21,8 @@ export async function indexed(
   {
     configs = { 'package.json': manifest },
     tests = [],
-  }: { configs?: Record<string, string>; tests?: string[] } = {},
+    folders = ['.'],
+  }: { configs?: Record<string, string>; tests?: string[]; folders?: string[] } = {},
 ) {
   const index: RepositoryIndex = await runIndexing(
     {
@@ -32,7 +33,7 @@ export async function indexed(
           role: tests.includes(path) ? 'test' : 'source',
         })),
         parsable: files,
-        packages: [{ folder: '.', layer: 'unclassified' }],
+        packages: folders.map((folder) => ({ folder, layer: 'unclassified' as const })),
         testFiles: [],
         configFiles: Object.entries(configs).map(([path, text]) => ({ path, text })),
         limitations: [],

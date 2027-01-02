@@ -1,4 +1,10 @@
-import type { Dependency, Entity, Range, UnresolvedReference } from '@cs/contracts';
+import {
+  type Dependency,
+  type Entity,
+  type Range,
+  shorten,
+  type UnresolvedReference,
+} from '@cs/contracts';
 import ts from 'typescript';
 import { enclosingEntity } from '../../parse/enclosing.ts';
 import type { Parsers } from '../../parse/grammars.ts';
@@ -9,8 +15,9 @@ import type { ScriptContext, ScriptStep } from '../context.ts';
 import { newOwners } from '../owner.ts';
 import { fileReader, type ReadAgain } from '../read-again.ts';
 import { isRequire, unwrap } from '../syntax.ts';
-import { type Definition, mongooseDefinitions } from './definitions.ts';
-import { definitionFollower, operationsIn } from './operations.ts';
+import { type Definition, type Lookup, mongooseDefinitions } from './definitions.ts';
+import { type LookedUp, modelLookup } from './lookups.ts';
+import { operationsIn, targetFollower } from './operations.ts';
 
 /** What F03 is to make of a definition. */
 function additionOf(definition: Definition): Addition {
@@ -81,8 +88,8 @@ function isCalledOn(node: ts.Node): boolean {
 export const linkMongo =
   (parsers: Parsers): ScriptStep =>
   (context, input) => {
-    const { files, sources, byId, entitiesOf, rangeOf, attempt } = context;
-    const definitionsOf = mongooseDefinitions(context);
+    const { files, sources, byId, entityOf, entitiesOf, rangeOf, attempt } = context;
+    const { definitionsIn, lookupsIn } = mongooseDefinitions(context);
     const readAgain = fileReader(input, parsers);
     const at = (path: string, range: Range) => `${path} ${JSON.stringify(range)}`;
 
@@ -91,9 +98,11 @@ export const linkMongo =
     const ids = new Map<Definition, string>();
     /** The models, by where the second argument of their call is written. */
     const modelAt = new Map<string, Definition>();
+    const lookups: Lookup[] = [];
     for (const { path } of files) {
       attempt(path, () => {
-        const found = definitionsOf(path);
+        const found = definitionsIn(path);
+        lookups.push(...lookupsIn(path, found));
         const again = found.length > 0 && readAgain(path, found.map(additionOf));
         if (!again) return;
         read.push(again);
@@ -138,22 +147,65 @@ export const linkMongo =
       if (sourceId !== undefined) link(sourceId, id, range, usesSchema);
     }
 
-    const definitionOf = definitionFollower(context, ids.keys());
-    /** Where the model of each operation is named, with its id, and where the call is written. */
-    const operatedOn = new Map<string, string>();
+    const targetOf = targetFollower(context, ids.keys(), lookups);
+    const unresolvedReferences: UnresolvedReference[] = [];
+
+    /** What a place in the code belongs to: the function around it, or the file. */
+    const sourceAt = (path: string, { startLine, startColumn }: Range) =>
+      enclosingEntity(entitiesOf.get(path) ?? [], path, { line: startLine, column: startColumn });
+
+    const lookUp = modelLookup(context, ids.keys());
+    const lookedUp = new Map<Lookup, LookedUp>();
+    const byModelName = { rule: 'model-name', status: 'inferred' } as const;
+    for (const lookup of lookups) {
+      const found = lookUp(lookup);
+      lookedUp.set(lookup, found);
+      const { at: node } = lookup;
+      const path = sources.pathOf(node.getSourceFile()) ?? '';
+      const range = rangeOf(node);
+      let holder: ts.Node = node.parent;
+      while (ts.isExpression(holder) && unwrap(holder) === node) holder = holder.parent;
+      const variable = ts.isVariableDeclaration(holder)
+        ? byId.get(entityOf(holder) ?? '')
+        : undefined;
+      const source = variable ?? sourceAt(path, range);
+      if (!source) continue;
+      if ('model' in found) {
+        const targetId = ids.get(found.model);
+        if (variable && targetId !== undefined) {
+          link(newId(variable.id), targetId, range, { type: 'REFERENCES', ...byModelName });
+        }
+        continue;
+      }
+      unresolvedReferences.push({
+        sourceId: newId(source.id),
+        expression: shorten(node.getText()),
+        reason: found.reason,
+        range,
+        candidateTargetIds: found.candidates.flatMap((each) => ids.get(each) ?? []).sort(),
+      });
+    }
+
+    /**
+     * Where the model of each operation is named, with the id of a definition and nothing for a
+     * lookup, and where the call is written.
+     */
+    const operatedOn = new Map<string, string | undefined>();
     const operations = new Set<string>();
-    for (const { path } of ids.size > 0 ? files : []) {
+    for (const { path } of ids.size + lookups.length > 0 ? files : []) {
       attempt(path, () => {
         const file = sources.sourceFile(path);
-        for (const { type, call, on, model } of file ? operationsIn(file, definitionOf) : []) {
+        for (const { type, call, on, target } of file ? operationsIn(file, targetOf) : []) {
           const range = rangeOf(call);
-          const start = { line: range.startLine, column: range.startColumn };
-          const source = enclosingEntity(entitiesOf.get(path) ?? [], path, start);
-          const targetId = ids.get(model);
-          if (!source || targetId === undefined) continue;
-          link(newId(source.id), targetId, range, { type, rule: 'model-operation' });
-          operatedOn.set(at(path, rangeOf(on)), targetId);
+          const source = sourceAt(path, range);
+          const found = 'at' in target ? lookedUp.get(target) : { model: target };
+          // What a lookup does not find is reported there, and not at each operation.
+          operatedOn.set(at(path, rangeOf(on)), 'at' in target ? undefined : ids.get(target));
           operations.add(at(path, range));
+          const targetId = found && 'model' in found ? ids.get(found.model) : undefined;
+          if (!source || targetId === undefined) continue;
+          const edge = 'at' in target ? byModelName : { rule: 'model-operation' };
+          link(newId(source.id), targetId, range, { type, ...edge });
         }
       });
     }
@@ -180,7 +232,6 @@ export const linkMongo =
     }
 
     const nodeAt = nodeFinder(context);
-    const unresolvedReferences: UnresolvedReference[] = [];
     const removed: UnresolvedReference[] = [];
     /** The calls that count as external now that it is known what they are made on. */
     const external = new Set<string>();
@@ -200,12 +251,13 @@ export const linkMongo =
         const node = nodeAt(source.path, range);
         if (!node) return;
         const called = calledIn(node);
-        const definition = reason === 'no-entity' ? definitionOf(called ?? node) : undefined;
-        const targetId = definition && ids.get(definition);
+        const target = reason === 'no-entity' ? targetOf(called ?? node) : undefined;
+        const targetId = target && !('at' in target) ? ids.get(target) : undefined;
         // A call is made by the function around it, or by the file.
         const sourceNow = (called ? undefined : owner) ?? newId(sourceId);
-        if (targetId !== undefined && isCalledOn(node)) external.add(place);
-        if (targetId !== undefined && operatedOn.get(place) === targetId) {
+        const isOperation = target && operatedOn.has(place);
+        if ((targetId !== undefined || isOperation) && isCalledOn(node)) external.add(place);
+        if (isOperation) {
           removed.push(reference);
           return;
         }

@@ -7,6 +7,49 @@ import { indexed } from '../linked.ts';
 const shape = `import { Schema } from 'mongoose';\nexport const userSchema = new Schema({});\n`;
 const body = `{ return mongoose.models.User || mongoose.model('User', userSchema); }`;
 
+describe('a lookup on such a parameter (AC30)', () => {
+  const make = file(
+    'm.ts',
+    `import { userSchema } from './shape';\nexport function make(mongoose: typeof import('mongoose')) ${body}`,
+  );
+
+  it.each([
+    ['a parameter', `mongoose: typeof import('mongoose')`],
+    ['a destructured one', `{ mongoose }: { mongoose: typeof import('mongoose') }`],
+  ])('is inferred, for %s', async (_, parameter) => {
+    const { links, unresolved, keys } = await indexed([
+      make,
+      file('shape.ts', shape),
+      file(
+        'u.ts',
+        `export function go(${parameter}) {
+  const User = mongoose.models.User;
+  return User.find();
+}`,
+      ),
+    ]);
+
+    expect(keys('model')).toEqual(['m.ts|model|User']);
+    expect(links.filter((l) => l.startsWith('u.ts'))).toEqual([
+      'u.ts|function|go READS m.ts|model|User model-name inferred @ 3:User.find()',
+    ]);
+    expect(unresolved).toEqual([]);
+  });
+
+  it.each(['mongoose', 'mongoose: any', `mongoose: typeof import('joi')`])(
+    'is none for the parameter `%s`',
+    async (parameter) => {
+      const { links } = await indexed([
+        make,
+        file('shape.ts', shape),
+        file('u.ts', `export const go = (${parameter}) => mongoose.models.User.find();`),
+      ]);
+
+      expect(links.filter((l) => l.startsWith('u.ts'))).toEqual([]);
+    },
+  );
+});
+
 describe('a parameter typed as the package (AC30)', () => {
   it.each<[string, string, Record<string, string>?]>([
     ['a parameter', `export function make(mongoose: typeof import('mongoose')) ${body}`],
