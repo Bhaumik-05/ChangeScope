@@ -3,6 +3,7 @@ import { type ParseFile, parseSources } from '../../src/index.ts';
 import { loadParsers } from '../../src/parse/grammars.ts';
 import { runIndexing } from '../../src/pipelines/run-indexing.ts';
 import { scriptResolvers } from '../../src/resolve/context.ts';
+import { linkExpress } from '../../src/resolve/express/link-express.ts';
 import { linkMongo } from '../../src/resolve/mongo/link-mongo.ts';
 import { linkScripts } from '../../src/resolve/resolve-scripts.ts';
 import { commitSha, covered, sourceFile } from './helpers.ts';
@@ -24,6 +25,7 @@ export async function indexed(
     folders = ['.'],
   }: { configs?: Record<string, string>; tests?: string[]; folders?: string[] } = {},
 ) {
+  const parsers = await loadParsers();
   const index: RepositoryIndex = await runIndexing(
     {
       snapshot: () => ({
@@ -39,7 +41,7 @@ export async function indexed(
         limitations: [],
       }),
       parse: ({ packages, parsable }) => parseSources({ commitSha, packages, files: parsable }),
-      resolvers: scriptResolvers([linkScripts, linkMongo(await loadParsers())]),
+      resolvers: scriptResolvers([linkScripts, linkExpress(parsers), linkMongo(parsers)]),
     },
     { repositoryPath: 'r', ref: 'main' },
   );

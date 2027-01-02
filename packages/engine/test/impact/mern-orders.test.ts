@@ -15,8 +15,6 @@ import { analyze, comparisonOf } from './helpers.ts';
 // F07 T3: AC1 and AC2. The expected rows are those of expected.json and of the "mern-orders" table
 // of the spec, both worked out by hand.
 
-const app = 'server|server/src/app.ts|file|app.ts';
-const routes = 'server|server/src/routes/orders.ts|file|orders.ts';
 const endpoint = 'server|server/src/routes/orders.ts|endpoint|POST /api/orders';
 const createOrder = 'server|server/src/controllers/orders.ts|function|createOrder';
 const placeOrder = 'client|client/src/api.ts|function|placeOrder';
@@ -104,7 +102,7 @@ describe('the hand-written graphs of mern-orders (AC1)', () => {
   });
 });
 
-it('gives the four impacts of the real mern-orders (AC2)', { timeout: 60_000 }, async () => {
+it('gives the three impacts of the real mern-orders (AC2)', { timeout: 60_000 }, async () => {
   const fixture = fileURLToPath(new URL('../../../../fixtures/mern-orders/', import.meta.url));
   const repo = buildFixtureRepo(fixture);
   try {
@@ -117,10 +115,9 @@ it('gives the four impacts of the real mern-orders (AC2)', { timeout: 60_000 }, 
       const steps = [
         `USES_SCHEMA ${model('model', 'Order')} @ ${schemaLine}`,
         `WRITES ${createOrder} @ 5`,
-        `REFERENCES ${routes} @ 6`,
-        `IMPORTS ${app} @ 2`,
+        `HANDLED_BY ${endpoint} @ 6`,
       ];
-      return [model('model', 'Order'), createOrder, routes, app].map((key, i) => ({
+      return [model('model', 'Order'), createOrder, endpoint].map((key, i) => ({
         key,
         revision,
         distance: i + 1,
