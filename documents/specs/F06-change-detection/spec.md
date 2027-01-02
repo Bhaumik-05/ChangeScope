@@ -3,6 +3,7 @@
 **Status:** Shipped <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Raj Mevawala, 2026-12-28
 Approved: plan, dhruvrajsinh9765, 2026-12-29
+Amended: schemas, models and collections, which the MongoDB part of F11 makes, as the approved F11 spec says, Raj Mevawala, 2027-01-02
 **Requirements:** FR-18, FR-19. Touches NFR-02, NFR-04, NFR-06.
 **Depends on:** F02 (Shipped), F03 (Shipped). Uses the links of F04 (Shipped) and the index of F05 (Shipped).
 **Owner:** Dhruvraj
@@ -22,7 +23,7 @@ Given the indexes of the effective base and the head and the Git difference betw
 ## Out of scope
 
 - Reading Git, the merge base and `CONFIG_CHANGED` (F02)
-- Making `endpoint`, `schema`, `model` and `collection` entities (F11). Until F11 ships, a changed Mongoose schema is a modified `variable`.
+- Making `endpoint`, `schema`, `model` and `collection` entities (F11).
 - Which entities a change affects, and evidence paths (F07)
 - Scores and the `AnalysisReport` (F08), the 25 features (F12)
 - Detecting that a declaration moved to another file or got another name. It is deleted and added; moves are not guessed (M05).
@@ -157,6 +158,7 @@ Swapping two rules changes no hash (F03), but the later rule wins, so the page c
 F11 makes these entities. F06 applies the rules above to them, with these consequences.
 
 - An endpoint's key holds its method and path. Changing either gives a deleted endpoint and an added one, both with `route`. `route` on a **modified** endpoint means that its definition changed under the same key. F11 decides what the hash of an endpoint covers.
+- A `collection` exists only through its uses. It is added or deleted with them, but not when a file that it came through was not read in one of the revisions: then it is counted in that file's limitation. The files are those of "A file that was not read" in the F11 spec.
 - FR-19 says "model fields". F06 reports that a schema changed, with `schema`, and **does not name the field**. Any change to the schema's own tokens counts, its options included. `ChangedEntity` has no place for a field name.
 
 ### Complexity
@@ -191,16 +193,16 @@ It is not given when the edit left all hashes equal and every entity matched, no
 
 ### `mern-orders` (worked by hand)
 
-Head adds `shippingAddress` to `OrderSchema` in `server/src/models/order.ts`. The result has exactly one entry until F11 ships:
+Head adds `shippingAddress` to `OrderSchema` in `server/src/models/order.ts`. The result has exactly one entry:
 
 | Field | Value |
 | --- | --- |
-| `key` | `server\|server/src/models/order.ts\|variable\|OrderSchema` |
-| `changeKind`, `detailKinds` | `modified`, `declaration` |
+| `key` | `server\|server/src/models/order.ts\|schema\|OrderSchema` |
+| `changeKind`, `detailKinds` | `modified`, `schema` |
 | `baseRange`, `headRange` | Lines 3 to 11, lines 3 to 12 |
 | `complexityChange`, `fallbackReason` | Not set |
 
-`Order` is not reported: its own tokens are the same. There is no limitation. `expected.json` lists the kind `schema`, as it will be after F11.
+`Order` is not reported: its own tokens are the same. There is no limitation. F11 makes the `schema`, as `expected.json` lists it.
 
 ## Changes to other specs
 

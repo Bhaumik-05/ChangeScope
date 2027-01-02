@@ -609,14 +609,14 @@ A dependency points from the consumer to what it uses. Impact analysis follows e
 | `IMPORTS`, `CALLS`, `REFERENCES` | Module → imported module for `IMPORTS`. Module or symbol → resolved declaration for `CALLS` and `REFERENCES`. Inheritance is a reference with rule `extends` or `implements`. A class component also references each of its own methods, and any other class its own constructor, with rule `member`. |
 | `RENDERS`, `USES_HOOK` | React component → bound JSX component or custom hook. |
 | `LOADS_SCRIPT`, `LOADS_STYLE`, `USES_STYLE` | Document or component → local asset or selector. A direct binding can be resolved. A unique literal class match is inferred. |
-| `REQUESTS` | Client function → Express endpoint. Match a statically identified service, HTTP method and path template. Mark the match as inferred. |
+| `REQUESTS` | Client function or test code → Express endpoint. Match a statically identified service, HTTP method and path template. Mark the match as inferred. |
 | `HANDLED_BY`, `USES_MIDDLEWARE` | Express endpoint → bound handler or middleware. |
-| `READS`, `WRITES`, `USES_SCHEMA` | Function → Mongoose model or collection, or model → schema. Use declarations and recognizable driver calls only. |
+| `READS`, `WRITES`, `USES_SCHEMA` | Function → Mongoose model or collection, or model → schema. Use declarations and recognizable driver calls only. A model looked up by its literal registered name is inferred, when exactly one model has that name in the package or, when it has none there, in the repository. |
 | `TESTS` | Test file → source entity with import, call, render or endpoint evidence. |
 
 **Eligible edges.** Impact analysis follows every relationship above except `TESTS`. It also skips every edge that starts in a test file. Because `IMPORTS` joins whole modules, a change to one function reaches its users through calls and references, and does not mark every importing module as affected. A change outside any named entity marks the module itself and then follows `IMPORTS`. A changed CSS rule marks its selectors.
 
-For HTTP matching, combine known base URLs, mount paths and route prefixes. Preserve case and segment boundaries. An identifiable dynamic segment can match one route parameter. An unknown host, arbitrary computed path or multiple plausible routes leaves the reference unresolved. A shared name alone cannot establish an edge.
+For HTTP matching, combine known base URLs, mount paths and route prefixes. Preserve case and segment boundaries. An identifiable dynamic segment can match one route parameter. When several routes match, the one with the most literal segments is chosen, and a static localhost port limits the match to the application that listens on it. An address that is read from an environment variable, or is on localhost, can match when exactly one endpoint then remains for the method and the full path, with at least one literal segment. Any other unknown host, an arbitrary computed path or multiple plausible routes leaves the reference unresolved. A URL is followed through project functions that return it or pass it on, and the request then belongs to the function that supplies the path. A shared name alone cannot establish an edge.
 
 For styles, require a local import or document link. Record a JSX or HTML reference to a matched selector with its own source range. A repeated selector in unrelated packages cannot establish a global dependency. Report computed styles and ambiguous matches as limitations. For MongoDB, report source-level access only. Never connect to the target database or infer the contents of a collection.
 
@@ -930,7 +930,7 @@ BugsJS is not a training source, because it contains only server-side projects. 
 | AC-08 | SZZ labels are estimates and may contain errors. |
 | AC-09 | RAG, vector databases including pgvector, repository Q&A, LLM fine-tuning, autonomous agents, automated PR comments, webhooks, incremental graph indexing, working-tree analysis and advanced coverage integration remain excluded. GraphCodeBERT embeddings serve only the ML classifier. |
 | AC-10 | Development shall be completed within 10–12 weeks by three student developers. Priority order: analysis engine, ML, frontend, backend and orchestration, CLI. An internal runner exercises the engine until the CLI is available. |
-| AC-11 | HTTP matching covers fetch and Axios. RTK Query, GraphQL clients and generated API clients are reported as limitations. |
+| AC-11 | HTTP matching covers fetch and Axios, and supertest in test files. RTK Query, GraphQL clients and generated API clients are reported as limitations. |
 | AC-12 | Dependencies of the analyzed project are not installed. Calls on values whose type comes from a missing library may therefore stay unresolved. |
 
 ## 8. Design Decisions
@@ -956,6 +956,12 @@ BugsJS is not a training source, because it contains only server-side projects. 
 - Supported free-tier Gemini model and request limits for the deployment project.
 
 ## 9. Change History
+
+### Amendment, 2 January 2027
+
+| Ref | Change | Affected |
+| --- | --- | --- |
+| [0007](decisions/0007-cross-layer-matching.md) | How requests, models and tests are matched across layers: URLs followed through functions, addresses from the environment or on localhost, models looked up by name, and supertest | §3.3, AC-11 |
 
 ### Amendment, 30 December 2026
 

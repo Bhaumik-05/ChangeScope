@@ -191,7 +191,7 @@ describe('compareRevisions', { timeout: 60_000 }, () => {
 
       expect(changes.changedEntities).toMatchObject([
         {
-          key: 'server|server/src/models/order.ts|variable|OrderSchema',
+          key: 'server|server/src/models/order.ts|schema|OrderSchema',
           changeKind: 'modified',
           baseRange: { startLine: 3, endLine: 11 },
           headRange: { startLine: 3, endLine: 12 },

@@ -4,6 +4,7 @@
 Approved: spec, dhruvrajsinh9765, 2026-12-25
 Approved: plan, dhruvrajsinh9765, 2026-12-25
 Approved: spec, Raj Mevawala, 2026-12-27
+Amended: a resolver can replace what earlier stages gave, and the MongoDB rows of Part B, as the approved F11 spec says, Raj Mevawala, 2027-01-02
 **Requirements:** FR-14, FR-15 (in-memory part), FR-16; groundwork for FR-17 and NFR-03
 **Depends on:** F01 (Verified). Part A needs nothing else. Part B needs F02 and F03 Shipped and F04 merged into main (PR #38; its status is still Building).
 **Owner:** Bhaumik
@@ -156,8 +157,8 @@ When F02 and F03 are Shipped and F04 is merged into main:
 | --- | --- |
 | `IMPORTS`, `CALLS`, `REFERENCES` between `.ts`, `.tsx`, `.js`, `.jsx` entities | F04 |
 | `LOADS_SCRIPT`, `LOADS_STYLE`, `USES_STYLE` | F10 |
-| `endpoint`, `schema`, `model` entities; `REQUESTS`, `HANDLED_BY`, `WRITES`, `USES_SCHEMA` | F11 |
-| Until F11 ships, `OrderSchema` and `Order` are `variable` entities (F03), and any link F04 makes to or from them | F11 replaces them (open question 2) |
+| `schema` and `model` entities; `WRITES`, `USES_SCHEMA` | F11, built: these rows are equal |
+| `endpoint` entities; `REQUESTS`, `HANDLED_BY` | F11, still missing |
 | Until F11 ships, one extra row: `server/src/routes/orders.ts` file `REFERENCES` `createOrder`, because F04 sees the handler passed as a value | F11 removes it; `HANDLED_BY` from the endpoint replaces it |
 
 ## Edge cases
@@ -214,7 +215,7 @@ Each one can be checked by a test. Never renumber them.
 None is BLOCKING. Questions 1 to 3 were decided by the owner on 2026-12-25 and are kept here with their numbers.
 
 1. **Duplicate dependencies. Decided:** merge into one edge and keep the weaker status (`inferred`). Checked against the SRS: nothing says otherwise, and §3.3 and the CLAUDE.md rule that a path containing an inferred edge is inferred point the same way.
-2. **Replacement by F11. Decided:** F11 must be able to remove or replace a link as well as an entity, including a link made by an earlier resolver, such as the `REFERENCES` to `createOrder`. Without this, the full equality with `expected.json` cannot hold after F11. F11 decides how (for example `replaces: oldId → newId` in its resolver output), including what happens to links that point to a replaced entity. Until F11 is specified, F05 only appends and keeps every entity and link; this spec gets a revision then.
+2. **Replacement by F11. Decided:** F11 must be able to remove or replace a link as well as an entity, including a link made by an earlier resolver, such as the `REFERENCES` to `createOrder`. Without this, the full equality with `expected.json` cannot hold after F11. **Built by F11:** a resolver can return `edits`, which replace entities, take evidence out of links and remove unresolved references. `applyEdits` applies them after each resolver, and links that point to a replaced entity point to the new one. An edit that names something that is not there is `INVALID_STAGE_OUTPUT`.
 3. **Where the stage interfaces live. Decided:** engine-internal types in `packages/engine/src/pipelines/`, not contracts. Checked against the F03 spec: F03's input (commit SHA, package folders with layers, and for each file its path, package, layer, file type and text, supplied by F02), its output (`Entity[]` sorted by `id`, `Limitation[]`, internal records), the `<SHA>:<key>` IDs with `#2` numbering, the `{ type: 'style', selector }` details and the `PARSE_ERROR` and `INLINE_CODE_NOT_ANALYZED` codes all match "What F05 expects from other features" and AC13 and AC14. F03 makes `variable` entities where F11 will make `schema` and `model`, as the table in Part B says. F03 does not build `SourceFile` records, so F02 owns them, as the table says.
 4. Not blocking: whether F05 should reject a dependency with no evidence once F04 ships. Recommended: no; F04's acceptance criteria require evidence, F05 passes it through.
 5. Not blocking: `GraphStore` has no list or size method yet. F17 and NFR-09 retention (five most recent graphs) may need one, and can add it.

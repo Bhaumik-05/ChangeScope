@@ -1,4 +1,4 @@
-import type { EntityKind } from '@cs/contracts';
+import type { Entity, EntityKind } from '@cs/contracts';
 import type { Node } from 'web-tree-sitter';
 import {
   boundNodes,
@@ -37,6 +37,7 @@ export interface Declaration {
   group: string;
   /** An overload or a declaration without a body. */
   signatureOnly: boolean;
+  details?: Entity['details'];
 }
 
 const declarationKinds = new Map<string, EntityKind>([

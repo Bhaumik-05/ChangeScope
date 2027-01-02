@@ -55,7 +55,7 @@ describe('runner analyze (AC22)', { timeout: 30_000 }, () => {
       requestedBaseSha: baseSha,
       headSha,
       structuralImpactScore: 24.05,
-      heuristicRiskScore: 12.03,
+      heuristicRiskScore: 16.03,
     });
     expect(report.changedEntities).toHaveLength(1);
     expect(report.impacts).toHaveLength(8);

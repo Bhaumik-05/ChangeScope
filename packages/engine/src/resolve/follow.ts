@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { assignmentsIn, holdsObject, type PropertySet, setsByName } from './assigned.ts';
 import { type Exported, isConditional, type ModuleTable, moduleTable } from './exports.ts';
+import type { fileTrace, Traced } from './file-trace.ts';
 import {
   declaredAlike,
   importedSpecifier,
@@ -30,6 +31,8 @@ export type Value =
 export type Found = { values: Value[]; conflict?: boolean } | 'opaque';
 
 export interface Following {
+  /** Records the files that are followed into. What is kept for later keeps its files too. */
+  trace: ReturnType<typeof fileTrace>;
   checker: ts.TypeChecker;
   /** Every script file, in a fixed order. */
   paths: readonly string[];
@@ -95,7 +98,7 @@ function once<T>(make: () => T): () => T {
  * anything. The compiler is used only for the names of one file.
  */
 export function follower(following: Following) {
-  const { checker, paths, sourceFile, pathOf, resolve, isExternal, isTest } = following;
+  const { checker, paths, sourceFile, pathOf, resolve, isExternal, isTest, trace } = following;
   const tables = new Map<string, ModuleTable>();
   /** The declarations and lookups that are being followed, so that a cycle ends. */
   const open = new Set<unknown>();
@@ -357,11 +360,23 @@ export function follower(following: Following) {
     return guarded(first, [], () => {
       const imported = importedBy(first, asType);
       if (imported) return imported;
-      return declarations
-        .filter((d) => !ts.isSourceFile(d) && means(d, asType))
-        .map((node): Value => ({ node }));
+      const known = declaredAs.get(symbol) ?? new Map<boolean | undefined, Value[]>();
+      declaredAs.set(symbol, known);
+      const values =
+        known.get(asType) ??
+        declarations
+          .filter((d) => !ts.isSourceFile(d) && means(d, asType))
+          .map((node): Value => ({ node }));
+      known.set(asType, values);
+      return values;
     });
   }
+
+  /**
+   * What each symbol is declared as, for a type, a value or either. Each `C.run = …` is one more
+   * declaration of `C`, so going through them for every use would take the square of the time.
+   */
+  const declaredAs = new Map<ts.Symbol, Map<boolean | undefined, Value[]>>();
 
   /** What a declaration takes from another module; nothing when it takes from none. */
   function importedBy(declaration: ts.Declaration, asType?: boolean): Value[] | undefined {
@@ -505,16 +520,52 @@ export function follower(following: Following) {
     if (!all || added(value, name).length > 0) return undefined;
     const key = `${name} ${forTest}`;
     const known = setOn.get(value.node);
-    if (known?.has(key)) return known.get(key);
+    const held = known?.get(key);
+    if (held) {
+      trace.note(held.files);
+      return held.value;
+    }
     // What is found while something else is being followed can be cut short by a cycle.
     const whole = open.size === 0;
-    const found = assignedIn(all, value.node, name, forTest);
+    const { node } = value;
+    const found = trace.during(() => assignedIn(all, node, name, forTest));
     if (whole) setOn.set(value.node, (known ?? new Map()).set(key, found));
-    return found;
+    return found.value;
+  }
+
+  /** Whether code outside tests sets a property of the object that `node` declares or is. */
+  function isMemberSet(node: ts.Node, name: string): boolean {
+    return (sets().properties.get(name) ?? []).some((each) => {
+      if (inTest(each.value)) return false;
+      const value = evaluate(each.owner);
+      return !!value && 'node' in value && value.node === node;
+    });
+  }
+
+  /**
+   * The value of the field `name` of the class around `self`, a `this`, when the class sets it
+   * once: in its declaration or in the constructor.
+   */
+  function fieldOf(self: ts.Node, name: string): ts.Expression | undefined {
+    const own = instanceOf(self);
+    if (!own?.instance || !ts.isClassLike(own.node)) return undefined;
+    const found = own.node.members.flatMap((member) =>
+      ts.isPropertyDeclaration(member) && member.initializer && member.name.getText() === name
+        ? [member.initializer]
+        : [],
+    );
+    for (const { owner, value } of sets().properties.get(name) ?? []) {
+      const at = unwrap(owner);
+      if (at.kind !== ts.SyntaxKind.ThisKeyword || instanceOf(at)?.node !== own.node) continue;
+      const method = ts.findAncestor(at, ts.isClassElement);
+      if (!method || !ts.isConstructorDeclaration(method)) return undefined;
+      found.push(value);
+    }
+    return found.length === 1 ? found[0] : undefined;
   }
 
   /** What has been found for each object, by the name and whether it is for a test. */
-  const setOn = new Map<ts.Node, Map<string, Value[] | undefined>>();
+  const setOn = new Map<ts.Node, Map<string, Traced<Value[] | undefined>>>();
 
   function assignedIn(
     all: readonly PropertySet[],
@@ -712,6 +763,14 @@ export function follower(following: Following) {
     }
     assigned = found;
     return found;
+  }
+
+  /** Whether a variable is given another value after its declaration. */
+  function isSetAgain(declaration: ts.VariableDeclaration | ts.BindingElement): boolean {
+    if (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) return false;
+    const { name } = declaration;
+    const symbol = ts.isIdentifier(name) ? checker.getSymbolAtLocation(name) : undefined;
+    return !symbol || assignments().has(symbol);
   }
 
   const inTest = (node: ts.Node) => isTest(pathOf(node.getSourceFile()) ?? '');
@@ -975,5 +1034,11 @@ export function follower(following: Following) {
     leadsNowhere,
     choices,
     leadsOut: writtenLeadsOut,
+    tableOf,
+    symbolOf,
+    givenLater,
+    isSetAgain,
+    isMemberSet,
+    fieldOf,
   };
 }

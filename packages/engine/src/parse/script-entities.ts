@@ -7,12 +7,36 @@ import { contentHash } from './hash.ts';
 import { isCallable, nestedIn } from './nested.ts';
 import { exportsOf, importsOf } from './records.ts';
 import { type Declaration, declarationsOf } from './script.ts';
-import type { ParseFile, Records } from './types.ts';
+import type { Addition, ParseFile, Records } from './types.ts';
+
+/** The declarations of a file with what a resolver added to them. */
+function withAdditions(
+  declarations: readonly Declaration[],
+  additions: readonly Addition[],
+  root: Node,
+): Declaration[] {
+  const held = new Map(
+    additions.flatMap((each) => ('declaredAt' in each ? [[each.declaredAt, each] as const] : [])),
+  );
+  const added = additions.flatMap((each): Declaration[] => {
+    if (!('start' in each)) return [];
+    const node = root.descendantForIndex(each.start, each.end);
+    // The two parsers can read code with an error differently: then it is no entity.
+    if (node?.startIndex !== each.start || node.endIndex !== each.end) return [];
+    const own = { node, parts: [node], value: node, nameAt: node };
+    return [{ ...each, ...own, group: '', signatureOnly: false }];
+  });
+  const declared = declarations.map((d) => {
+    const given = d.kind === 'variable' && held.get(d.nameAt.startIndex);
+    return given ? { ...d, kind: given.kind, details: given.details } : d;
+  });
+  return [...declared, ...added];
+}
 
 /**
  * The entities declared in a JavaScript or TypeScript file, and the nodes that make them up, which
- * are not part of the file's own tokens. `found` holds the declaration of each entity, in the same
- * order.
+ * are not part of the file's own tokens. The additions of the file are among them. `found` holds the
+ * declaration of each entity, in the same order.
  */
 export function scriptEntities(
   commitSha: string,
@@ -21,7 +45,7 @@ export function scriptEntities(
   text: string,
   rangeAt: (start: number, end: number) => Range,
 ): { entities: Entity[]; found: Declaration[]; declared: Set<number> } & Records {
-  const declarations = declarationsOf(root);
+  const declarations = withAdditions(declarationsOf(root), file.additions ?? [], root);
   const { found, declared, separate } = nestedIn(declarations);
   const reactBases = reactBaseNames(root);
 
@@ -57,6 +81,7 @@ export function scriptEntities(
       path: file.path,
       range: rangeAt(start, end),
       contentHash: hashOf(parts),
+      ...(d.details && { details: d.details }),
     });
   });
   const numbered = numberKeys(commitSha, entities);

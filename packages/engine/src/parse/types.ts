@@ -1,4 +1,4 @@
-import type { Entity, Layer, Limitation, Range } from '@cs/contracts';
+import type { Entity, EntityKind, Layer, Limitation, Range } from '@cs/contracts';
 
 export type Grammar = 'javascript' | 'typescript' | 'tsx' | 'html' | 'css';
 
@@ -15,7 +15,18 @@ export interface ParseFile {
   /** The extension without the dot. */
   fileType: string;
   text: string;
+  additions?: readonly Addition[];
 }
+
+/**
+ * What a resolver found out about a file that its syntax does not tell (F11): an entity that no
+ * declaration gives, or what a variable holds. Offsets are in the text without a byte order mark.
+ */
+export type Addition = Pick<Entity, 'details'> & { kind: EntityKind } & (
+    | (Pick<Entity, 'name' | 'qualifiedName' | 'exported'> & { start: number; end: number })
+    /** Where the name of the variable is written. */
+    | { declaredAt: number }
+  );
 
 /** The source files of one revision. */
 export interface ParseInput {
@@ -77,6 +88,8 @@ export interface ParsedFile extends Records {
   path: string;
   grammar: Grammar;
   references: HtmlReference[];
+  /** What the entities of the file were made with, to read it again in the same way. */
+  additions?: readonly Addition[];
 }
 
 export interface ParsedSources {

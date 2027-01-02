@@ -8,7 +8,7 @@ export function file(path: string, text: string): ParseFile {
   return { path, package: '.', layer: 'unclassified', fileType: path.split('.').pop() ?? '', text };
 }
 
-const sourceFile = (path: string) => ({
+export const sourceFile = (path: string) => ({
   path,
   package: '.',
   fileType: path.split('.').pop() ?? '',
@@ -18,7 +18,10 @@ const sourceFile = (path: string) => ({
 });
 
 /** `line:text` of a range, so an expected range is written by hand as the code it covers. */
-function covered(text: string, { startLine, startColumn, endLine, endColumn }: Range): string {
+export function covered(
+  text: string,
+  { startLine, startColumn, endLine, endColumn }: Range,
+): string {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const picked = lines.slice(startLine - 1, endLine);
   const last = picked.length - 1;

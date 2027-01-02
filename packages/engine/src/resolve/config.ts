@@ -25,6 +25,8 @@ export interface Manifest {
   exports?: unknown;
   /** The packages listed in a dependency field. */
   dependencies: Set<string>;
+  /** Whether it has a dependency field at all. */
+  hasDependencies: boolean;
 }
 
 export interface Configs {
@@ -87,6 +89,7 @@ export function readConfigs(configs: readonly ConfigFile[]): Configs {
     }
     const { name, main, exports } = data(written);
     manifests.push({
+      hasDependencies: dependencyFields.some((field) => isData(data(written)[field])),
       folder: posix.dirname(path),
       ...(typeof name === 'string' && { name }),
       ...(typeof main === 'string' && { main }),

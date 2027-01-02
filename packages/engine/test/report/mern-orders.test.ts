@@ -7,7 +7,8 @@ import { pointsByCode } from '../score/helpers.ts';
 import { reportOf, reportOfInput } from './helpers.ts';
 
 // F08 T4: a report from end to end (AC2, AC13, AC18). The expected numbers are those of the
-// "mern-orders" table of the spec and the text below it, both worked out by hand.
+// "mern-orders" table of the spec and the text below it, both worked out by hand. Until all of F11
+// is built they differ: the changed schema already counts as an interface, 1 ÷ 5 × 0.20 × 100 = 4.
 
 it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async () => {
   const fixture = fileURLToPath(new URL('../../../../fixtures/mern-orders/', import.meta.url));
@@ -21,7 +22,7 @@ it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async 
       headSha: repo.headSha,
       engineVersion: ENGINE_VERSION,
       structuralImpactScore: 24.05,
-      heuristicRiskScore: 12.03,
+      heuristicRiskScore: 16.03,
     });
     expect(pointsByCode(report.scoreFactors)).toEqual({
       AFFECTED_ENTITIES: [4, 2.8],
@@ -29,17 +30,17 @@ it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async 
       IMPACT_DISTANCE: [4, 13.33],
       LAYERS_REACHED: [1, 6.67],
       STRUCTURAL_IMPACT: [24.05, 12.03],
-      CHANGED_INTERFACES: [0, 0],
+      CHANGED_INTERFACES: [1, 4],
       ADDED_COMPLEXITY: [0, 0],
       DEPENDENCY_CYCLE: [0, 0],
     });
 
     const src = 'server|server/src';
-    const schema = `${src}/models/order.ts|variable|OrderSchema`;
+    const schema = `${src}/models/order.ts|schema|OrderSchema`;
     const entities = [
       `${src}/app.ts|file|app.ts`,
       `${src}/controllers/orders.ts|function|createOrder`,
-      `${src}/models/order.ts|variable|Order`,
+      `${src}/models/order.ts|model|Order`,
       schema,
       `${src}/routes/orders.ts|file|orders.ts`,
     ];

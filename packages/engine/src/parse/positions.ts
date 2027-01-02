@@ -7,10 +7,15 @@ function lineStarts(text: string): number[] {
   return starts;
 }
 
+/** Gives the offset of a line and column. The lines are found once. */
+export function offsetReader(text: string): (line: number, column: number) => number {
+  const starts = lineStarts(text);
+  return (line, column) => (starts[line - 1] ?? 0) + column - 1;
+}
+
 /** Reads the text that a range covers. The lines are found once, for all ranges of a file. */
 export function textReader(text: string): (range: Range) => string {
-  const starts = lineStarts(text);
-  const offset = (line: number, column: number) => (starts[line - 1] ?? 0) + column - 1;
+  const offset = offsetReader(text);
   return ({ startLine, startColumn, endLine, endColumn }) =>
     text.slice(offset(startLine, startColumn), offset(endLine, endColumn));
 }
