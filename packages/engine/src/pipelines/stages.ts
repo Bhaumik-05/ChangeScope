@@ -3,6 +3,7 @@ import type {
   Entity,
   Layer,
   Limitation,
+  Range,
   RepositoryIndex,
   SourceFile,
   TestFile,
@@ -53,6 +54,24 @@ export interface SnapshotResult {
  */
 export type ParseResult = ParsedSources;
 
+/** One use in the evidence of a link. */
+export interface UseOfLink extends Pick<Dependency, 'sourceId' | 'targetId' | 'type'> {
+  range: Range;
+}
+
+/**
+ * What a resolver changes in the results of the stages before it, because it can say more (F11).
+ * Ids are those before the edits. `applyEdits` applies them after the resolver.
+ */
+export interface Edits {
+  /** Entities put in the place of others. Every link and reference then names the new one. */
+  entities: readonly { id: string; by: Entity }[];
+  /** Uses taken out of the evidence of their links. A link without evidence is removed. */
+  evidence: readonly UseOfLink[];
+  /** Unresolved references to remove. */
+  unresolvedReferences: readonly Pick<UnresolvedReference, 'sourceId' | 'reason' | 'range'>[];
+}
+
 /** The result of one resolver. A resolver that adds entities lists them in `entities`. */
 export interface ResolverOutput {
   entities?: Entity[];
@@ -60,6 +79,12 @@ export interface ResolverOutput {
   unresolvedReferences: UnresolvedReference[];
   externalCallCount: number;
   limitations: Limitation[];
+  edits?: Edits;
+  /**
+   * Set when nothing of this run is to be used, because a file that the resolvers share has to be
+   * left out: they all run again, from the first.
+   */
+  runAgain?: boolean;
 }
 
 /** What `assembleIndex` takes: the outputs of the stages for one revision. */

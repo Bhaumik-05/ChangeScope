@@ -9,7 +9,7 @@ export interface ConfigFile {
 
 /**
  * What the JavaScript and TypeScript links of one revision are found from. It differs from the
- * `ResolverInput` of `pipelines/stages.ts`; the adapter is in `pipelines/index-repository.ts`.
+ * `ResolverInput` of `pipelines/stages.ts`; the adapter is in `context.ts`.
  */
 export interface ScriptInput {
   commitSha: string;

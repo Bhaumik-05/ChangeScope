@@ -1,7 +1,6 @@
 import {
   type Dependency,
   type Entity,
-  type Limitation,
   type Range,
   shorten,
   type UnresolvedReference,
@@ -10,38 +9,11 @@ import ts from 'typescript';
 import { enclosingEntity } from '../parse/enclosing.ts';
 import { textReader } from '../parse/positions.ts';
 import type { ResolverOutput } from '../pipelines/stages.ts';
-import { callClassifier } from './calls.ts';
-import { readConfigs } from './config.ts';
-import { type Found, follower, isGlobalName, means, type Value } from './follow.ts';
-import { entityJoin, rangesOf } from './join.ts';
-import { moduleResolver } from './modules.ts';
-import { createSources, nestedTooDeeply } from './program.ts';
-import {
-  declaredAlike,
-  importedSpecifier,
-  isInherited,
-  isRequire,
-  isSet,
-  unwrap,
-} from './syntax.ts';
+import { type ScriptContext, scriptContext } from './context.ts';
+import { type Found, isGlobalName, means, type Value } from './follow.ts';
+import { importedSpecifier, isInherited, isRequire, isSet, unwrap } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 import { type Explain, type Find, type Missing, type UseKind, usesIn } from './uses.ts';
-
-const scriptGrammars = new Set(['javascript', 'typescript', 'tsx']);
-
-/** The files that each file reaches through its imports, itself included. */
-function reachable(imports: ReadonlyMap<string, ReadonlySet<string>>) {
-  const found = new Map<string, Set<string>>();
-  return (from: string): ReadonlySet<string> => {
-    const held = found.get(from);
-    if (held) return held;
-    const seen = new Set([from]);
-    // A set also visits what is added to it while it is walked, so cycles end.
-    for (const path of seen) for (const next of imports.get(path) ?? []) seen.add(next);
-    found.set(from, seen);
-    return seen;
-  };
-}
 
 /**
  * The declarations of a symbol that a use can mean. A type and a value can share a name, and a
@@ -176,70 +148,16 @@ export function resolveScripts(input: ScriptInput): ResolverOutput {
   const dropped = new Set<string>();
   for (;;) {
     const before = dropped.size;
-    const output = resolveWithout(dropped, input);
+    const output = linkScripts(scriptContext(input, dropped));
     if (dropped.size === before) return output;
   }
 }
 
-/** Adds each file that overflows the stack to `dropped`; then what it returns is not to be used. */
-function resolveWithout(
-  dropped: Set<string>,
-  { files: tree, parsable, configs, parsed }: ScriptInput,
-): ResolverOutput {
-  const written = new Map(
-    parsable.map((file) => [file.path, file.text.replace(/^\uFEFF/, '')] as const),
-  );
-  const limitations: Limitation[] = [];
-  const files = parsed.files
-    .filter((file) => scriptGrammars.has(file.grammar))
-    .sort((a, b) => (a.path < b.path ? -1 : 1))
-    .filter(({ path }) => {
-      if (!dropped.has(path) && !nestedTooDeeply(path, written.get(path) ?? '')) return true;
-      limitations.push({
-        code: 'PARSE_ERROR',
-        message: 'The file is nested too deeply to be analyzed.',
-        path,
-      });
-      return false;
-    });
-  const scripts = new Set(files.map((file) => file.path));
-  // In the order of `files`: what the compiler makes of a clashing global depends on it.
-  const texts = new Map(files.map(({ path }) => [path, written.get(path) ?? '']));
-
-  // A script that F03 gave no entities, or that is too deep, is still a target of imports.
-  const blocked = new Map<string, 'skipped-target' | 'no-entity'>();
-  for (const file of parsable) {
-    if (/^(js|jsx|ts|tsx)$/.test(file.fileType) && !scripts.has(file.path)) {
-      blocked.set(file.path, 'no-entity');
-    }
-  }
-  for (const file of tree) {
-    if (file.skipReason !== undefined) blocked.set(file.path, 'skipped-target');
-  }
-  const read = readConfigs(configs);
-  const moduleOf = moduleResolver({
-    scripts,
-    files: new Set(tree.map((file) => file.path)),
-    blocked,
-    configs: read,
-  });
-  /** The script file that a specifier names, or nothing. */
-  const scriptOf = (from: string, specifier: string) => {
-    const module = moduleOf(from, specifier);
-    return module.kind === 'script' ? module.path : undefined;
-  };
-  const sources = createSources(texts, scriptOf);
-  const entityOf = entityJoin(sources, files);
-  const rangeOf = rangesOf();
-
-  const entitiesOf = new Map<string, Entity[]>();
-  for (const entity of parsed.entities) {
-    const held = entitiesOf.get(entity.path);
-    if (held) held.push(entity);
-    else entitiesOf.set(entity.path, [entity]);
-  }
-  const byId = new Map(parsed.entities.map((entity) => [entity.id, entity]));
-  const fileEntity = (path: string) => entitiesOf.get(path)?.find((e) => e.kind === 'file');
+/** F04, in a context that the later resolvers share. */
+export function linkScripts(context: ScriptContext): ResolverOutput {
+  const { files, sources, follow, moduleOf, scriptOf, tests, reaches, classify, attempt } = context;
+  const { entityOf, rangeOf, entitiesOf, byId, fileEntity } = context;
+  const { targetsOf, entitiesAt, ownEntities, eitherOf, isEither } = context;
 
   const dependencies: Dependency[] = [];
   const link = (
@@ -260,54 +178,13 @@ function resolveWithout(
     });
   };
 
-  const imports = new Map<string, Set<string>>();
   for (const file of files) {
-    const targets = new Set<string>();
-    imports.set(file.path, targets);
     for (const { specifier, range } of file.imports) {
       if (specifier === undefined) continue;
       const target = scriptOf(file.path, specifier);
       if (target === undefined) continue;
-      targets.add(target);
       link('IMPORTS', 'import', fileEntity(file.path)?.id, fileEntity(target)?.id, range);
     }
-  }
-  const reaches = reachable(imports);
-
-  const tests = new Set(tree.filter((file) => file.role === 'test').map((file) => file.path));
-  const follow = follower({
-    ...sources,
-    isTest: (path) => tests.has(path),
-    resolve: scriptOf,
-    isExternal: (from, specifier) => moduleOf(from, specifier).kind === 'external',
-  });
-
-  /**
-   * The entities of a value, when the file has a path of imports to it: several only for one that
-   * is defined more than once.
-   */
-  function targetsOf(value: Value, from: string): string[] {
-    if ('module' in value) return [];
-    const path = sources.pathOf(value.node.getSourceFile());
-    if (path === undefined || !reaches(from).has(path)) return [];
-    return entitiesAt(value);
-  }
-
-  function entitiesAt(value: Value): string[] {
-    if ('module' in value) return [];
-    const own = ownEntities(value);
-    if (own.length > 0) return own;
-    return value.readFrom?.map(ownEntities).find((ids) => ids.length > 0) ?? [];
-  }
-
-  function ownEntities(value: Value): string[] {
-    if ('module' in value) return [];
-    for (const place of [...(value.at ?? []), value.node]) {
-      // Of overloads only one has an entity.
-      const targets = new Set(declaredAlike(place).flatMap((each) => entityOf(each) ?? []));
-      if (targets.size > 0) return [...targets];
-    }
-    return [];
   }
 
   /**
@@ -444,24 +321,6 @@ function resolveWithout(
           : follow.evaluate(owner as ts.Expression);
       return !!base && 'module' in base && ofModule(base.module, name.text);
     };
-  }
-
-  /**
-   * The entities that `owner.name` can be, when the value of `owner` can be of several types that
-   * have the member; nothing when it can be of only one. A member can have no entity of its own.
-   */
-  function eitherOf(owner: ts.Expression, name: string, from: string): string[] | undefined {
-    const values = follow.choices(owner, name);
-    const found = [...new Set(values.flatMap((value) => targetsOf(value, from)))];
-    return values.length > 1 && found.length > 0 ? found : undefined;
-  }
-
-  /** Whether a member of a value can be one of several things. */
-  function isEither(value: Value, name: string): boolean {
-    // Of a declaration or value, only what is added to `module.exports` can be several things.
-    if ('node' in value && value.assignedIn === undefined) return false;
-    const found = follow.step(value, name);
-    return found !== 'opaque' && !!found.conflict;
   }
 
   /** The `a` of `a.b.c`, or what else a chain of members starts at. */
@@ -689,35 +548,8 @@ function resolveWithout(
     }
   }
 
-  /** Runs what is done for one file, and notes the file when it overflows the stack. */
-  let overflowed = false;
-  function attempt(path: string, run: () => void) {
-    try {
-      run();
-    } catch (error) {
-      // After an overflow the compiler can fail in other ways too.
-      if (!(error instanceof RangeError) && !overflowed) throw error;
-      overflowed = true;
-      dropped.add(path);
-    }
-  }
-
   for (const file of files) attempt(file.path, () => checkImports(file));
 
-  const classify = callClassifier({
-    ...sources,
-    resolve: scriptOf,
-    moduleOf,
-    named: (name) => follow.named(name, false),
-    evaluate: follow.evaluate,
-    opened: follow.opened,
-    loadedLater: follow.loadedLater,
-    isEither,
-    leadsOut: follow.leadsOut,
-    targetsOf,
-    eitherOf,
-    entities: parsed.entities,
-  });
   let externalCallCount = 0;
 
   /**
@@ -809,6 +641,6 @@ function resolveWithout(
     dependencies,
     unresolvedReferences: [...unresolved.values()],
     externalCallCount,
-    limitations: [...read.limitations, ...limitations],
+    limitations: context.limitations,
   };
 }

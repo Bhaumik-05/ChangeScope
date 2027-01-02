@@ -1,6 +1,6 @@
 # F11 — Express, HTTP and MongoDB links
 
-**Status:** Planned <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
+**Status:** Building <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Bhaumik-05, 2027-01-01 (typed on the computer of Raj Mevawala)
 Approved: amendments A1 (AC30) and choice 3, Bhaumik-05, 2027-01-02. Two changes: a `mongoose` parameter with a declared type (AC30), and functions in a file whose text is the same (F06 row). The owner accepted both. Three wording fixes were made during review: what AC30 rules out, "function or method" in the F06 row, and the same case in AC9.
 Approved: plan, Bhaumik-05, 2027-01-02 (typed on the computer of Raj Mevawala)
