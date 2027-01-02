@@ -1,7 +1,8 @@
-import { main } from './main.ts';
+import { fileURLToPath } from 'node:url';
+import { runLimited } from './limited.ts';
 
-// pnpm sets INIT_CWD to the folder the person typed the command in.
-const result = await main(process.argv.slice(2), { cwd: process.env.INIT_CWD ?? process.cwd() });
+const script = fileURLToPath(new URL('./engine-process.ts', import.meta.url));
+const result = await runLimited(script, process.argv.slice(2));
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exitCode = result.exitCode;
