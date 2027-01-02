@@ -7,6 +7,7 @@ import {
 } from '@cs/contracts';
 import ts from 'typescript';
 import { enclosingEntity } from '../../parse/enclosing.ts';
+import { createEntity } from '../../parse/entity.ts';
 import type { Parsers } from '../../parse/grammars.ts';
 import { offsetReader } from '../../parse/positions.ts';
 import type { Addition } from '../../parse/types.ts';
@@ -17,6 +18,7 @@ import { fileReader, type ReadAgain } from '../read-again.ts';
 import { isRequire, unwrap } from '../syntax.ts';
 import { type Definition, type Lookup, mongooseDefinitions } from './definitions.ts';
 import { documentFollower } from './documents.ts';
+import { type Collection, driverCollections } from './driver.ts';
 import { type LookedUp, modelLookup } from './lookups.ts';
 import { operationsIn, targetFollower } from './operations.ts';
 
@@ -85,11 +87,11 @@ function isCalledOn(node: ts.Node): boolean {
   }
 }
 
-/** The Mongoose schemas and models of one revision, and their links (FR-12). */
+/** The Mongoose schemas and models and the collections of one revision, and their links (FR-12). */
 export const linkMongo =
   (parsers: Parsers): ScriptStep =>
   (context, input) => {
-    const { files, sources, byId, entityOf, entitiesOf, rangeOf, attempt } = context;
+    const { files, sources, byId, entityOf, entitiesOf, fileEntity, rangeOf, attempt } = context;
     const { definitionsIn, lookupsIn } = mongooseDefinitions(context);
     const readAgain = fileReader(input, parsers);
     const at = (path: string, range: Range) => `${path} ${JSON.stringify(range)}`;
@@ -194,19 +196,59 @@ export const linkMongo =
      */
     const operatedOn = new Map<string, string | undefined>();
     const operations = new Set<string>();
-    for (const { path } of ids.size + lookups.length > 0 ? files : []) {
+
+    const { collectionOf, provenIn } = driverCollections(context);
+    const packages = new Map(
+      [...byId.values()].flatMap((each) => (each.kind === 'package' ? [[each.path, each]] : [])),
+    );
+    const collections = new Map<string, Entity>();
+    /** The id of a collection: one for each name in each package. */
+    const idOf = ({ at: node, name }: Collection) => {
+      const path = sources.pathOf(node.getSourceFile()) ?? '';
+      const folder = packages.get(fileEntity(path)?.package ?? '');
+      if (!folder) return undefined;
+      operations.add(at(path, rangeOf(node)));
+      const { id: _, key, ...held } = folder;
+      const place = JSON.stringify([key, name]);
+      const entity =
+        collections.get(place) ??
+        createEntity(input.snapshot.commitSha, {
+          ...held,
+          kind: 'collection',
+          name,
+          qualifiedName: name,
+          details: { type: 'data-access', modelOrCollection: name },
+        });
+      collections.set(place, entity);
+      return entity.id;
+    };
+
+    const hasMongo =
+      ids.size + lookups.length > 0 ||
+      files.some(({ path }) => sources.sourceFile(path)?.text.includes('collection'));
+    for (const { path } of hasMongo ? files : []) {
       attempt(path, () => {
         const file = sources.sourceFile(path);
-        for (const { type, call, on, target } of file
-          ? operationsIn(file, targetOf, documentOf)
-          : []) {
+        if (!file) return;
+        for (const collection of provenIn(file)) idOf(collection);
+        for (const operation of operationsIn(file, targetOf, documentOf, collectionOf)) {
+          const { type, call } = operation;
           const range = rangeOf(call);
           const source = sourceAt(path, range);
+          operations.add(at(path, range));
+          if ('collection' in operation) {
+            const { collection } = operation;
+            const targetId = idOf(collection);
+            const status = collection.isProven ? 'resolved' : 'inferred';
+            if (!source || targetId === undefined) continue;
+            link(newId(source.id), targetId, range, { type, rule: 'driver-operation', status });
+            continue;
+          }
+          const { on, target } = operation;
           const found = 'at' in target ? lookedUp.get(target) : { model: target };
           // What a lookup does not find is reported there, and not at each operation.
           const modelId = 'at' in target ? undefined : ids.get(target);
           if (on) operatedOn.set(at(path, rangeOf(on)), modelId);
-          operations.add(at(path, range));
           const targetId = found && 'model' in found ? ids.get(found.model) : undefined;
           if (!source || targetId === undefined) continue;
           const edge = 'at' in target ? byModelName : { rule: 'model-operation' };
@@ -289,7 +331,7 @@ export const linkMongo =
       files: read.map(({ file }) => file),
     };
     return {
-      entities: added,
+      entities: [...added, ...collections.values()],
       dependencies,
       unresolvedReferences,
       externalCallCount: external.size,

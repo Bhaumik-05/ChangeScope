@@ -60,7 +60,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [x] **T5** Static values, and operations on models. Test: `static.test.ts`, `mongo/operations.test.ts`. Covers: AC21, AC26 (models)
 - [x] **T6** Lookup by name, also on such a parameter. Test: `mongo/lookup.test.ts`, `mongo/typed-parameter.test.ts`. Covers: AC22, AC30 (lookups)
 - [x] **T7** Documents. Test: `mongo/documents.test.ts`. Covers: AC23
-- [ ] **T8** Native driver and collections. Test: `mongo/driver.test.ts`. Covers: AC24
+- [x] **T8** Native driver and collections. Test: `mongo/driver.test.ts`. Covers: AC24
 - [ ] **T9** Comparison of schemas, models and collections: detail kinds, a file renamed to another grammar, a file that was not read. Test: `packages/engine/test/change/data-entities.test.ts`, `packages/engine/test/change/mern-orders.test.ts`. Covers: AC10 (collection), AC20, AC28 (schema, model)
 - [ ] **T10** What holds for everything, for MongoDB; SRS, decision 0007, specs and `CLAUDE.md`. Measure GrowthBook and LibreChat again, and report the time and memory that F11 added. Test: `mongo/safety.test.ts`. Covers: AC27 (MongoDB), choice 4. **First pull request.**
 

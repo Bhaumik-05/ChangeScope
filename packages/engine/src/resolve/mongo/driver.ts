@@ -1,0 +1,107 @@
+import ts from 'typescript';
+import type { ScriptContext } from '../context.ts';
+import { unwrap } from '../syntax.ts';
+import { bindingFollower } from './bindings.ts';
+
+/** A collection that is named in `x.collection('name')`. */
+export interface Collection {
+  at: ts.CallExpression;
+  name: string;
+  /** Whether `x` comes from a `MongoClient` or from `mongoose.connection`. */
+  isProven: boolean;
+}
+
+/** What gives a client or a database, called on a client or a connection. */
+const passedOn = new Set(['db', 'connect', 'useDb', 'getClient']);
+const packages = new Set(['mongodb', 'mongoose']);
+/** The packages of Firestore, whose databases have a method `collection` too. */
+const firestore = /^(firebase|firebase-admin|@google-cloud\/firestore)(\/|$)|^@firebase\//;
+
+/** Finds the collections of the native driver (F11 spec, "MongoDB: entities" and "links"). */
+export function driverCollections(context: ScriptContext) {
+  const { sources, follow, packageMember, staticText, dependenciesOf } = context;
+  const stepFrom = bindingFollower(context);
+
+  /** Where `x` of `x.collection()` comes from: MongoDB, Firestore, or something else. */
+  function originOf(expression: ts.Expression): 'mongodb' | 'firestore' | 'unknown' {
+    let written = unwrap(expression);
+    for (let steps = 0; steps < 10; steps += 1) {
+      const made =
+        ts.isCallExpression(written) || ts.isNewExpression(written) ? written : undefined;
+      const makes = made !== undefined;
+      const member = packageMember(made?.expression ?? written);
+      const read = member?.names.join('.');
+      if (member && firestore.test(member.specifier)) return 'firestore';
+      if (member?.specifier === 'mongodb') {
+        const gives = ts.isNewExpression(written) ? 'MongoClient' : 'MongoClient.connect';
+        return makes && read === gives ? 'mongodb' : 'unknown';
+      }
+      if (!makes && member?.specifier === 'mongoose') {
+        return read === 'connection' || read === 'connection.db' ? 'mongodb' : 'unknown';
+      }
+      if (ts.isCallExpression(written)) {
+        const callee = unwrap(written.expression);
+        if (!ts.isPropertyAccessExpression(callee) || !passedOn.has(callee.name.text)) {
+          return 'unknown';
+        }
+        written = unwrap(callee.expression);
+        continue;
+      }
+      const next = makes ? undefined : stepFrom(written)?.next;
+      if (!next) return 'unknown';
+      written = next;
+    }
+    return 'unknown';
+  }
+
+  const known = new Map<ts.Node, Collection | undefined>();
+  /** The collection that a call names; nothing when it is another call. */
+  function collectionAt(at: ts.Node): Collection | undefined {
+    if (!ts.isCallExpression(at)) return undefined;
+    if (!known.has(at)) known.set(at, read(at));
+    return known.get(at);
+  }
+
+  function read(at: ts.CallExpression): Collection | undefined {
+    const callee = unwrap(at.expression);
+    const [named] = at.arguments;
+    if (!named || !ts.isPropertyAccessExpression(callee) || callee.name.text !== 'collection') {
+      return undefined;
+    }
+    const name = staticText(named);
+    // A method of the project has nothing to do with the driver.
+    if (!name || follow.evaluate(callee)) return undefined;
+    const origin = originOf(callee.expression);
+    if (origin === 'mongodb') return { at, name, isProven: true };
+    const listed = dependenciesOf(sources.pathOf(at.getSourceFile()) ?? '');
+    const canBe = origin === 'unknown' && [...packages].some((each) => listed?.has(each));
+    return canBe ? { at, name, isProven: false } : undefined;
+  }
+
+  return {
+    /** The collection that an expression leads to, through constants and members of objects. */
+    collectionOf(expression: ts.Expression): Collection | undefined {
+      let written: ts.Expression | undefined = unwrap(expression);
+      for (let steps = 0; written && steps < 10; steps += 1) {
+        if (ts.isCallExpression(written)) return collectionAt(written);
+        written = stepFrom(written)?.next;
+      }
+      return undefined;
+    },
+
+    /** The collections that a file names with what is proven to be the driver. */
+    provenIn(file: ts.SourceFile): Collection[] {
+      if (!file.text.includes('collection')) return [];
+      const found: Collection[] = [];
+      const pending: ts.Node[] = [file];
+      for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+        const collection = collectionAt(node);
+        if (collection?.isProven) found.push(collection);
+        ts.forEachChild(node, (child) => {
+          pending.push(child);
+        });
+      }
+      return found;
+    },
+  };
+}

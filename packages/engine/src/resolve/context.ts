@@ -76,6 +76,12 @@ export function scriptContext(
     blocked,
     configs: read,
   });
+  const listing = read.manifests
+    .filter((manifest) => manifest.hasDependencies)
+    .sort((a, b) => b.folder.length - a.folder.length);
+  /** What the nearest `package.json` above a file that has dependency fields lists. */
+  const dependenciesOf = (path: string) =>
+    listing.find(({ folder }) => folder === '.' || path.startsWith(`${folder}/`))?.dependencies;
   /** The script file that a specifier names, or nothing. */
   const scriptOf = (from: string, specifier: string) => {
     const module = moduleOf(from, specifier);
@@ -194,6 +200,7 @@ export function scriptContext(
     follow,
     packageMember,
     staticText,
+    dependenciesOf,
     moduleOf,
     scriptOf,
     tests,

@@ -1,8 +1,10 @@
 import ts from 'typescript';
 import type { ScriptContext } from '../context.ts';
 import { unwrap } from '../syntax.ts';
+import { bindingFollower } from './bindings.ts';
 import type { Definition, Lookup } from './definitions.ts';
 import { type documentFollower, documentWrites } from './documents.ts';
+import type { Collection } from './driver.ts';
 
 const reads = new Set(
   'find findOne findById count countDocuments estimatedDocumentCount distinct exists aggregate where watch'.split(
@@ -17,14 +19,19 @@ const writes = new Set(
   ].flatMap((names) => names.split(' ')),
 );
 
-/** A read or write of a model. */
-export interface Operation {
-  type: 'READS' | 'WRITES';
-  call: ts.CallExpression;
+/** A read or write of a model or a collection. */
+export type Operation = { type: 'READS' | 'WRITES'; call: ts.CallExpression } & (
+  | OnModel
+  | { collection: Collection }
+);
+
+interface OnModel {
   /** What leads to the model; missing when the call is made on a document of it. */
   on?: ts.Expression;
   target: Definition | Lookup;
 }
+
+const isModel = (target: Definition | Lookup) => 'at' in target || !!target.model;
 
 /** Whether a pipeline has a literal stage that writes its result to a collection. */
 function writesOut(pipeline: ts.Expression | undefined): boolean {
@@ -49,10 +56,11 @@ function writesOut(pipeline: ts.Expression | undefined): boolean {
  * objects.
  */
 export function targetFollower(
-  { follow }: ScriptContext,
+  context: ScriptContext,
   definitions: Iterable<Definition>,
   lookups: Iterable<Lookup>,
 ) {
+  const stepFrom = bindingFollower(context);
   const held = new Map<ts.Node, Definition | Lookup>();
   for (const each of definitions) held.set(each.variable ?? each.made, each);
   for (const each of lookups) held.set(each.at, each);
@@ -63,49 +71,21 @@ export function targetFollower(
     for (let steps = 0; steps < 10; steps += 1) {
       const here = held.get(written);
       if (here) return here;
-      // What can be several things is none.
-      if (ts.isIdentifier(written) && follow.named(written, false).length > 1) return undefined;
-      let value = follow.evaluate(written);
-      if (value && 'module' in value) {
-        const [whole, another] = follow.wholesOf(value.module);
-        value = another ? undefined : whole;
-      }
-      if (value && 'node' in value && ts.isBindingElement(value.node)) {
-        value = takenBy(value.node);
-      }
-      if (!value || 'module' in value) return undefined;
-      const { node } = value;
-      if (ts.isVariableDeclaration(node) && follow.isSetAgain(node)) return undefined;
-      const found = held.get(node);
-      if (found) return found;
-      const holds = ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node);
-      const next = holds ? node.initializer : node;
-      if (!next || !ts.isExpression(next)) return undefined;
-      const made = unwrap(next);
-      if (made === written) return undefined;
-      written = made;
+      const step = stepFrom(written);
+      const found = step && held.get(step.node);
+      if (found || !step?.next) return found;
+      written = step.next;
     }
     return undefined;
   };
-
-  /** What `const { a } = b` takes from `b`. */
-  function takenBy(element: ts.BindingElement) {
-    const key = element.propertyName ?? element.name;
-    const holder = element.parent.parent;
-    if (element.initializer || element.dotDotDotToken || follow.isSetAgain(element))
-      return undefined;
-    if (!ts.isObjectBindingPattern(element.parent) || !ts.isIdentifier(key)) return undefined;
-    if (!ts.isVariableDeclaration(holder) || !holder.initializer) return undefined;
-    const whole = follow.evaluate(holder.initializer);
-    return whole && follow.member(whole, key.text);
-  }
 }
 
-/** The reads and writes of models that are written in a file (F11 spec, "MongoDB: links"). */
+/** The reads and writes of models and collections that are written in a file (F11 spec, "MongoDB: links"). */
 export function operationsIn(
   file: ts.SourceFile,
   targetOf: ReturnType<typeof targetFollower>,
   documentOf: ReturnType<typeof documentFollower>,
+  collectionOf: (expression: ts.Expression) => Collection | undefined,
 ): Operation[] {
   const found: Operation[] = [];
   // A list, not recursion, which a deeply nested file would overflow.
@@ -124,14 +104,16 @@ export function operationsIn(
     if (ts.isPropertyAccessExpression(on) && on.name.text === 'collection') {
       on = unwrap(on.expression);
     }
+    const type = writing ? 'WRITES' : 'READS';
     const target = targetOf(on);
-    if (target && ('at' in target || target.model)) {
-      found.push({ type: writing ? 'WRITES' : 'READS', call: node, on, target });
-    } else if (!target && documentWrites.has(text)) {
-      const model = documentOf(callee.expression);
-      if (model && ('at' in model || model.model))
-        found.push({ type: 'WRITES', call: node, target: model });
+    if (target) {
+      if (isModel(target)) found.push({ type, call: node, on, target });
+      continue;
     }
+    const held = documentWrites.has(text) ? documentOf(callee.expression) : undefined;
+    const collection = held ? undefined : collectionOf(callee.expression);
+    if (held && isModel(held)) found.push({ type, call: node, target: held });
+    else if (collection) found.push({ type, call: node, collection });
   }
   return found;
 }
