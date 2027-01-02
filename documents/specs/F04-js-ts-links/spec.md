@@ -10,6 +10,7 @@ Amended: `member` links, AC17, by decision [0005](../../decisions/0005-class-mem
 Amended: a function declared more than once in "Joining a binding to an entity", 2026-12-31, Bhaumik-05, to be approved with the pull request
 Amended: "Defined more than once" for all forms, and AC18, 2026-12-31, Bhaumik-05, to be approved with the pull request
 Amended: properties assigned to an object, AC19 and known limitations, needed by F11, Raj Mevawala, 2027-01-01, to be approved with the pull request
+Amended: what the MongoDB part of F11 replaces, as the approved F11 spec says, Raj Mevawala, 2027-01-02
 **Requirements:** FR-11 (the JavaScript and TypeScript part), FR-13
 **Depends on:** F03 (Shipped). F02 (Shipped) supplies the input in a real run; F04 is built and tested on inputs given by the test.
 **Owner:** Bhaumik
@@ -171,7 +172,7 @@ The same input in any order gives the same output (NFR-04).
 
 ### `mern-orders` (checked by hand against the fixture)
 
-Base and head give the same F04 rows: the 19 `IMPORTS`, `CALLS` and `REFERENCES` rows of `expected.json`, and three more that exist only until F11.
+Base and head give the same F04 rows: the 19 `IMPORTS`, `CALLS` and `REFERENCES` rows of `expected.json`, and three more. In a real run F11 replaces them: the two of `Order` since its MongoDB part, the one of `createOrder` with its Express part. F04 alone still gives all three.
 
 | Extra row | Why it is there | F05 AC16 today | What F11 does |
 | --- | --- | --- | --- |
@@ -241,7 +242,7 @@ Each one can be checked by a test. Never renumber them.
 - F04 does not trust the `local` of an `ExportRecord` or of `export * from`, which F03 lists as possibly wrong.
 - A variable that has a value before it is given a module, `let x = null; x = require(…)`, is not followed: `x.f()` is counted as external.
 - A project function called in a variable's declaration, `const total = compute()`, is called by the file, not by `total`, so users of `total` do not reach `compute` through calls.
-- `export default mongoose.model(…)` and `module.exports = mongoose.model(…)` have no entity, so until F11 makes the model entity, a schema change reaches no user of such a file through a symbol link. F11 must cover both forms.
+- `export default mongoose.model(…)` and `module.exports = mongoose.model(…)` have no entity in F04. F11 makes the model entity for both forms, so this is a limitation of F04 alone, not of a real run.
 - Files that share names without `import` or `require`, such as classic scripts or ambient global types in a `.d.ts`, are not linked.
 - `const p = import('./x')` without `await` is a promise, whatever F03's record says: `p.foo` is not linked to `foo` of the module.
 - Values passed through parameters, props or dependency injection are not followed. A function reached only that way has a link from where it is named, not from where it is called.

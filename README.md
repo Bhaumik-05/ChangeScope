@@ -6,7 +6,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 
 ## Project Status
 
-🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05), change detection (F06), impact analysis (F07), scores with the engine report (F08) and test recommendation (F09) are complete and verified, with open points listed in each feature's `follow-ups.md`. Express, HTTP and MongoDB links (F11) are next: the spec is approved and the plan is drafted. The dataset (F13) is paused.
+🚧 In early development. The engine foundation (F01) is complete and verified (macOS not tested). Git ingestion (F02), parsing and entities (F03), JavaScript/TypeScript links (F04), graph indexing (F05), change detection (F06), impact analysis (F07), scores with the engine report (F08) and test recommendation (F09) are complete and verified, with open points listed in each feature's `follow-ups.md`. Express, HTTP and MongoDB links (F11) are being built: the first of three parts, MongoDB, is done. The dataset (F13) is paused.
 
 ## Timeline
 
@@ -37,7 +37,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 | F07 Impact and evidence paths | ✅ Shipped | 30 December |
 | F08 Scores and engine report | ✅ Shipped | 31 December |
 | F09 Test recommendation | ✅ Shipped, one criterion open | 1 January |
-| F11 Express, HTTP and MongoDB links | 📝 Spec approved, plan drafted, no code yet | |
+| F11 Express, HTTP and MongoDB links | 🚧 Part 1 of 3 (MongoDB) built | |
 | F13 Dataset | ⏸️ Paused on 27 December at T10 | |
 
 - **F04 JavaScript/TypeScript links (verified):** imports, calls, references, rendered components and hook uses between `.js`, `.jsx`, `.ts` and `.tsx` entities, with the source ranges that prove each one. What cannot be resolved is listed with a reason.
@@ -47,7 +47,7 @@ ChangeScope helps developers understand what a code change affects before it is 
 - **F08 Scores and engine report (verified):** one report of a comparison, printed by `runner analyze`: what changed, what it may affect, a structural impact and a heuristic risk score with the eight factors behind them, and what the analysis could not do.
 - **F09 Test recommendation (verified, one criterion open):** the existing Jest and Vitest files worth running after a change, best first, each with a reason, and the changed or affected entities that no known test reaches. Test configurations are read as text and never run. A test file is not recommended yet when the edit only deletes code from it.
 - **Fix to F03 and F04:** functions assigned to a property of an object, such as `UserController.list = async function …`, are now found and linked. F11 needs this.
-- **F11 Express, HTTP and MongoDB links (spec approved):** will link a client request to its Express endpoint, the endpoint to its handler, and the handler to the MongoDB model and schema it uses.
+- **F11 Express, HTTP and MongoDB links (part 1 of 3 built):** Mongoose schemas and models and MongoDB collections are found, with the functions that read and write them, so a schema change reaches the code that uses its model. Endpoints and client requests come next.
 - **F13 Dataset (paused):** the developer check of 20 labels is not done. It must be finished, with any rule changes it calls for, before the dataset is built.
 
 ## Documentation

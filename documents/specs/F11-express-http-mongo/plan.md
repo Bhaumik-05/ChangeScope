@@ -65,7 +65,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [x] **T27** A schema in a local `const` that is given to a `model` call of the same function. Then count the models of LibreChat's `data-schemas` that have their schema: 71 of 100 before, 99 after. The other one gets its schema from a function. Test: `mongo/local-schema.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC31
 - [x] **T28** The files that a collection came through, recorded where the follower steps into another file, and handed over in `foundIn`. T17 reuses it for endpoints. Test: `packages/engine/test/change/data-entities.test.ts`. Covers: AC10 (collection: name, database, passed on)
 - [x] **T29** Firestore: a chain of calls that starts at a Firebase package, and a test for each other case. Test: `mongo/driver.test.ts`. Covers: AC32
-- [ ] **T10** What holds for everything, for MongoDB; SRS, decision 0007, specs and `CLAUDE.md`. Measure GrowthBook and LibreChat again, and report the time and memory that F11 added. Test: `mongo/safety.test.ts`. Covers: AC27 (MongoDB), choice 4. **First pull request.**
+- [x] **T10** What holds for everything, for MongoDB; SRS, decision 0007, specs and `CLAUDE.md`. Measure GrowthBook and LibreChat again, and report the time and memory that F11 added. Test: `mongo/safety.test.ts`. Covers: AC27 (MongoDB), choice 4. **First pull request.**
 
 **Part 2: Express** (engine 0.5.0)
 
@@ -154,6 +154,8 @@ A prototype followed routers, mounts and models in four real projects with F04's
 | T1, battery, then mains | LibreChat | 10,000 | 26.4 / 57.4 | 125.1 / 185.6 | 247.6 / 344.4 | – | 1,022 s | 6,288 MB | – | – |
 | **T1, mains: baseline** | LibreChat | 10,000 | 49.3 / 54.5 | 158.6 / 177.2 | 319.1 / 309.7 | – | **1,097 s** | **6,277 MB** | – | – |
 | T1, mains, Node's own heap limit | LibreChat | 10,000 | 25.8 / – | 93.9 / – | out of memory | – | – | – | – | – |
+| **T10, mains** (MongoDB) | GrowthBook | 5,312 | 11.4 / 10.5 | 36.2 / 35.5 | 48.0 / 41.8 | 4.5 / 4.2 | **200 s** | **4,100 MB** | **8.7 s** | 593 MB |
+| **T10, mains** (MongoDB) | LibreChat | 10,000 | 26.1 / 45.9 | 94.9 / 167.6 | 135.7 / 294.1 | 24.2 / 14.8 | **830 s** | **6,395 MB** | **39.0 s** | 118 MB |
 
 **"F11 added: time" is timed directly**, not taken from the totals, which vary by 60 s between equal runs. T10, T18 and T26 put a timer around each piece of work of F11, in base and head, and add them up: the resolvers, applying `edits`, reading files with additions again, and hashing endpoints again in the comparison. The F11 column gives it for base / head. Work that F11 causes elsewhere, such as more links to trace, is not in it; the comparison time beside it shows when that is large. "F11 added: memory" is the peak memory minus that of the baseline row, because memory cannot be timed this way. Each pull request of a part gives both numbers.
 
@@ -164,6 +166,16 @@ A prototype followed routers, mounts and models in four real projects with F04's
 - **Noise:** two runs of the same commits on mains differ by 60 s, so the time that F11 added is timed directly. Some Git commands and file searches ran beside both GrowthBook runs on mains, and short ones beside LibreChat.
 - **Base and head:** the base was twice as slow as the head in the run on battery only. On mains the head was slower, by 8% to 20%, so it is no property of the base, and its cause was not looked for.
 - **Without a higher heap limit** LibreChat was run twice. Both runs ended in F04 of the base with exit code 134. The second printed Node's "JavaScript heap out of memory"; the error text of the first was not kept.
+
+**How T10 measured** (2027-01-02, engine 0.4.0): the same commits, computer, Node version and heap limit as T1.
+
+- **The shorter totals are no gain of F11.** Reading and parsing, which F11 does not change, took about half as long as in T1, so the computer was faster. GrowthBook took 200 s with F11 and 431 s without it. Only the time that F11 added can be compared.
+- **F11 added** is the MongoDB resolver and the applying of its `edits`, in base and head. The edits were applied a second time to time them, so the peak memory holds that copy too. No script was renamed to another grammar in these commits, so nothing was read again in the comparison.
+- **The memory is rough.** The runs of GrowthBook in T1 differ by 981 MB (3,246 to 4,227 MB), more than the 593 MB here, and its peak was reached while the report was made, not in F11.
+- **The output of F04 has the same counts** of entities, links and unresolved references as in T1, for both projects.
+- **Found in head:** GrowthBook has 44 schemas, 44 models and 48 collections, with 480 reads and 659 writes. LibreChat has 19, 47 and 72, with 363 and 468. The file limit leaves out a part of LibreChat.
+
+**Result of T10: no stop rule was hit.** LibreChat is still above 600 s and 6 GB, as it was before F11.
 
 **Client requests outside tests** (estimated by T1, counted by T21 and T26)
 

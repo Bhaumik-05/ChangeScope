@@ -24,6 +24,8 @@
 - **Seen:** T1 compared `94707095c4` with its parent, with a heap limit of 6,144 MB and engine 0.3.1, before any F11
   code. It took 1,097 s and 6,277 MB on mains power, and 1,022 s and 6,288 MB in a run that began on battery. The
   memory is that of the whole process. F04 takes about 57% of the time, and parsing about 31%.
+- **Measured again by T10**, with the MongoDB part of F11: 830 s and 6,395 MB, on a day when the computer was faster.
+  F11 added 39 s of it, and about 118 MB.
 - **Suggested fix:** profile F03 and F04. Both revisions are indexed in full, although only one entity differs here.
 
 ### 3. A schema in a local variable of a function has no entity

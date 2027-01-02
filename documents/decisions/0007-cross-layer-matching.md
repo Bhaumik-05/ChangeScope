@@ -1,8 +1,8 @@
 # 0007 — How requests, models and tests are matched across layers
 
-**Status:** Proposed on 1 January 2027 with the F11 spec. Accepted when that spec is approved.
+**Status:** Accepted on 1 January 2027 by Bhaumik-05, with the approval of the F11 spec
 
-Points 1 to 4 need new SRS wording, given below. The SRS is edited after acceptance, in the first pull request of F11.
+Points 1 to 4 need new SRS wording, given below. It is in the SRS since the first pull request of F11.
 
 ## Decision
 

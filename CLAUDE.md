@@ -34,22 +34,23 @@ You need Node.js 22.12 or later, pnpm and Git. pnpm switches to the version pinn
 | `uv run --directory services/intelligence --locked python -m cs_intelligence.dataset.cli label --config datasets/v1/config.toml --clones data/clones --out data/run` | Label the dataset's commits (F13). Needs full clones at `data/clones/<owner>/<name>` and `GITHUB_TOKEN` or a cache of an earlier run |
 | `pnpm test packages/contracts/test/index-types.test.ts` | One test file |
 | `pnpm test -t "turns CRLF into LF"` | Tests whose name matches |
-| `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. It prints the index of the commit; styles, Express, HTTP and MongoDB links come with F10 and F11. |
+| `pnpm --silent runner index <path> --ref HEAD` | Internal runner, used until the CLI (F21) exists. It prints the index of the commit; styles, Express and HTTP links come with F10 and the next parts of F11. |
 | `pnpm --silent runner analyze <path> --base <ref> --head <ref>` | Internal runner. It compares two revisions and prints the `AnalysisReport`, with the tests to run. |
 
 Run the tests through `pnpm`, not `vitest` directly: the runner test needs it.
 
 ## Layout
 
-What exists after F01 to F09 and F13 T1–T9:
+What exists after F01 to F09, the MongoDB part of F11 and F13 T1–T9:
 
 | Path | Holds |
 | --- | --- |
 | `packages/contracts/` | Zod schemas and types: index, report, positions, keys and errors |
-| `packages/engine/` | The analysis engine. `indexRepository` runs F02, F03 and the F04 resolver |
+| `packages/engine/` | The analysis engine. `indexRepository` runs F02, F03 and the resolvers of F04 and F11 |
 | `packages/engine/src/git/` | F02: `resolveRevisions` (with the merge base), `readSnapshot` (the files of one commit with their types, packages, roles, layers, skip reasons and configuration files) and `readDiff` (changed files and hunks), all read from Git without checkout |
 | `packages/engine/src/parse/` | F03: `parseSources` (async) turns the files of one revision into entities, limitations and per-file records, and `enclosingEntity` finds what holds a position. `indexRepository` runs it as the parse stage |
-| `packages/engine/src/resolve/` | F04: `resolveScripts` links the JavaScript and TypeScript entities of one revision, with evidence, unresolved references and the external call count. It holds every TypeScript compiler call |
+| `packages/engine/src/resolve/` | F04: `resolveScripts` links the JavaScript and TypeScript entities of one revision, with evidence, unresolved references and the external call count. Its resolvers share one `ScriptContext`, with one compiler program for each revision. It holds every TypeScript compiler call |
+| `packages/engine/src/resolve/mongo/` | F11, part 1: `linkMongo` makes the `schema`, `model` and `collection` entities, with `USES_SCHEMA`, `READS` and `WRITES`. It replaces variables of F03 and links of F04 through `edits`, which `pipelines/apply-edits.ts` applies. Its `foundIn` tells F06 which files an entity was found through |
 | `packages/engine/src/change/` | F06: `detectChanges` matches the entities of two indexed revisions and gives the changed ones, with detail kinds, fallback reasons and limitations. `pairedEvidence` gives their source texts apart from that result, for the same run only. It reads no syntax nodes: that stays in `parse/` |
 | `packages/engine/src/impact/` | F07: `analyzeImpact` takes the result of `compareRevisions` and gives, for each revision, the affected entities with distance, one evidence path and the nearest causes, within the depth and entity limits. It also gives the combined list of both revisions and the limitations. It reads no source text |
 | `packages/engine/src/score/` | F08: `scoreChanges` gives the structural impact and heuristic risk scores with their eight factors, counted as decision 0006 says. The weights and divisors are in `weights.ts`; a change to one of them, or to a counting rule, raises `ENGINE_VERSION`. `entitiesInCycles` is for F12 too |
@@ -96,7 +97,7 @@ fixtures/               small projects with hand-written expected results
 ## Constraints that are easy to break
 
 - Never execute the analyzed repository's code, scripts, hooks or JavaScript config, never install its dependencies, and never connect to its database. Call Git with an argument list, not through a shell.
-- A false link is worse than a missing one. A shared name alone never creates an edge, and an ambiguous match becomes an unresolved reference with its candidates. HTTP and unique literal class matches are inferred, as is any path containing an inferred edge. Never join path steps across base and head.
+- A false link is worse than a missing one. A shared name alone never creates an edge, and an ambiguous match becomes an unresolved reference with its candidates. HTTP and unique literal class matches are inferred, and so is a model looked up by its literal registered name, as is any path containing an inferred edge. Never join path steps across base and head.
 - The same input and engine version must give byte-identical JSON: sort lists by ID and keep timestamps outside the compared part.
 - A missing ML or AI result is a status with a reason, never a zero score.
 - The 25 features are computed only in the engine, never reimplemented in Python.
