@@ -3,6 +3,7 @@ import type { ChangedFile } from '../git/diff.ts';
 import { parsableTypes, unsupportedTypes } from '../git/paths.ts';
 import type { SkipReason } from '../git/skip.ts';
 import { compareLimitations } from '../order.ts';
+import type { IndexedRevision } from '../pipelines/stages.ts';
 import { type EntityPair, isWholeFile } from './match.ts';
 import type { FallbackReason } from './types.ts';
 
@@ -95,13 +96,13 @@ function limitationOf(
 
 /** `pairs` holds every entity of both revisions. */
 export function findIncomplete(
-  base: RepositoryIndex,
-  head: RepositoryIndex,
+  base: IndexedRevision,
+  head: IndexedRevision,
   changedFiles: readonly ChangedFile[],
   pairs: readonly EntityPair[],
   renames: ReadonlyMap<string, string>,
 ): Incomplete {
-  const [before, after] = [fileStates(base), fileStates(head)];
+  const [before, after] = [fileStates(base.index), fileStates(head.index)];
   const pathInHead = (path: string) => renames.get(path) ?? path;
   const pathOf = ({ base: from, head: to }: EntityPair) => (to ? to.path : pathInHead(from.path));
   const inDiff = new Set(changedFiles.map(({ path }) => path));
@@ -111,6 +112,21 @@ export function findIncomplete(
     const held = pairsOf.get(pathOf(pair));
     if (held) held.push(pair);
     else pairsOf.set(pathOf(pair), [pair]);
+  }
+
+  // What was found in several files, none of them its path, can be missing because of each.
+  const hidden = new Set<EntityPair>();
+  const isUnread = (path: string) =>
+    [baseStates.get(path), after.get(path)].some((side) => side && side.state !== 'read');
+  for (const pair of pairs.filter(isOneSided)) {
+    const found = pair.head
+      ? head.foundIn?.get(pair.head.id)
+      : [...(base.foundIn?.get(pair.base.id) ?? [])].map(pathInHead);
+    for (const path of found ?? []) {
+      if (!isUnread(path)) continue;
+      hidden.add(pair);
+      pairsOf.set(path, [...(pairsOf.get(path) ?? []), pair]);
+    }
   }
 
   const incomplete = new Set<string>();
@@ -136,7 +152,7 @@ export function findIncomplete(
       }
     }
 
-    if (!inDiff.has(path) && !(notAnalyzed && oneSided > 0)) continue;
+    if (!inDiff.has(path) && oneSided === 0) continue;
     if (!sides.some(({ file }) => sourceTypes.has(file.fileType))) continue;
     if (sides.every(({ file }) => excluded.has(file.skipReason))) continue;
     // Such as an edited comment beside a syntax error. When neither side has entities to compare,
@@ -155,7 +171,8 @@ export function findIncomplete(
   };
   return {
     fallbacks,
-    isUnknown: (pair) => isOneSided(pair) && (incomplete.has(pathOf(pair)) || isLostPackage(pair)),
+    isUnknown: (pair) =>
+      isOneSided(pair) && (hidden.has(pair) || incomplete.has(pathOf(pair)) || isLostPackage(pair)),
     hidesExports: (path) => broken.has(path),
     limitations: limitations.sort(compareLimitations),
   };

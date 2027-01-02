@@ -43,6 +43,7 @@ export async function runStages(stages: Stages, request: IndexRequest): Promise<
     parsed: parse.files,
     texts: new Map(snapshot.parsable.map(({ path, text }) => [path, text])),
     testFiles: snapshot.testFiles,
+    foundIn: new Map(earlier.flatMap((output) => [...(output.foundIn ?? [])])),
   };
 }
 

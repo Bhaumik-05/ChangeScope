@@ -83,6 +83,11 @@ export interface ResolverOutput {
   limitations: Limitation[];
   edits?: Edits;
   /**
+   * The files that each of these entities was found in, by entity ID, when that is not told by its
+   * path. Without one of them read, nothing is known of a change of the entity (F11).
+   */
+  foundIn?: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
    * Set when nothing of this run is to be used, because a file that the resolvers share has to be
    * left out: they all run again, from the first.
    */
@@ -107,6 +112,8 @@ export interface IndexedRevision {
   /** The text of each parsable file, by path. */
   texts: ReadonlyMap<string, string>;
   testFiles: readonly TestFile[];
+  /** That of the resolvers together. */
+  foundIn?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** What a run is asked for: a repository and a ref (or commit SHA). Nothing else (FR-16). */

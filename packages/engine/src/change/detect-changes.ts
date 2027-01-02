@@ -132,8 +132,8 @@ export async function detectChanges(input: ChangeInput): Promise<ChangeResult> {
   const { base, head } = withSameGrammar(input, renames, parsers);
   const matched = matchEntities(base.index.entities, head.index.entities, renames);
   const { fallbacks, isUnknown, hidesExports, limitations } = findIncomplete(
-    base.index,
-    head.index,
+    base,
+    head,
     input.diff.files,
     matched,
     renames,

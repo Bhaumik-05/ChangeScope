@@ -202,8 +202,9 @@ export const linkMongo =
       [...byId.values()].flatMap((each) => (each.kind === 'package' ? [[each.path, each]] : [])),
     );
     const collections = new Map<string, Entity>();
-    /** The id of a collection: one for each name in each package. */
-    const idOf = ({ at: node, name }: Collection) => {
+    const foundIn = new Map<string, Set<string>>();
+    /** The id of a collection that a file uses: one for each name in each package. */
+    const idOf = ({ at: node, name }: Collection, usedIn: string) => {
       const path = sources.pathOf(node.getSourceFile()) ?? '';
       const folder = packages.get(fileEntity(path)?.package ?? '');
       if (!folder) return undefined;
@@ -220,6 +221,7 @@ export const linkMongo =
           details: { type: 'data-access', modelOrCollection: name },
         });
       collections.set(place, entity);
+      foundIn.set(entity.id, (foundIn.get(entity.id) ?? new Set()).add(path).add(usedIn));
       return entity.id;
     };
 
@@ -230,7 +232,7 @@ export const linkMongo =
       attempt(path, () => {
         const file = sources.sourceFile(path);
         if (!file) return;
-        for (const collection of provenIn(file)) idOf(collection);
+        for (const collection of provenIn(file)) idOf(collection, path);
         for (const operation of operationsIn(file, targetOf, documentOf, collectionOf)) {
           const { type, call } = operation;
           const range = rangeOf(call);
@@ -238,7 +240,7 @@ export const linkMongo =
           operations.add(at(path, range));
           if ('collection' in operation) {
             const { collection } = operation;
-            const targetId = idOf(collection);
+            const targetId = idOf(collection, path);
             const status = collection.isProven ? 'resolved' : 'inferred';
             if (!source || targetId === undefined) continue;
             link(newId(source.id), targetId, range, { type, rule: 'driver-operation', status });
@@ -337,5 +339,6 @@ export const linkMongo =
       externalCallCount: external.size,
       limitations: [],
       edits,
+      foundIn,
     };
   };
