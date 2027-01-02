@@ -8,6 +8,7 @@ import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
 import { packageFollower } from './packages.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
+import { staticReader } from './static.ts';
 import { declaredAlike } from './syntax.ts';
 import type { ScriptInput } from './types.ts';
 
@@ -111,6 +112,7 @@ export function scriptContext(
   };
   const follow = follower(following);
   const packageMember = packageFollower(following, follow);
+  const staticText = staticReader(following, follow);
 
   /**
    * The entities of a value, when the file has a path of imports to it: several only for one that
@@ -191,6 +193,7 @@ export function scriptContext(
     sources,
     follow,
     packageMember,
+    staticText,
     moduleOf,
     scriptOf,
     tests,

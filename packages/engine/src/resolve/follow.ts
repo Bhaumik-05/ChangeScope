@@ -525,6 +525,37 @@ export function follower(following: Following) {
     return found;
   }
 
+  /** Whether code outside tests sets a property of the object that `node` declares or is. */
+  function isMemberSet(node: ts.Node, name: string): boolean {
+    return (sets().properties.get(name) ?? []).some((each) => {
+      if (inTest(each.value)) return false;
+      const value = evaluate(each.owner);
+      return !!value && 'node' in value && value.node === node;
+    });
+  }
+
+  /**
+   * The value of the field `name` of the class around `self`, a `this`, when the class sets it
+   * once: in its declaration or in the constructor.
+   */
+  function fieldOf(self: ts.Node, name: string): ts.Expression | undefined {
+    const own = instanceOf(self);
+    if (!own?.instance || !ts.isClassLike(own.node)) return undefined;
+    const found = own.node.members.flatMap((member) =>
+      ts.isPropertyDeclaration(member) && member.initializer && member.name.getText() === name
+        ? [member.initializer]
+        : [],
+    );
+    for (const { owner, value } of sets().properties.get(name) ?? []) {
+      const at = unwrap(owner);
+      if (at.kind !== ts.SyntaxKind.ThisKeyword || instanceOf(at)?.node !== own.node) continue;
+      const method = ts.findAncestor(at, ts.isClassElement);
+      if (!method || !ts.isConstructorDeclaration(method)) return undefined;
+      found.push(value);
+    }
+    return found.length === 1 ? found[0] : undefined;
+  }
+
   /** What has been found for each object, by the name and whether it is for a test. */
   const setOn = new Map<ts.Node, Map<string, Value[] | undefined>>();
 
@@ -999,5 +1030,7 @@ export function follower(following: Following) {
     symbolOf,
     givenLater,
     isSetAgain,
+    isMemberSet,
+    fieldOf,
   };
 }

@@ -116,7 +116,7 @@ it('gives the four impacts of the real mern-orders (AC2)', { timeout: 60_000 }, 
     const rows = (revision: Revision, sha: string, schemaLine: number) => {
       const steps = [
         `USES_SCHEMA ${model('model', 'Order')} @ ${schemaLine}`,
-        `REFERENCES ${createOrder} @ 5`,
+        `WRITES ${createOrder} @ 5`,
         `REFERENCES ${routes} @ 6`,
         `IMPORTS ${app} @ 2`,
       ];

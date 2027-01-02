@@ -1,5 +1,6 @@
 import type { Dependency, Entity, Range, UnresolvedReference } from '@cs/contracts';
 import ts from 'typescript';
+import { enclosingEntity } from '../../parse/enclosing.ts';
 import type { Parsers } from '../../parse/grammars.ts';
 import { offsetReader } from '../../parse/positions.ts';
 import type { Addition } from '../../parse/types.ts';
@@ -9,6 +10,7 @@ import { newOwners } from '../owner.ts';
 import { fileReader, type ReadAgain } from '../read-again.ts';
 import { isRequire, unwrap } from '../syntax.ts';
 import { type Definition, mongooseDefinitions } from './definitions.ts';
+import { definitionFollower, operationsIn } from './operations.ts';
 
 /** What F03 is to make of a definition. */
 function additionOf(definition: Definition): Addition {
@@ -60,33 +62,26 @@ function edgeOf(node: ts.Node): Pick<Dependency, 'type' | 'rule'> {
   return { type: 'REFERENCES', rule: extending ? 'extends' : 'implements' };
 }
 
-/** Finds the definition without a variable that a name or expression leads to. */
-function definitionFollower({ follow }: ScriptContext, definitions: Iterable<Definition>) {
-  const madeBy = new Map<ts.Node, Definition>();
-  for (const each of definitions) if (!each.variable) madeBy.set(each.made, each);
-
-  return (written: ts.Node): Definition | undefined => {
-    if (!ts.isExpression(written)) return undefined;
-    const name = unwrap(written);
-    // What can be several things is none.
-    if (ts.isIdentifier(name) && follow.named(name, false).length > 1) return undefined;
-    let value = follow.evaluate(name);
-    if (value && 'module' in value) {
-      const [whole, another] = follow.wholesOf(value.module);
-      value = another ? undefined : whole;
+/** Whether a call is made on a member of what `node` writes, as in `node.find()`. */
+function isCalledOn(node: ts.Node): boolean {
+  let outer = node;
+  let isMember = false;
+  for (;;) {
+    const { parent } = outer;
+    const reads = ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent);
+    if (reads && parent.expression === outer) isMember = true;
+    else if (!ts.isExpression(parent) || unwrap(parent) === parent) {
+      return isMember && ts.isCallExpression(parent) && parent.expression === outer;
     }
-    if (!value || 'module' in value) return undefined;
-    const { node } = value;
-    const made = ts.isPropertyAssignment(node) ? node.initializer : node;
-    return ts.isExpression(made) ? madeBy.get(unwrap(made)) : undefined;
-  };
+    outer = parent;
+  }
 }
 
 /** The Mongoose schemas and models of one revision, and their links (FR-12). */
 export const linkMongo =
   (parsers: Parsers): ScriptStep =>
   (context, input) => {
-    const { files, byId, rangeOf, attempt } = context;
+    const { files, sources, byId, entitiesOf, rangeOf, attempt } = context;
     const definitionsOf = mongooseDefinitions(context);
     const readAgain = fileReader(input, parsers);
     const at = (path: string, range: Range) => `${path} ${JSON.stringify(range)}`;
@@ -138,9 +133,29 @@ export const linkMongo =
     for (const [{ variable, made, model }, id] of ids) {
       if (model || variable) continue;
       const range = rangeOf(made);
-      const holder = modelAt.get(at(context.sources.pathOf(made.getSourceFile()) ?? '', range));
+      const holder = modelAt.get(at(sources.pathOf(made.getSourceFile()) ?? '', range));
       const sourceId = holder && ids.get(holder);
       if (sourceId !== undefined) link(sourceId, id, range, usesSchema);
+    }
+
+    const definitionOf = definitionFollower(context, ids.keys());
+    /** Where the model of each operation is named, with its id, and where the call is written. */
+    const operatedOn = new Map<string, string>();
+    const operations = new Set<string>();
+    for (const { path } of ids.size > 0 ? files : []) {
+      attempt(path, () => {
+        const file = sources.sourceFile(path);
+        for (const { type, call, on, model } of file ? operationsIn(file, definitionOf) : []) {
+          const range = rangeOf(call);
+          const start = { line: range.startLine, column: range.startColumn };
+          const source = enclosingEntity(entitiesOf.get(path) ?? [], path, start);
+          const targetId = ids.get(model);
+          if (!source || targetId === undefined) continue;
+          link(newId(source.id), targetId, range, { type, rule: 'model-operation' });
+          operatedOn.set(at(path, rangeOf(on)), targetId);
+          operations.add(at(path, range));
+        }
+      });
     }
 
     const evidence: UseOfLink[] = [];
@@ -150,6 +165,11 @@ export const linkMongo =
       const source = byId.get(sourceId);
       if (!source || type !== 'REFERENCES') continue;
       for (const range of uses) {
+        // An operation has a link of its own.
+        if (operatedOn.get(at(source.path, range)) === newId(targetId)) {
+          evidence.push({ sourceId, targetId, type, range });
+          continue;
+        }
         // F04 has proven what the argument leads to: its link gets a type of its own.
         const model = modelWith(source, range, newId(targetId));
         const owner = model ?? ownerOf(source, range);
@@ -160,13 +180,20 @@ export const linkMongo =
     }
 
     const nodeAt = nodeFinder(context);
-    const definitionOf = definitionFollower(context, ids.keys());
     const unresolvedReferences: UnresolvedReference[] = [];
     const removed: UnresolvedReference[] = [];
+    /** The calls that count as external now that it is known what they are made on. */
+    const external = new Set<string>();
     for (const reference of input.earlier.flatMap((output) => output.unresolvedReferences)) {
       const { sourceId, reason, range, candidateTargetIds } = reference;
       const source = byId.get(sourceId);
       if (!source) continue;
+      const place = at(source.path, range);
+      if (operations.has(place)) {
+        removed.push(reference);
+        external.add(place);
+        continue;
+      }
       const owner = ownerOf(source, range);
       if (reason !== 'no-entity' && owner === undefined) continue;
       attempt(source.path, () => {
@@ -177,6 +204,11 @@ export const linkMongo =
         const targetId = definition && ids.get(definition);
         // A call is made by the function around it, or by the file.
         const sourceNow = (called ? undefined : owner) ?? newId(sourceId);
+        if (targetId !== undefined && isCalledOn(node)) external.add(place);
+        if (targetId !== undefined && operatedOn.get(place) === targetId) {
+          removed.push(reference);
+          return;
+        }
         if (targetId !== undefined) {
           const model = modelWith(source, range, targetId);
           link(model ?? sourceNow, targetId, range, model ? usesSchema : edgeOf(node));
@@ -202,7 +234,7 @@ export const linkMongo =
       entities: added,
       dependencies,
       unresolvedReferences,
-      externalCallCount: 0,
+      externalCallCount: external.size,
       limitations: [],
       edits,
     };

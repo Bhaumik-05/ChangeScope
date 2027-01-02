@@ -16,9 +16,8 @@ const PLACE_ORDER = 'client|client/src/api.ts|function|placeOrder';
 const CREATE_ORDER = 'server|server/src/controllers/orders.ts|function|createOrder';
 const ENDPOINT = 'server|server/src/routes/orders.ts|endpoint|POST /api/orders';
 const ROUTES_FILE = 'server|server/src/routes/orders.ts|file|orders.ts';
-const MODEL = 'server|server/src/models/order.ts|model|Order';
 
-/** The `endpoint` entity (F11, part 2). The schema and the model have their kinds since T3. */
+/** The `endpoint` entity (F11, part 2). The schema and the model are as expected. */
 const missingKeys = [ENDPOINT];
 const extraKeys: string[] = [];
 
@@ -30,13 +29,9 @@ const missingRows = [
   // F11
   `${PLACE_ORDER} REQUESTS ${ENDPOINT} inferred`,
   `${ENDPOINT} HANDLED_BY ${CREATE_ORDER} resolved`,
-  `${CREATE_ORDER} WRITES ${MODEL} resolved`,
 ];
 /** F04 links that F11 will replace. */
-const extraRows = [
-  `${ROUTES_FILE} REFERENCES ${CREATE_ORDER} resolved`,
-  `${CREATE_ORDER} REFERENCES ${MODEL} resolved`,
-];
+const extraRows = [`${ROUTES_FILE} REFERENCES ${CREATE_ORDER} resolved`];
 
 const without = (all: string[], others: string[]) => all.filter((x) => !others.includes(x)).sort();
 

@@ -62,7 +62,7 @@ const either = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestio
 
 /** Finds the schemas and models of Mongoose (F11 spec, "MongoDB: entities"). */
 export function mongooseDefinitions(context: ScriptContext) {
-  const { sources, follow, packageMember, entityOf, byId } = context;
+  const { sources, follow, packageMember, staticText, entityOf, byId } = context;
 
   /** Whether an expression leads to this member of `mongoose`. */
   function isMongoose(expression: ts.Expression, name: string): boolean {
@@ -110,8 +110,7 @@ export function mongooseDefinitions(context: ScriptContext) {
   function isRegistered(expression: ts.Expression, named: ts.Expression): boolean {
     const read = unwrap(expression);
     if (ts.isPropertyAccessExpression(read)) {
-      const same = ts.isStringLiteralLike(named) && named.text === read.name.text;
-      return same && isMember(read.expression, 'models');
+      return staticText(named) === read.name.text && isMember(read.expression, 'models');
     }
     if (!ts.isElementAccessExpression(read)) return false;
     const key = read.argumentExpression;
@@ -141,7 +140,7 @@ export function mongooseDefinitions(context: ScriptContext) {
     const given = modelArguments(made);
     if (!given) return [];
     const [registered, schema] = given;
-    const written = ts.isStringLiteralLike(registered) ? registered.text : '';
+    const written = staticText(registered) ?? '';
     if (!(name || written)) return [];
     const model = {
       made,

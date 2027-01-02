@@ -57,7 +57,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [x] **T2** The shared context, with the output of F04 unchanged, and `edits` with their checks. A file on which a later resolver overflows is reported (choice 4). Test: `context.test.ts`, `packages/engine/test/apply-edits.test.ts`. Covers: AC29 (references follow a replaced entity), choice 4
 - [x] **T3** Module-level schemas and models, and `USES_SCHEMA`. `runner index` on `mern-orders` then shows `OrderSchema` and `Order` with their kinds. Test: `mongo/entities.test.ts`, `mern-orders.test.ts`. Covers: AC19 (bound names, project classes named alike), AC29
 - [x] **T4** Additions: schemas and models without a binding, `default`, `.schema`, and the hash of what encloses them. Uses of a module that exports a model are linked. Definitions on a parameter of the type `typeof import('mongoose')`. Test: `mongo/unbound.test.ts`, `mongo/typed-parameter.test.ts`, `packages/engine/test/parse/additions.test.ts`. Covers: AC19, AC30 (definitions)
-- [ ] **T5** Static values, and operations on models. Test: `static.test.ts`, `mongo/operations.test.ts`. Covers: AC21, AC26 (models)
+- [x] **T5** Static values, and operations on models. Test: `static.test.ts`, `mongo/operations.test.ts`. Covers: AC21, AC26 (models)
 - [ ] **T6** Lookup by name, also on such a parameter. Test: `mongo/lookup.test.ts`, `mongo/typed-parameter.test.ts`. Covers: AC22, AC30 (lookups)
 - [ ] **T7** Documents. Test: `mongo/documents.test.ts`. Covers: AC23
 - [ ] **T8** Native driver and collections. Test: `mongo/driver.test.ts`. Covers: AC24
