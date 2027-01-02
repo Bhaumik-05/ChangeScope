@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { assignmentsIn, holdsObject, type PropertySet, setsByName } from './assigned.ts';
 import { type Exported, isConditional, type ModuleTable, moduleTable } from './exports.ts';
+import type { fileTrace, Traced } from './file-trace.ts';
 import {
   declaredAlike,
   importedSpecifier,
@@ -30,6 +31,8 @@ export type Value =
 export type Found = { values: Value[]; conflict?: boolean } | 'opaque';
 
 export interface Following {
+  /** Records the files that are followed into. What is kept for later keeps its files too. */
+  trace: ReturnType<typeof fileTrace>;
   checker: ts.TypeChecker;
   /** Every script file, in a fixed order. */
   paths: readonly string[];
@@ -95,7 +98,7 @@ function once<T>(make: () => T): () => T {
  * anything. The compiler is used only for the names of one file.
  */
 export function follower(following: Following) {
-  const { checker, paths, sourceFile, pathOf, resolve, isExternal, isTest } = following;
+  const { checker, paths, sourceFile, pathOf, resolve, isExternal, isTest, trace } = following;
   const tables = new Map<string, ModuleTable>();
   /** The declarations and lookups that are being followed, so that a cycle ends. */
   const open = new Set<unknown>();
@@ -517,12 +520,17 @@ export function follower(following: Following) {
     if (!all || added(value, name).length > 0) return undefined;
     const key = `${name} ${forTest}`;
     const known = setOn.get(value.node);
-    if (known?.has(key)) return known.get(key);
+    const held = known?.get(key);
+    if (held) {
+      trace.note(held.files);
+      return held.value;
+    }
     // What is found while something else is being followed can be cut short by a cycle.
     const whole = open.size === 0;
-    const found = assignedIn(all, value.node, name, forTest);
+    const { node } = value;
+    const found = trace.during(() => assignedIn(all, node, name, forTest));
     if (whole) setOn.set(value.node, (known ?? new Map()).set(key, found));
-    return found;
+    return found.value;
   }
 
   /** Whether code outside tests sets a property of the object that `node` declares or is. */
@@ -557,7 +565,7 @@ export function follower(following: Following) {
   }
 
   /** What has been found for each object, by the name and whether it is for a test. */
-  const setOn = new Map<ts.Node, Map<string, Value[] | undefined>>();
+  const setOn = new Map<ts.Node, Map<string, Traced<Value[] | undefined>>>();
 
   function assignedIn(
     all: readonly PropertySet[],

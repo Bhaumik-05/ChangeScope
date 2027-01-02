@@ -204,7 +204,7 @@ export const linkMongo =
     const collections = new Map<string, Entity>();
     const foundIn = new Map<string, Set<string>>();
     /** The id of a collection that a file uses: one for each name in each package. */
-    const idOf = ({ at: node, name }: Collection, usedIn: string) => {
+    const idOf = ({ at: node, name, files: through }: Collection, usedIn: string) => {
       const path = sources.pathOf(node.getSourceFile()) ?? '';
       const folder = packages.get(fileEntity(path)?.package ?? '');
       if (!folder) return undefined;
@@ -221,7 +221,8 @@ export const linkMongo =
           details: { type: 'data-access', modelOrCollection: name },
         });
       collections.set(place, entity);
-      foundIn.set(entity.id, (foundIn.get(entity.id) ?? new Set()).add(path).add(usedIn));
+      const before = foundIn.get(entity.id) ?? [];
+      foundIn.set(entity.id, new Set([...before, path, usedIn, ...through]));
       return entity.id;
     };
 

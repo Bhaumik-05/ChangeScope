@@ -3,6 +3,7 @@ import type ts from 'typescript';
 import type { Resolver, ResolverInput, ResolverOutput } from '../pipelines/stages.ts';
 import { callClassifier } from './calls.ts';
 import { readConfigs } from './config.ts';
+import { fileTrace } from './file-trace.ts';
 import { follower, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
@@ -110,10 +111,16 @@ export function scriptContext(
   const reaches = reachable(imports);
 
   const tests = new Set(tree.filter((file) => file.role === 'test').map((file) => file.path));
+  const trace = fileTrace();
   const following = {
     ...sources,
     isTest: (path: string) => tests.has(path),
-    resolve: scriptOf,
+    trace,
+    resolve: (from: string, specifier: string) => {
+      const path = scriptOf(from, specifier);
+      if (path !== undefined) trace.note([path]);
+      return path;
+    },
     isExternal: (from: string, specifier: string) => moduleOf(from, specifier).kind === 'external',
   };
   const follow = follower(following);
@@ -198,6 +205,7 @@ export function scriptContext(
     files,
     sources,
     follow,
+    trace,
     packageMember,
     staticText,
     dependenciesOf,

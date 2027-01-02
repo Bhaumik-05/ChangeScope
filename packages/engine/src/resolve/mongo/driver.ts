@@ -9,6 +9,8 @@ export interface Collection {
   name: string;
   /** Whether `x` comes from a `MongoClient` or from `mongoose.connection`. */
   isProven: boolean;
+  /** The files that its name, `x` or the collection itself came through. */
+  files: ReadonlySet<string>;
 }
 
 /** What gives a client or a database, called on a client or a connection. */
@@ -19,7 +21,7 @@ const firestore = /^(firebase|firebase-admin|@google-cloud\/firestore)(\/|$)|^@f
 
 /** Finds the collections of the native driver (F11 spec, "MongoDB: entities" and "links"). */
 export function driverCollections(context: ScriptContext) {
-  const { sources, follow, packageMember, staticText, dependenciesOf } = context;
+  const { sources, follow, packageMember, staticText, dependenciesOf, trace } = context;
   const stepFrom = bindingFollower(context);
 
   /** Where `x` of `x.collection()` comes from: MongoDB, Firestore, or something else. */
@@ -58,11 +60,14 @@ export function driverCollections(context: ScriptContext) {
   /** The collection that a call names; nothing when it is another call. */
   function collectionAt(at: ts.Node): Collection | undefined {
     if (!ts.isCallExpression(at)) return undefined;
-    if (!known.has(at)) known.set(at, read(at));
+    if (!known.has(at)) {
+      const { value, files } = trace.during(() => read(at));
+      known.set(at, value && { ...value, files });
+    }
     return known.get(at);
   }
 
-  function read(at: ts.CallExpression): Collection | undefined {
+  function read(at: ts.CallExpression): Omit<Collection, 'files'> | undefined {
     const callee = unwrap(at.expression);
     const [named] = at.arguments;
     if (!named || !ts.isPropertyAccessExpression(callee) || callee.name.text !== 'collection') {
@@ -81,12 +86,15 @@ export function driverCollections(context: ScriptContext) {
   return {
     /** The collection that an expression leads to, through constants and members of objects. */
     collectionOf(expression: ts.Expression): Collection | undefined {
-      let written: ts.Expression | undefined = unwrap(expression);
-      for (let steps = 0; written && steps < 10; steps += 1) {
-        if (ts.isCallExpression(written)) return collectionAt(written);
-        written = stepFrom(written)?.next;
-      }
-      return undefined;
+      const { value, files } = trace.during(() => {
+        let written: ts.Expression | undefined = unwrap(expression);
+        for (let steps = 0; written && steps < 10; steps += 1) {
+          if (ts.isCallExpression(written)) return collectionAt(written);
+          written = stepFrom(written)?.next;
+        }
+        return undefined;
+      });
+      return value && { ...value, files: new Set([...files, ...value.files]) };
     },
 
     /** The collections that a file names with what is proven to be the driver. */

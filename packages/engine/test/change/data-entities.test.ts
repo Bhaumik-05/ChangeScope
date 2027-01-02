@@ -236,6 +236,99 @@ describe('a collection (AC10)', { timeout: 60_000 }, () => {
     });
   });
 
+  const make = (file: string) =>
+    `const { orders } = require('${file}');\nfunction go() { return orders.find(); }\n`;
+  const named = `const { NAME } = require('./mid');
+function go(db) { return db.collection(NAME).find(); }
+`;
+
+  // Each file that breaks holds no use itself. Only its own entity and the collection are at stake.
+  it.each<[string, Record<string, string>, string, string]>([
+    [
+      'holds its name',
+      { 'mid.js': "exports.NAME = 'orders';\n", 'u.js': named },
+      'mid.js',
+      "exports.NAME = 'orders' + ;\n",
+    ],
+    [
+      'only passes its name on',
+      {
+        'n.js': "exports.NAME = 'orders';\n",
+        'mid.js': "exports.NAME = require('./n').NAME;\n",
+        'u.js': named,
+      },
+      'mid.js',
+      "exports.NAME = require('./n' + ).NAME;\n",
+    ],
+    [
+      'only passes the collection on',
+      {
+        'c.js': "exports.orders = globalThis.db.collection('orders');\n",
+        'mid.js': "exports.orders = require('./c').orders;\n",
+        'u.js': make('./mid'),
+      },
+      'mid.js',
+      "exports.orders = require('./c' + ).orders;\n",
+    ],
+    [
+      'passes it on to an object that is filled later',
+      {
+        'c.js': "exports.orders = globalThis.db.collection('orders');\n",
+        'mid.js': "exports.orders = require('./c').orders;\n",
+        'all.js': "const all = {};\nall.orders = require('./mid').orders;\nmodule.exports = all;\n",
+        'u.js': "const all = require('./all');\nfunction go() { return all.orders.find(); }\n",
+      },
+      'mid.js',
+      "exports.orders = require('./c' + ).orders;\n",
+    ],
+    [
+      'makes its database',
+      {
+        'mid.js': `const { MongoClient } = require('mongodb');
+exports.db = new MongoClient('').db();
+`,
+        'u.js': "const { db } = require('./mid');\nexports.orders = db.collection('orders');\n",
+      },
+      'mid.js',
+      "const { MongoClient } = require('mongodb');\nexports.db = [new MongoClient('').db();\n",
+    ],
+  ])('is not deleted when a file that %s was not read', async (_, base, path, broken) => {
+    expect(await compared(base, { [path]: broken })).toEqual({
+      changed: [`modified ${path}|file|${path}: [syntax-error]`],
+      limitations: [limitation(path, brokenIn('head'), 1)],
+    });
+  });
+
+  it('is not added when the file that holds its name was not read in base', async () => {
+    const name = "exports.NAME = 'orders';\n";
+
+    expect(
+      await compared({ 'mid.js': name.replace(';', ' + ;'), 'u.js': named }, { 'mid.js': name }),
+    ).toEqual({
+      changed: ['modified mid.js|file|mid.js: [syntax-error]'],
+      limitations: [limitation('mid.js', brokenIn('base'), 1)],
+    });
+  });
+
+  it('is deleted when its user imports a broken file that it did not come through', async () => {
+    const user = (body: string) =>
+      `const { one } = require('./h');\nfunction go(db) { return ${body}; }\n`;
+
+    expect(
+      await compared(
+        { 'h.js': 'exports.one = 1;\n', 'u.js': user("db.collection('orders').find(one)") },
+        { 'h.js': 'exports.one = 1 + ;\n', 'u.js': user('one') },
+      ),
+    ).toEqual({
+      changed: [
+        'deleted .|collection|orders:',
+        'modified h.js|file|h.js: [syntax-error]',
+        'modified u.js|function|go: body',
+      ],
+      limitations: [limitation('h.js', brokenIn('head'), 0)],
+    });
+  });
+
   it('is not deleted without a word when the file that was not read is unchanged', async () => {
     const broken = lines('const broken = 1 + ;') + go;
     const { changed, limitations } = await compared(

@@ -43,8 +43,9 @@
 
 ### 4. A collection is called deleted when the file that holds its name was not read
 
-- **Priority:** before T10. The owner decided on 2027-01-02 to build it: amendment A2 (AC10), task T28, once approved.
+- **Priority:** before T10. The owner decided on 2027-01-02 to build it: amendment A2 (AC10).
   T17 reuses it for the paths of endpoints.
+- **Done in T28** for collections. `resolve/file-trace.ts` records each file that is followed into.
 - **Effect:** with `db.collection(NAME)`, where `NAME` is a constant of another file, a syntax error in the constant
   makes the collection unknown in that revision. F06 then reports it as deleted or added. The limitation
   `CHANGE_NOT_FULLY_ANALYZED` is there for the file of the constant, but the false entry is too (NFR-06).
