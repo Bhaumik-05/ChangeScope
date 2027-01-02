@@ -40,8 +40,8 @@ None. The kinds, types and details exist since F01. No decision record either: w
 
 ## Before T1
 
-1. A teammate approves the two changes to the spec that are marked "approval pending" (AC30 and choice 3). The marks are then removed.
-2. Approve this plan.
+1. Done on 2027-01-02: Bhaumik-05 approved the two changes to the spec (AC30 and choice 3), commit `94663bc`.
+2. **Open:** the approval of this plan. T2 does not start without it. T1 writes no product code.
 
 `main` was merged into the branch on 2027-01-02, with the F03 and F04 change (pull request #59, engine version 0.3.1).
 
@@ -71,7 +71,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [ ] **T13** The argument table and the source of the uses in a route call. Test: `express/arguments.test.ts`. Covers: AC6
 - [ ] **T14** Middleware registered with `use`. Test: `express/middleware.test.ts`. Covers: AC7
 - [ ] **T15** Inline handlers, also as the source of reads and writes. Test: `express/inline.test.ts`. Covers: AC8
-- [ ] **T16** When an endpoint has changed: fragments, a changed mount with an unedited function around the route call (choice 3), a renamed file. Test: `packages/engine/test/change/endpoints.test.ts`. Covers: AC9, AC28 (endpoint, inline handler)
+- [ ] **T16** When an endpoint has changed: fragments, a changed mount with an unedited function or method around the route call (choice 3), a renamed file. Test: `packages/engine/test/change/endpoints.test.ts`. Covers: AC9, AC28 (endpoint, inline handler)
 - [ ] **T17** Endpoints behind a file that was not read. Test: `packages/engine/test/change/endpoints-incomplete.test.ts`. Covers: AC10
 - [ ] **T18** What holds for everything, for Express; only a server; documents. Measure and report as in T10. Test: `express/safety.test.ts`, `express/partial.test.ts`. Covers: AC25 (server), AC26 (Express), AC27 (Express), AC29 (new numbers), choice 4. **Second pull request.**
 
@@ -94,17 +94,18 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 | --- | --- | --- | --- |
 | 1 | **Numbers between the parts.** After parts 1 and 2 the real `mern-orders` gives numbers between those of today and those of the spec. Each part works them out by hand in the tests. The specs of F07, F08 and F09 change once, in T24. | Keep all three parts on one branch and merge once | `main` and the tests of F05 to F09 until part 3 is merged. The alternative gives one very large pull request, against question 3 of the spec. |
 | 2 | **The engine version rises in each part**: 0.4.0, 0.5.0, 0.6.0. | Raise it once, in part 3 | Reports and indexes name their version (NFR-04). With the alternative, different indexes would carry the same version. |
-| 3 | **Same text in both revisions.** The spec says that such a file is not `modified` when only its own tokens differ. The same goes for a function in it that holds the route call, as in `module.exports = (app) => { app.get(…) }`. | Only the file, as the spec says word for word | F06, and through it impacts and scores. Now in the spec, approval pending. With the alternative, a mount that is edited in one file reports an unedited function of another file as changed. |
+| 3 | **Same text in both revisions.** The spec says that such a file is not `modified` when only its own tokens differ. The same goes for a function or method in it that holds the route call, as in `module.exports = (app) => { app.get(…) }`. | Only the file, as the spec says word for word | F06, and through it impacts and scores. Now in the spec. With the alternative, a mount that is edited in one file reports an unedited function or method of another file as changed. |
 | 4 | **A file that overflows the compiler's stack** is left out by F11 as it is by F04, keeps what F03 gave, and **is always reported**; see below. | Stop the run with an error | Very deeply nested files only. Their links, routes and models are missing. |
 | 5 | **Two ways to one target.** A function that writes to a model through an import and through a lookup by name has one `WRITES` link, which is `inferred`, because F05 keeps the weaker status. | Keep `resolved` when one of the ways is | Whether impacts through that function are marked `inferred`. The alternative changes the merge rule of F05, for all links. |
 
 **How choice 4 is reported.** F04 gives such a file one `PARSE_ERROR` with its path and no range: "The file is nested too deeply to be analyzed." When a file first overflows in a resolver of F11, it is left out in the same way: the context is built again without it, and F04 and F11 run again, because a compiler that has overflowed can give wrong types. So the file gets the same `PARSE_ERROR`, once, and no half of its links stays. Tests: `context.test.ts` (T2) with a resolver that overflows on one file, which checks the `PARSE_ERROR`, the entities of F03, and that other files keep their links. `mongo/safety.test.ts` (T10), `express/safety.test.ts` (T18) and `cross-layer-safety.test.ts` (T26) do it with real nested sources.
 
-## Spec amendment A1 (accepted by the owner on 2027-01-02, a teammate's approval is pending)
+## Spec amendment A1 (accepted by the owner and approved by Bhaumik-05 on 2027-01-02)
 
 **A `mongoose` that is passed as a parameter with the type `typeof import('mongoose')`** counts as the package. It is AC30 in the spec, built in T4 (definitions) and T6 (lookups).
 
 - **What it gives:** LibreChat has 97 definitions, 96 of them with such a parameter, and 923 lookups outside tests, at least 900 of them with one. Without A1, 16 lookups would be read, and all 16 would be `unknown-model`, because the definitions are not found. With it, 916 lead to exactly one model. VRMS, idurar and GrowthBook do not write this.
+- **Where the numbers come from:** not from T1. A throwaway script read the syntax of the LibreChat files at commit `94707095c4` on 2027-01-02, without F04's follower. It took a name as `mongoose` by the import, `require` or parameter around it, and looked for a definition with the same registered name, first in the package and then in the repository. The 916 are the 16 lookups through an import or `require` and the 900 through a plain parameter of this type. Of the other 7, 5 destructure a `mongoose` of this type. AC30 covers them, but the script did not count them. So 916 is an estimate; T6 gives the real number.
 - **Risk:** small. A wrong type would be an error of the TypeScript compiler in that project.
 
 ## Experiments (throwaway, outside the repository, 2027-01-01)
