@@ -9,10 +9,10 @@ import ts from 'typescript';
 import { enclosingEntity } from '../../parse/enclosing.ts';
 import { createEntity } from '../../parse/entity.ts';
 import type { Parsers } from '../../parse/grammars.ts';
-import { offsetReader } from '../../parse/positions.ts';
 import type { Addition } from '../../parse/types.ts';
 import type { Edits, UseOfLink } from '../../pipelines/stages.ts';
-import type { ScriptContext, ScriptStep } from '../context.ts';
+import type { ScriptStep } from '../context.ts';
+import { nodeFinder } from '../node-finder.ts';
 import { newOwners } from '../owner.ts';
 import { fileReader, type ReadAgain } from '../read-again.ts';
 import { isRequire, unwrap } from '../syntax.ts';
@@ -33,27 +33,6 @@ function additionOf(definition: Definition): Addition {
     : { kind: 'schema' as const };
   if (variable) return { ...as, declaredAt: variable.name.getStart() };
   return { ...as, name, qualifiedName, exported, start: made.getStart(), end: made.getEnd() };
-}
-
-/** Finds the innermost node that is written at exactly a range. */
-function nodeFinder({ sources }: ScriptContext) {
-  const readers = new Map<string, ReturnType<typeof offsetReader>>();
-  return (path: string, range: Range): ts.Node | undefined => {
-    const file = sources.sourceFile(path);
-    if (!file) return undefined;
-    const offsetAt = readers.get(path) ?? offsetReader(file.text);
-    readers.set(path, offsetAt);
-    const start = offsetAt(range.startLine, range.startColumn);
-    const end = offsetAt(range.endLine, range.endColumn);
-    let node: ts.Node = file;
-    for (let inner: ts.Node | undefined = file; inner; ) {
-      node = inner;
-      inner = ts.forEachChild(node, (child) =>
-        child.pos <= start && end <= child.end ? child : undefined,
-      );
-    }
-    return node.getStart(file) === start && node.end === end ? node : undefined;
-  };
 }
 
 /** What is called in `f()`, `new C()` and a tagged template; nothing for `require('m')`. */

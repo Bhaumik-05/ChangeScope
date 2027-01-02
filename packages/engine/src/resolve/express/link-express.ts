@@ -1,4 +1,12 @@
-import type { Dependency, Range } from '@cs/contracts';
+import {
+  type Dependency,
+  type Limitation,
+  type Range,
+  shorten,
+  type UnresolvedReference,
+} from '@cs/contracts';
+import type ts from 'typescript';
+import { enclosingEntity } from '../../parse/enclosing.ts';
 import type { Parsers } from '../../parse/grammars.ts';
 import type { Addition } from '../../parse/types.ts';
 import type { Edits, UseOfLink } from '../../pipelines/stages.ts';
@@ -8,13 +16,13 @@ import { unwrap } from '../syntax.ts';
 import { type RouteCall, routeCollector } from './routes.ts';
 
 /** What F03 is to make of a route call: an endpoint for each full path that leads to it. */
-function additionsOf({ call, httpMethod }: RouteCall, paths: readonly string[]): Addition[] {
+function additionsOf({ call, from, httpMethod }: RouteCall, paths: readonly string[]): Addition[] {
   return paths.map((pathTemplate) => ({
     kind: 'endpoint',
     name: `${httpMethod} ${pathTemplate}`,
     qualifiedName: `${httpMethod} ${pathTemplate}`,
     exported: false,
-    start: call.getStart(),
+    start: from.getStart(),
     end: call.getEnd(),
     details: { type: 'endpoint', httpMethod, pathTemplate },
   }));
@@ -24,10 +32,11 @@ function additionsOf({ call, httpMethod }: RouteCall, paths: readonly string[]):
 export const linkExpress =
   (parsers: Parsers): ScriptStep =>
   (context, input) => {
-    const { files, sources, tests, byId, rangeOf, attempt } = context;
+    const { files, sources, tests, byId, entitiesOf, rangeOf, attempt } = context;
     const at = (path: string, range: Range) => `${path} ${JSON.stringify(range)}`;
 
-    const collector = routeCollector(context);
+    const links = input.earlier.flatMap((output) => output.dependencies);
+    const collector = routeCollector(context, links);
     const scripts = files.filter(({ path }) => !tests.has(path));
     const textOf = (path: string) => sources.sourceFile(path)?.text ?? '';
     const hasExpress = scripts.some(({ path }) => textOf(path).includes('express'));
@@ -38,9 +47,15 @@ export const linkExpress =
       });
     }
 
+    const startOf = (node: ts.Node) => {
+      const { startLine, startColumn } = rangeOf(node);
+      return { startLine, startColumn };
+    };
+    const pathOf = (node: ts.Node) => sources.pathOf(node.getSourceFile()) ?? '';
+
     const routesIn = new Map<string, RouteCall[]>();
     for (const route of collector.routes) {
-      const path = sources.pathOf(route.call.getSourceFile()) ?? '';
+      const path = pathOf(route.call);
       routesIn.set(path, [...(routesIn.get(path) ?? []), route]);
     }
 
@@ -57,13 +72,13 @@ export const linkExpress =
         if (!again) return;
         read.push(again);
         const endpoints = new Map<string, string[]>();
-        for (const { entityId, range } of again.file.names) {
+        for (const { id, range } of again.added) {
           const place = at(path, range);
-          endpoints.set(place, [...(endpoints.get(place) ?? []), entityId]);
+          endpoints.set(place, [...(endpoints.get(place) ?? []), id]);
         }
-        for (const { call } of routes) {
+        for (const { call, from } of routes) {
           const handler = call.arguments.at(-1);
-          const ids = endpoints.get(at(path, rangeOf(call)));
+          const ids = endpoints.get(at(path, { ...rangeOf(call), ...startOf(from) }));
           if (handler && ids) handledAt.set(at(path, rangeOf(unwrap(handler))), ids);
         }
       });
@@ -71,7 +86,7 @@ export const linkExpress =
 
     const dependencies: Dependency[] = [];
     const evidence: UseOfLink[] = [];
-    for (const link of input.earlier.flatMap((output) => output.dependencies)) {
+    for (const link of links) {
       const { sourceId, targetId, type } = link;
       const source = byId.get(sourceId);
       if (!source || type !== 'REFERENCES') continue;
@@ -93,6 +108,25 @@ export const linkExpress =
       }
     }
 
+    const unresolvedReferences = [...collector.computed].flatMap((node): UnresolvedReference[] => {
+      const path = pathOf(node);
+      const range = rangeOf(node);
+      const { startLine: line, startColumn: column } = range;
+      const source = enclosingEntity(entitiesOf.get(path) ?? [], path, { line, column });
+      if (!source) return [];
+      const expression = shorten(node.getText());
+      const reason = 'computed-route-path';
+      return [{ sourceId: source.id, expression, reason, range, candidateTargetIds: [] }];
+    });
+    const limitations = collector.notMounted().map(
+      ({ router: { made }, routeCalls }): Limitation => ({
+        code: 'ROUTER_NOT_MOUNTED',
+        message: `No application is found that mounts this router. Route calls: ${routeCalls}.`,
+        path: pathOf(made),
+        range: rangeOf(made),
+      }),
+    );
+
     const edits: Edits = {
       entities: read.flatMap(({ replaced }) => replaced),
       evidence,
@@ -102,9 +136,9 @@ export const linkExpress =
     return {
       entities: read.flatMap(({ added }) => added),
       dependencies,
-      unresolvedReferences: [],
+      unresolvedReferences,
       externalCallCount: 0,
-      limitations: [],
+      limitations,
       edits,
     };
   };

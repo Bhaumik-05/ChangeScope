@@ -9,6 +9,14 @@ import { exportsOf, importsOf } from './records.ts';
 import { type Declaration, declarationsOf } from './script.ts';
 import type { Addition, ParseFile, Records } from './types.ts';
 
+/** What `post(b)` in `x.get(a).post(b)` is made of, which is no node: its name and what follows. */
+function linkOfChain(call: Node, start: number): Node[] {
+  const name = call.childForFieldName('function')?.childForFieldName('property');
+  if (call.type !== 'call_expression' || name?.startIndex !== start) return [];
+  const after = call.namedChildren.filter((c) => c.startIndex > start && c.type !== 'comment');
+  return [name, ...after];
+}
+
 /** The declarations of a file with what a resolver added to them. */
 function withAdditions(
   declarations: readonly Declaration[],
@@ -22,8 +30,11 @@ function withAdditions(
     if (!('start' in each)) return [];
     const node = root.descendantForIndex(each.start, each.end);
     // The two parsers can read code with an error differently: then it is no entity.
-    if (node?.startIndex !== each.start || node.endIndex !== each.end) return [];
-    const own = { node, parts: [node], value: node, nameAt: node };
+    if (node?.endIndex !== each.end) return [];
+    const parts = node.startIndex === each.start ? [node] : linkOfChain(node, each.start);
+    const [first] = parts;
+    if (!first) return [];
+    const own = { node: parts.at(-1) ?? first, parts, value: first, nameAt: first };
     return [{ ...each, ...own, group: '', signatureOnly: false }];
   });
   const declared = declarations.map((d) => {
