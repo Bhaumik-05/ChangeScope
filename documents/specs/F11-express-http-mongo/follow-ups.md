@@ -28,7 +28,7 @@
 
 ### 3. A schema in a local variable of a function has no entity
 
-- **Priority:** a decision of the owner before part 1 is verified (T10). It needs a change of the spec.
+- **Priority:** before T10. The owner decided on 2027-01-02 to build it: amendment A2 (AC31), task T27, once approved.
 - **Effect:** the spec makes a schema of a module-level binding, of one written inside the `model` call, and of a
   whole export. A schema that a function keeps in a local `const` and then gives to `model('X', schema)` is none of
   these. Its model has no `USES_SCHEMA` link, and a change to the schema changes only the function around it, so
@@ -41,11 +41,13 @@
 
 ### 4. A collection is called deleted when the file that holds its name was not read
 
-- **Priority:** to decide before T17, which needs the same for the paths of endpoints.
+- **Priority:** before T10. The owner decided on 2027-01-02 to build it: amendment A2 (AC10), task T28, once approved.
+  T17 reuses it for the paths of endpoints.
 - **Effect:** with `db.collection(NAME)`, where `NAME` is a constant of another file, a syntax error in the constant
   makes the collection unknown in that revision. F06 then reports it as deleted or added. The limitation
   `CHANGE_NOT_FULLY_ANALYZED` is there for the file of the constant, but the false entry is too (NFR-06).
 - **Cause:** the spec counts "the files that use it" for a collection, and T9 hands over just those: the files that
   name it or call an operation on it. For an endpoint it counts every file that the path came through.
-- **Seen:** T9, with a sample of two files.
+- **Seen:** T9, with a sample of two files. It also happens when the broken file only passes the name or the
+  collection on.
 - **Suggested fix:** let the reader of static values give the files it read too, and hand them over in `foundIn`.

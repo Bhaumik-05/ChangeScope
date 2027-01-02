@@ -4,6 +4,7 @@
 Approved: spec, Bhaumik-05, 2027-01-01 (typed on the computer of Raj Mevawala)
 Approved: amendments A1 (AC30) and choice 3, Bhaumik-05, 2027-01-02. Two changes: a `mongoose` parameter with a declared type (AC30), and functions in a file whose text is the same (F06 row). The owner accepted both. Three wording fixes were made during review: what AC30 rules out, "function or method" in the F06 row, and the same case in AC9.
 Approved: plan, Bhaumik-05, 2027-01-02 (typed on the computer of Raj Mevawala)
+**Waiting for approval: amendment A2**, accepted by the owner on 2027-01-02. Three changes: a schema in a local `const` (AC31), a collection behind a file that was not read (AC10), and Firestore (AC32). No code is written for them until a teammate approves it.
 **Requirements:** FR-12, FR-13 (the cross-layer part), FR-10 (inline route handlers). Touches FR-18, FR-24, NFR-01, NFR-02, NFR-04, NFR-06.
 **Depends on:** F04 (Shipped). The change to F03 and F04 for functions assigned to a property of an object (merged on 2027-01-01, pull request #59); see "Changes to other specs". It also changes what F03, F05, F06, F07, F08 and F09 (all Shipped) give; see "Changes to other specs". Decision [0007](../../decisions/0007-cross-layer-matching.md), proposed with this spec.
 **Owner:** Raj
@@ -139,7 +140,7 @@ The hash of an endpoint covers, with the token rules of F03:
 
 A `use` call on an application counts only when it mounts a router of the endpoint. So an added `router.use(auth)` changes each endpoint behind it, and an added `app.use(helmet())` changes only the file.
 
-**A file that was not read.** F11 hands over, for each endpoint, every file that its full path and the middleware in its hash came through, files that only pass a router on included. When one of these was not read fully in either revision, F06 does not call the endpoint added, deleted or modified. The `CHANGE_NOT_FULLY_ANALYZED` of that file says so (F06 open question 4). When the files were read and the mount is gone, the endpoint is deleted. The same holds for a `collection`, with the files that use it.
+**A file that was not read.** F11 hands over, for each endpoint, every file that its full path and the middleware in its hash came through, files that only pass a router on included. When one of these was not read fully in either revision, F06 does not call the endpoint added, deleted or modified. The `CHANGE_NOT_FULLY_ANALYZED` of that file says so (F06 open question 4). When the files were read and the mount is gone, the endpoint is deleted. The same holds for a `collection`. Its files are those that use it and every file that its name, the `x` of `x.collection(…)` or the collection itself came through, files that only pass one of these on included.
 
 ### HTTP clients: the request (FR-12)
 
@@ -220,6 +221,7 @@ A parameter also leads to the package when its written type is `typeof import('m
 | --- | --- |
 | `schema` | A module-level binding to `new Schema(…)` or `Schema(…)`, type arguments included |
 | `schema`, named after the `name` of its model with `.schema` | A schema written inside the `model` call. Its tokens are not part of the model's hash. |
+| `schema`, named the same way | A schema in a local `const` that is given to a `model` call of the same function; see "A schema in a local `const`" |
 | `schema`, named `default` | `module.exports = new Schema(…)` or `export default new Schema(…)` |
 | `model` | A module-level binding to `model('Name', schema)`. Also one of the form `mongoose.models.Name \|\| mongoose.model('Name', schema)`, with `??` too. |
 | `model`, named by its registered name | A `model('Name', schema)` call without a module-level binding, such as `module.exports = mongoose.model(…)`, `export default mongoose.model(…)`, or one inside a function. It is exported when its value is. |
@@ -228,6 +230,24 @@ A parameter also leads to the package when its written type is `typeof import('m
 `details` of a model hold its registered name, and of a collection its name. When the registered name is not static, the entity is made with the name of its binding, and nothing can look it up by name.
 
 `model('Name')` without a schema is a lookup and makes no entity. A variable bound to a lookup stays a `variable`.
+
+**A schema in a local `const`.** In
+
+```ts
+function createUserModel(mongoose: typeof import('mongoose')) {
+  const schema = new Schema({ name: String });
+  schema.index({ name: 1 });
+  return mongoose.models.User ?? mongoose.model('User', schema);
+}
+```
+
+`new Schema({ name: String })` is the `schema` `User.schema`, as if it were written inside the `model` call. This holds when the second argument of the call names a `const` that is declared in the same function, in any block of it, and whose value is `new Schema(…)` or `Schema(…)`.
+
+- **Entity.** Its range is the `new Schema(…)` expression, options included, and it is not exported. Its tokens are left out of the hash of the function, so a changed field changes the schema and not the function. The uses written in it start from it.
+- **Link.** The model `USES_SCHEMA` the schema, rule `model-schema`, `resolved`. The evidence is the second argument of the `model` call.
+- **Later statements**, such as `schema.index(…)`, `schema.pre(…)`, `schema.plugin(…)` or `applyTenantIsolation(schema)`, stay part of the function. A change to one is a change of the function, with `body`, and not of the schema. It is the same for a module-level schema, where they belong to the file.
+- **One schema for two models.** It is one entity, because it is written once. It is named after the model whose call is written first, and both models have `USES_SCHEMA` to it. So a changed field reaches what uses either model. When the first call is removed or its model gets another name, the schema is one `deleted` and one `added`.
+- **No entity** for a `let` or `var`, a `const` of an outer function, a parameter, or a local schema that is only used inside another schema. They stay part of the function, as before.
 
 ### MongoDB: links
 
@@ -242,6 +262,8 @@ A parameter also leads to the package when its written type is `typeof import('m
 | Any other use of a model, such as a type or a value passed on | As F04 gives it, with the model as target | `resolved` |
 
 An `x.collection('name')` of unknown origin counts only when an operation below is called on it, and the nearest `package.json` above the file that has dependency fields lists `mongodb` or `mongoose`.
+
+**Firestore** has a `collection('name')` too. When `x` leads to a Firebase package, there is no `collection` and no link, also in a package that lists MongoDB. The Firebase packages are `firebase`, `firebase-admin`, `@google-cloud/firestore` and those of `@firebase/`, with their subpaths. `x` leads to one when it is what a function or class of the package gives, directly, through bindings and object members, or through a chain of calls that starts there, as in `admin.app().firestore()`.
 
 | | Operations |
 | --- | --- |
@@ -338,6 +360,8 @@ Made by F11, unless a row says otherwise. They take effect when this spec is app
 | `cache.find('x')` or `list.find(fn)` on a value that is no model | As F04 gives it |
 | `res.status(200)`, `map.get('/x')` | As F04 gives it |
 | A `collection('x')` of Firebase, in a package without `mongodb` and `mongoose` | Nothing |
+| The same in a package that lists one of them, when `x` leads to a Firebase package | Nothing |
+| The same when `x` is a parameter, or anything else that cannot be followed | An `inferred` link to a `collection`; see "Known limitations" |
 
 ## Acceptance criteria
 
@@ -357,7 +381,7 @@ Each one can be checked by a test. Never renumber them.
 - **AC7** (FR-12) Given `use` calls without a path, with a matching path, with another path, after the route, on a parent before and after the mount, and in the mounting call, then the endpoint has `USES_MIDDLEWARE` links exactly to those that run before it, with the listed rules. Given `/api` and a route under `/apix`, then there is none.
 - **AC8** (FR-10) Given an inline handler, an inline middleware in the same call, one in a wrapper and one on a router that is not mounted, then each is a `function` with the name as written, its signature and complexity, and the calls in it start from it. The hash and complexity of the file or function around it do not change when its body does. Given the prefix of the mount changed in another file, then the key of the handler stays and that of the endpoint changes.
 - **AC9** (FR-18, FR-19) Given each of these edits alone, then exactly these endpoints are `modified` with `route`: another handler or middleware in a route call (that one, and not its file), an added `router.use(auth)` (those after it), changed middleware in a mounting call (those of that router). Given an edit inside an inline handler, an added `app.use(helmet())`, or comments and layout, then no endpoint is. Given a changed mount path, then each endpoint is one deleted and one added, and the unedited file of the router is not reported, nor the function or method in it that holds the route call.
-- **AC10** (FR-18, NFR-06, must not) Given a head whose file that mounts a router has a syntax error in the mounting call, or is too large to be read, then the endpoints of that router are not reported as deleted, and there is a `CHANGE_NOT_FULLY_ANALYZED` for that file. The same holds when the file that breaks only passes the router on, when the syntax error is in `router.use(auth)` above intact routes, and for a `collection` whose only use is in such a file. Given that the mount is removed in a file that is read, then they are deleted.
+- **AC10** (FR-18, NFR-06, must not) Given a head whose file that mounts a router has a syntax error in the mounting call, or is too large to be read, then the endpoints of that router are not reported as deleted, and there is a `CHANGE_NOT_FULLY_ANALYZED` for that file. The same holds when the file that breaks only passes the router on, when the syntax error is in `router.use(auth)` above intact routes, and for a `collection` whose only use is in such a file, whose name is a constant of such a file, or whose name, database or collection is only passed on by one. Given that the mount is removed in a file that is read, then they are deleted. Given that the only use of a collection is removed in a file that is read, then the collection is deleted, also when a file that it did not come through was not read.
 
 **HTTP clients**
 
@@ -388,6 +412,8 @@ Each one can be checked by a test. Never renumber them.
 - **AC28** (FR-18, SRS §3.5) Given a routes file and a model file that are renamed from `.js` to `.ts` without an edit, then no endpoint, inline handler, schema or model is reported. Given one edited handler, then only that one is.
 - **AC29** (FR-13) Given a module-level model whose schema is defined twice, and a file whose duplicate names are numbered again, then the unresolved references name the new entities, and there is no `DANGLING_DEPENDENCY`.
 - **AC30** (FR-12, FR-13, must not) Given functions that get `mongoose: typeof import('mongoose')`, as a parameter and destructured, one of them with `mongoose.models.User || mongoose.model('User', userSchema)` and one with the lookup `mongoose.models.User`, then there is one `model` named `User` with a `resolved` `USES_SCHEMA` link, and an operation on the lookup is an `inferred` link to it. Given the same with a parameter named `mongoose` that has no type, or another one, then there is no `model`, and no `USES_SCHEMA`, `READS` or `WRITES` link.
+- **AC31** (FR-12, FR-18, must not) Given a function that holds `const schema = new Schema({…}, {…})` and gives it to `model('X', schema)`, also after `mongoose.models.X ??` and with the call in an inner block, then there is a `schema` named `X.schema` with the range of the `new Schema` expression, and the model has one `resolved` `USES_SCHEMA` link to it. When a field or an option is changed, then only this schema is `modified`, with `schema`, and not the function, the model or the file. When `schema.index(…)` is added or changed, then only the function is, with `body`. Given one such schema and two models, then there is one `schema`, named after the first, with a link from each model, and a changed field gives one changed entity and impacts through both models. Given a `let`, a `const` of an outer function, a parameter and a schema that is only used inside another one, then there is no `schema` for it and no `USES_SCHEMA` link to it.
+- **AC32** (FR-12, must not) Given a package that lists `mongodb` and `firebase-admin`, and `collection('orders')` with an operation on `admin.firestore()`, on `admin.app().firestore()`, on `getFirestore()` of a subpath, on a `new Firestore()` of `@google-cloud/firestore`, and on a `const` and an import that hold one, then there is no `collection` and no link. Given the same call on a parameter `db`, and on a client of `mongodb-legacy`, then there is one `inferred` link each.
 
 ## Known limitations
 
@@ -398,7 +424,9 @@ Each one can be checked by a test. Never renumber them.
 - `router.param` and error handlers are not linked to endpoints.
 - An `app.use(auth)` that is added above routes written directly on `app` does not mark these endpoints as changed, although they are now protected. Only the file is reported as changed. The same holds for `app.use('/api/admin', auth)`, which names no router. The endpoints do get a `USES_MIDDLEWARE` link, so a later change of `auth` affects them.
 - `ref` and `populate` between schemas give no link, so a handler that populates users is not affected by the user schema.
-- A `pre` or `post` hook, `plugin` or `index` of a schema is a change of the file, not of the schema.
+- A `pre` or `post` hook, `plugin` or `index` of a schema is a change of the file, or of the function when the schema is a local `const`, and not of the schema. So the impact of such a change does not reach what uses the model.
+- A schema in a local `const` that is only used inside another schema has no entity. A change to it is a change of the function around it.
+- In a package that lists `mongodb` or `mongoose`, a Firestore database that cannot be followed, such as a parameter `db`, is taken for MongoDB when an operation is called on `db.collection('x')`. The link is false, and always `inferred`.
 - A model made by `discriminator`, by Typegoose, or with a `mongoose` that is passed as a parameter without the type `typeof import('mongoose')`, is not found.
 - A document that is passed to another function, or to a `then` callback, is not followed.
 - An inline handler in a `use` call has no entity, so its calls belong to the file.

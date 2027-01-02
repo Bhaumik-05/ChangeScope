@@ -62,6 +62,9 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [x] **T7** Documents. Test: `mongo/documents.test.ts`. Covers: AC23
 - [x] **T8** Native driver and collections. Test: `mongo/driver.test.ts`. Covers: AC24
 - [x] **T9** Comparison of schemas, models and collections: detail kinds, a file renamed to another grammar, a file that was not read. Test: `packages/engine/test/change/data-entities.test.ts`, `packages/engine/test/change/mern-orders.test.ts`. Covers: AC10 (collection), AC20, AC28 (schema, model)
+- [ ] **T27** *(waits for the approval of A2)* A schema in a local `const` that is given to a `model` call of the same function. Then count the models of LibreChat's `data-schemas` that have their schema: 71 of 100 before. Test: `mongo/local-schema.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC31
+- [ ] **T28** *(waits for the approval of A2)* The files that a collection came through, recorded where the follower steps into another file, and handed over in `foundIn`. T17 reuses it for endpoints. Test: `mongo/driver.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC10 (collection: name, database, passed on)
+- [ ] **T29** *(waits for the approval of A2)* Firestore: a chain of calls that starts at a Firebase package, and a test for each other case. Test: `mongo/driver.test.ts`. Covers: AC32
 - [ ] **T10** What holds for everything, for MongoDB; SRS, decision 0007, specs and `CLAUDE.md`. Measure GrowthBook and LibreChat again, and report the time and memory that F11 added. Test: `mongo/safety.test.ts`. Covers: AC27 (MongoDB), choice 4. **First pull request.**
 
 **Part 2: Express** (engine 0.5.0)
@@ -72,7 +75,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [ ] **T14** Middleware registered with `use`. Test: `express/middleware.test.ts`. Covers: AC7
 - [ ] **T15** Inline handlers, also as the source of reads and writes. Test: `express/inline.test.ts`. Covers: AC8
 - [ ] **T16** When an endpoint has changed: fragments, a changed mount with an unedited function or method around the route call (choice 3), a renamed file. Test: `packages/engine/test/change/endpoints.test.ts`. Covers: AC9, AC28 (endpoint, inline handler)
-- [ ] **T17** Endpoints behind a file that was not read. Test: `packages/engine/test/change/endpoints-incomplete.test.ts`. Covers: AC10
+- [ ] **T17** Endpoints behind a file that was not read, with the files recorded as in T28. Test: `packages/engine/test/change/endpoints-incomplete.test.ts`. Covers: AC10
 - [ ] **T18** What holds for everything, for Express; only a server; documents. Measure and report as in T10. Test: `express/safety.test.ts`, `express/partial.test.ts`. Covers: AC25 (server), AC26 (Express), AC27 (Express), AC29 (new numbers), choice 4. **Second pull request.**
 
 **Part 3: HTTP clients** (engine 0.6.0)
@@ -86,7 +89,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [ ] **T25** Unsupported clients, and a client without a server. Test: `http/unsupported.test.ts`, `http/partial.test.ts`. Covers: AC17, AC25
 - [ ] **T26** What holds for everything, with all three together; M03, README and `CLAUDE.md`. Measure and report as in T10. Test: `cross-layer-safety.test.ts`, `external-calls.test.ts`. Covers: AC26, AC27, choice 4. **Third pull request.**
 
-**Coverage:** AC1 T11, T19, T24 · AC2 T24 · AC3 T24 · AC4 T11, T12 · AC5 T12 · AC6 T13 · AC7 T14 · AC8 T15 · AC9 T16 · AC10 T9, T17 · AC11 T19 · AC12 T21 · AC13 T22 · AC14 T20 · AC15 T20 · AC16 T23 · AC17 T25 · AC18 T24 · AC19 T3, T4 · AC20 T9 · AC21 T5 · AC22 T6 · AC23 T7 · AC24 T8 · AC25 T18, T25 · AC26 T5, T18, T26 · AC27 T10, T18, T26 · AC28 T9, T16 · AC29 T2, T3, T18 · AC30 T4, T6
+**Coverage:** AC1 T11, T19, T24 · AC2 T24 · AC3 T24 · AC4 T11, T12 · AC5 T12 · AC6 T13 · AC7 T14 · AC8 T15 · AC9 T16 · AC10 T9, T17, T28 · AC11 T19 · AC12 T21 · AC13 T22 · AC14 T20 · AC15 T20 · AC16 T23 · AC17 T25 · AC18 T24 · AC19 T3, T4 · AC20 T9 · AC21 T5 · AC22 T6 · AC23 T7 · AC24 T8 · AC25 T18, T25 · AC26 T5, T18, T26 · AC27 T10, T18, T26 · AC28 T9, T16 · AC29 T2, T3, T18 · AC30 T4, T6 · AC31 T27 · AC32 T8, T29
 
 ## Choices that fill gaps in the spec (approving the plan approves them, except choice 3, which is now a change to the spec)
 
@@ -107,6 +110,14 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - **What it gives:** LibreChat has 97 definitions, 96 of them with such a parameter, and 923 lookups outside tests, at least 900 of them with one. Without A1, 16 lookups would be read, and all 16 would be `unknown-model`, because the definitions are not found. With it, 916 lead to exactly one model. VRMS, idurar and GrowthBook do not write this.
 - **Where the numbers come from:** not from T1. A throwaway script read the syntax of the LibreChat files at commit `94707095c4` on 2027-01-02, without F04's follower. It took a name as `mongoose` by the import, `require` or parameter around it, and looked for a definition with the same registered name, first in the package and then in the repository. The 916 are the 16 lookups through an import or `require` and the 900 through a plain parameter of this type. Of the other 7, 5 destructure a `mongoose` of this type. AC30 covers them, but the script did not count them. So 916 is an estimate. T6 measured the package `data-schemas` alone, without its tests: 906 of its 914 lookups lead to exactly one model, and the names of the other 8 are computed. T10 gives the number for the whole project.
 - **Risk:** small. A wrong type would be an error of the TypeScript compiler in that project.
+
+## Spec amendment A2 (accepted by the owner on 2027-01-02, waiting for approval)
+
+It closes follow-ups 3 and 4, and writes down a rule that T8 already has. T27 to T29 build it, before T10, so that the first pull request does not merge with a known false "deleted". Nothing is renumbered.
+
+1. **A schema in a local `const`** (AC31). A syntax search of five projects, without tests and type files, found it only in LibreChat `94707095c4`: 33 local schemas are given to a `model` call, all of them a `const` and each to one model of the same function. So the rule for two models is for completeness. Most are followed by `schema.index(…)` and `applyTenantIsolation(schema)`.
+2. **A collection behind a file that was not read** (AC10). The engine of today gives a false `deleted` in three samples: a syntax error in the constant that holds the name, in a file that only passes the name on, and in a file that only passes the collection on. **Size:** moderate. Every step into another file goes through one `resolve` function that the followers share, so the files are recorded there. The risk is a result that is kept from an earlier use and not followed again; T28 tests a second use of the same name and of the same collection. If it needs changes throughout the follower, T28 stops and asks.
+3. **Firestore** (AC32). T8 leaves it out when `x` is what the package gives directly or through bindings. A chain of calls such as `admin.app().firestore()` is new.
 
 ## Experiments (throwaway, outside the repository, 2027-01-01)
 
