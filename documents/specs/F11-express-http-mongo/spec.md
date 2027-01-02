@@ -2,8 +2,9 @@
 
 **Status:** Approved <!-- Draft → Approved → Planned → Building → Verified → Shipped -->
 Approved: spec, Bhaumik-05, 2027-01-01 (typed on the computer of Raj Mevawala)
+**Amended 2027-01-02, needs a teammate's approval:** two changes, each marked "approval pending": a `mongoose` parameter with a declared type (AC30), and functions in a file whose text is the same (F06 row). The owner accepted both.
 **Requirements:** FR-12, FR-13 (the cross-layer part), FR-10 (inline route handlers). Touches FR-18, FR-24, NFR-01, NFR-02, NFR-04, NFR-06.
-**Depends on:** F04 (Shipped). A change to F03 and F04 for functions assigned to a property of an object (Not started), in a pull request of its own that is merged before F11 is built; see "Changes to other specs". It also changes what F03, F05, F06, F07, F08 and F09 (all Shipped) give; see "Changes to other specs". Decision [0007](../../decisions/0007-cross-layer-matching.md), proposed with this spec.
+**Depends on:** F04 (Shipped). The change to F03 and F04 for functions assigned to a property of an object (merged on 2027-01-01, pull request #59); see "Changes to other specs". It also changes what F03, F05, F06, F07, F08 and F09 (all Shipped) give; see "Changes to other specs". Decision [0007](../../decisions/0007-cross-layer-matching.md), proposed with this spec.
 **Owner:** Raj
 
 ## Goal
@@ -212,6 +213,8 @@ In a file with the role `test`: `request(app).post('/x')`, `request.agent(app)`,
 
 `Schema` and `model` count only when they lead to the package `mongoose`, or `model` to a connection that `mongoose.createConnection()` returned.
 
+A parameter also leads to the package when its written type is `typeof import('mongoose')`, as in `function createUserModel(mongoose: typeof import('mongoose'))`, or when it is destructured from an object type that gives the member this type. The type is read as written, so the package need not be installed. A parameter without a type, or with any other one, does not count. The statuses are those of the tables below. *(Approval pending.)*
+
 | Entity | Made for |
 | --- | --- |
 | `schema` | A module-level binding to `new Schema(…)` or `Schema(…)`, type arguments included |
@@ -304,10 +307,10 @@ Made by F11, unless a row says otherwise. They take effect when this spec is app
 | --- | --- |
 | SRS §3.3, AC-11 | The wording in decision 0007 |
 | F03 | "names it after the composed route" becomes "names it after the route as written in the route call". FR-10 asks for no more. |
-| F03, F04, **before F11 is built**, in a pull request of their own | A function assigned to a property of a module-level object of the same file, as in `const UserController = {}; UserController.list = async function (req, res) {…}`, is a `method` named `UserController.list`. Uses of it link to that entity. The pull request amends both specs. |
+| F03, F04, **before F11 is built**, in a pull request of their own (done, #59) | A function assigned to a property of a module-level object of the same file, as in `const UserController = {}; UserController.list = async function (req, res) {…}`, is a `method` named `UserController.list`. Uses of it link to that entity. The pull request amends both specs. |
 | F04 | The three extra rows of AC1 and the known limitation about `export default mongoose.model(…)` are gone in a real run. F04 alone still gives them. |
 | F05 | A resolver can also replace entities, links and unresolved references of earlier stages (its open question 2). AC16: only the rows of F10 differ. AC1, AC11 and AC13 use `expected.json`: 27 dependencies, and the walk from `OrderSchema` also reaches `orders.test.ts` at distance 4, so it has ten nodes. |
-| F06 | Its `mern-orders` table and AC22: kind `schema`, detail kind `schema`. The rule in "A file that was not read" closes its open question 4. A file whose text is the same in both revisions is not `modified` when only its own tokens differ, because a mount elsewhere gave or took an endpoint. For a script that is renamed to another grammar, the hashes of F11's entities are made again with one grammar too, as F06 does for those of F03. An edit inside an inline handler is explained by the detail kinds of a callable. |
+| F06 | Its `mern-orders` table and AC22: kind `schema`, detail kind `schema`. The rule in "A file that was not read" closes its open question 4. A file whose text is the same in both revisions is not `modified` when only its own tokens differ, because a mount elsewhere gave or took an endpoint. The same goes for a function in such a file that holds the route call, as in `module.exports = (app) => { app.get(…) }` *(approval pending)*. For a script that is renamed to another grammar, the hashes of F11's entities are made again with one grammar too, as F06 does for those of F03. An edit inside an inline handler is explained by the detail kinds of a callable. |
 | F07 | AC2 and "`mern-orders`": the six rows above for each revision |
 | F08 | AC2 and "`mern-orders`": the scores and numbers above |
 | F09 | AC2 and "`mern-orders`": the tests above. Its known limitation about reaching a route only by import is gone. |
@@ -383,6 +386,7 @@ Each one can be checked by a test. Never renumber them.
 
 - **AC28** (FR-18, SRS §3.5) Given a routes file and a model file that are renamed from `.js` to `.ts` without an edit, then no endpoint, inline handler, schema or model is reported. Given one edited handler, then only that one is.
 - **AC29** (FR-13) Given a module-level model whose schema is defined twice, and a file whose duplicate names are numbered again, then the unresolved references name the new entities, and there is no `DANGLING_DEPENDENCY`.
+- **AC30** (FR-12, FR-13, must not) *(approval pending)* Given functions that get `mongoose: typeof import('mongoose')`, as a parameter and destructured, one of them with `mongoose.models.User || mongoose.model('User', userSchema)` and one with the lookup `mongoose.models.User`, then there is one `model` named `User` with a `resolved` `USES_SCHEMA` link, and an operation on the lookup is an `inferred` link to it. Given the same with a parameter named `mongoose` that has no type, or another one, then there is no model and no link.
 
 ## Known limitations
 
@@ -394,7 +398,7 @@ Each one can be checked by a test. Never renumber them.
 - An `app.use(auth)` that is added above routes written directly on `app` does not mark these endpoints as changed, although they are now protected. Only the file is reported as changed. The same holds for `app.use('/api/admin', auth)`, which names no router. The endpoints do get a `USES_MIDDLEWARE` link, so a later change of `auth` affects them.
 - `ref` and `populate` between schemas give no link, so a handler that populates users is not affected by the user schema.
 - A `pre` or `post` hook, `plugin` or `index` of a schema is a change of the file, not of the schema.
-- A model made by `discriminator`, by Typegoose, or with a `mongoose` that is passed as a parameter is not found.
+- A model made by `discriminator`, by Typegoose, or with a `mongoose` that is passed as a parameter without the type `typeof import('mongoose')`, is not found.
 - A document that is passed to another function, or to a `then` callback, is not followed.
 - An inline handler in a `use` call has no entity, so its calls belong to the file.
 - A static of a project that is named like an operation, such as `User.create` in `statics`, is read as the operation.
