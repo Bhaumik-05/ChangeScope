@@ -58,7 +58,7 @@ What exists after F01 to F09 and F13 T1–T9:
 | `packages/engine/src/graph/` | `buildGraph` and `DependencyGraph`, `neighbours`, `GraphStore` and the in-memory store. It may not import `node:`, network or database packages, `apps` or other engine folders |
 | `packages/engine/src/testing/` | `runStoreConformance`, exported as `@cs/engine/testing` for the other store (F17) |
 | `packages/fixtures-tools/` | Builds a fixture into a temporary Git repository; schema of `expected.json` |
-| `apps/runner/` | The `runner index` and `runner analyze` commands |
+| `apps/runner/` | The `runner index` and `runner analyze` commands. The engine runs in a child process with a heap limit of 5,632 MB (`limited.ts`), which keeps the whole process within the 6 GB of SRS §5.1; out of memory gives `MEMORY_LIMIT_REACHED` |
 | `services/intelligence/` | Python project (`cs_intelligence`). `dataset/` labels commits by SZZ (F13 Part A); `datasets/v1/` holds the real configuration; `data/` (clones, caches, label files) is never committed. Tests are in `tests/`, with a builder of small Git repositories and a fake GitHub; no test uses the network |
 | `fixtures/mern-orders/` | The main sample project: `base/`, `head/` and the hand-written `expected.json` |
 
