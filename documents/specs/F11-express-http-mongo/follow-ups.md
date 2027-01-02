@@ -11,8 +11,10 @@
 - **Seen:** T1 compared LibreChat `94707095c4` with its parent without a higher limit. Node chose 4,288 MB, and both
   runs ended in F04 of the base with exit code 134. The second printed "JavaScript heap out of memory"; the error
   text of the first was not kept. With 6,144 MB the same comparison finishes.
-- **Suggested fix:** start the engine with `--max-old-space-size=6144`. The worker (F17) needs the same for its child
-  process.
+- **Fix:** start the engine with `--max-old-space-size=5632`, on the branch `raj/fix-runner-heap`. Not 6,144 MB: with
+  that heap the whole process reached 6,277 to 6,288 MB, above the 6 GB. With 5,632 MB the LibreChat comparison runs
+  out of memory in the head revision, and the runner reports `MEMORY_LIMIT_REACHED` (item 2 is about the memory
+  itself). The worker (F17) needs the same limit for its child process.
 
 ### 2. A comparison of LibreChat is above the time and memory limits (not caused by F11)
 
