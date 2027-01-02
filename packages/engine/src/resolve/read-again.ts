@@ -16,10 +16,12 @@ export interface ReadAgain {
  * Reads files again with additions, by the code that read them first. So the new entities, the
  * numbers and the hashes of what encloses them are as if F03 had known of them.
  */
-export function fileReader({ snapshot, parse }: ResolverInput, parsers: Parsers) {
+export function fileReader({ snapshot, parse, earlier }: ResolverInput, parsers: Parsers) {
   const sources = new Map(snapshot.parsable.map((file) => [file.path, file]));
   const records = new Map(parse.files.map((file) => [file.path, file]));
-  const byId = new Map(parse.entities.map((entity) => [entity.id, entity]));
+  // What an earlier resolver added to a file is in it too.
+  const held = [...parse.entities, ...earlier.flatMap(({ entities }) => entities ?? [])];
+  const byId = new Map(held.map((entity) => [entity.id, entity]));
   const wholeFiles = new Map(
     parse.entities.flatMap((e) => (e.kind === 'file' ? [[e.path, e] as const] : [])),
   );
@@ -37,9 +39,14 @@ export function fileReader({ snapshot, parse }: ResolverInput, parsers: Parsers)
     );
     const now = new Map(entities.map((entity) => [entity.id, entity]));
     // The same declaration has its name at the same place in both readings.
-    const old = new Map(before.names.map((name) => [JSON.stringify(name.range), name.entityId]));
+    // Several endpoints of one route call are in the same order in both.
+    const old = new Map<string, string[]>();
+    for (const { entityId, range } of before.names) {
+      const place = JSON.stringify(range);
+      old.set(place, [...(old.get(place) ?? []), entityId]);
+    }
     const pairs = names.map(({ entityId, range }) => ({
-      was: byId.get(old.get(JSON.stringify(range)) ?? ''),
+      was: byId.get(old.get(JSON.stringify(range))?.shift() ?? ''),
       by: now.get(entityId),
     }));
     pairs.push({ was: wholeFiles.get(path), by: entities.find(({ kind }) => kind === 'file') });

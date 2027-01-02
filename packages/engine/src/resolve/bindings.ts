@@ -1,6 +1,6 @@
 import ts from 'typescript';
-import type { ScriptContext } from '../context.ts';
-import { unwrap } from '../syntax.ts';
+import type { ScriptContext } from './context.ts';
+import { unwrap } from './syntax.ts';
 
 /** What an expression leads to in one step: where it is declared, and what it is given there. */
 export interface Step {

@@ -54,21 +54,19 @@ describe('runner analyze (AC22)', { timeout: 30_000 }, () => {
     expect(report).toMatchObject({
       requestedBaseSha: baseSha,
       headSha,
-      structuralImpactScore: 24.05,
-      heuristicRiskScore: 16.03,
+      structuralImpactScore: 20.02,
+      heuristicRiskScore: 14.01,
     });
     expect(report.changedEntities).toHaveLength(1);
-    expect(report.impacts).toHaveLength(8);
-    expect(report.baseEntities).toHaveLength(5);
-    expect(report.headEntities).toHaveLength(5);
-    // F09 AC2.
+    expect(report.impacts).toHaveLength(6);
+    expect(report.baseEntities).toHaveLength(4);
+    expect(report.headEntities).toHaveLength(4);
+    // F09 AC2, until F11 links the request of orders.test.ts (T24).
     expect(report.testFiles).toHaveLength(2);
-    expect(report.testMappings).toHaveLength(1);
-    expect(report.testRecommendations).toMatchObject([
-      { testPath: 'server/test/orders.test.ts', rank: 1, distance: 4, status: 'resolved' },
-    ]);
-    expect(report.entitiesWithoutTests).toEqual([]);
-    expect(report.limitations).toEqual([]);
+    expect(report.testMappings).toEqual([]);
+    expect(report.testRecommendations).toEqual([]);
+    expect(report.entitiesWithoutTests).toHaveLength(4);
+    expect(report.limitations.map(({ code }) => code)).toEqual(['NO_MATCHING_TEST']);
   });
 
   it('takes the path relative to the folder of the caller, and the options in any order', async () => {

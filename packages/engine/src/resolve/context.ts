@@ -7,6 +7,7 @@ import { fileTrace } from './file-trace.ts';
 import { follower, type Value } from './follow.ts';
 import { entityJoin, rangesOf } from './join.ts';
 import { moduleResolver } from './modules.ts';
+import { placeOwners } from './owner.ts';
 import { packageFollower } from './packages.ts';
 import { createSources, nestedTooDeeply } from './program.ts';
 import { staticReader } from './static.ts';
@@ -224,6 +225,7 @@ export function scriptContext(
     eitherOf,
     isEither,
     classify,
+    owners: placeOwners(),
     attempt,
     limitations: [...read.limitations, ...limitations],
   };

@@ -69,9 +69,9 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 
 **Part 2: Express** (engine 0.5.0)
 
-- [ ] **T11** Applications, routers, one level of mounts and a named handler, so that `mern-orders` has `POST /api/orders` `HANDLED_BY` `createOrder`. Test: `express/endpoints.test.ts`, `mern-orders.test.ts`. Covers: AC4 (simple cases), AC1 (server)
-- [ ] **T12** All other forms of routers, mounts and paths, and what gives no endpoint. Test: `express/endpoints.test.ts`, `express/no-endpoint.test.ts`. Covers: AC4, AC5
-- [ ] **T13** The argument table and the source of the uses in a route call. Test: `express/arguments.test.ts`. Covers: AC6
+- [x] **T11** Applications, routers, one level of mounts and a named handler, so that `mern-orders` has `POST /api/orders` `HANDLED_BY` `createOrder`. Test: `express/endpoints.test.ts`, `mern-orders.test.ts`. Covers: AC4 (simple cases), AC1 (server)
+- [x] **T12** All other forms of routers, mounts and paths, and what gives no endpoint. Test: `express/endpoints.test.ts`, `express/no-endpoint.test.ts`. Covers: AC4, AC5
+- [x] **T13** The argument table and the source of the uses in a route call. Test: `express/arguments.test.ts`. Covers: AC6
 - [ ] **T14** Middleware registered with `use`. Test: `express/middleware.test.ts`. Covers: AC7
 - [ ] **T15** Inline handlers, also as the source of reads and writes. Test: `express/inline.test.ts`. Covers: AC8
 - [ ] **T16** When an endpoint has changed: fragments, a changed mount with an unedited function or method around the route call (choice 3), a renamed file. Test: `packages/engine/test/change/endpoints.test.ts`. Covers: AC9, AC28 (endpoint, inline handler)

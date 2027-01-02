@@ -21,15 +21,15 @@ it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async 
       effectiveBaseSha: repo.baseSha,
       headSha: repo.headSha,
       engineVersion: ENGINE_VERSION,
-      structuralImpactScore: 24.05,
-      heuristicRiskScore: 16.03,
+      structuralImpactScore: 20.02,
+      heuristicRiskScore: 14.01,
     });
     expect(pointsByCode(report.scoreFactors)).toEqual({
-      AFFECTED_ENTITIES: [4, 2.8],
+      AFFECTED_ENTITIES: [3, 2.1],
       DIRECT_DEPENDENTS: [1, 1.25],
-      IMPACT_DISTANCE: [4, 13.33],
+      IMPACT_DISTANCE: [3, 10],
       LAYERS_REACHED: [1, 6.67],
-      STRUCTURAL_IMPACT: [24.05, 12.03],
+      STRUCTURAL_IMPACT: [20.02, 10.01],
       CHANGED_INTERFACES: [1, 4],
       ADDED_COMPLEXITY: [0, 0],
       DEPENDENCY_CYCLE: [0, 0],
@@ -38,16 +38,15 @@ it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async 
     const src = 'server|server/src';
     const schema = `${src}/models/order.ts|schema|OrderSchema`;
     const entities = [
-      `${src}/app.ts|file|app.ts`,
       `${src}/controllers/orders.ts|function|createOrder`,
       `${src}/models/order.ts|model|Order`,
       schema,
-      `${src}/routes/orders.ts|file|orders.ts`,
+      `${src}/routes/orders.ts|endpoint|POST /api/orders`,
     ];
     expect(report.changedEntities.map(({ key }) => key)).toEqual([schema]);
     expect(report.impacts.map(({ revision, distance }) => `${revision} ${distance}`)).toEqual([
-      ...['base 1', 'base 2', 'base 3', 'base 4'],
-      ...['head 1', 'head 2', 'head 3', 'head 4'],
+      ...['base 1', 'base 2', 'base 3'],
+      ...['head 1', 'head 2', 'head 3'],
     ]);
     expect(report.baseEntities.map(({ id }) => id)).toEqual(
       entities.map((key) => `${repo.baseSha}:${key}`),
@@ -57,7 +56,8 @@ it('reports the real mern-orders (AC2, AC13, AC18)', { timeout: 60_000 }, async 
     );
     expect(report.unresolvedReferences).toEqual([]);
     // The lists of tests are in tests/mern-orders.test.ts (F09 AC2).
-    expect(report.limitations).toEqual([]);
+    // No test requests the endpoint until T24.
+    expect(report.limitations.map(({ code }) => code)).toEqual(['NO_MATCHING_TEST']);
   } finally {
     repo.remove();
   }

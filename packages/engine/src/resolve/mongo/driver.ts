@@ -1,7 +1,7 @@
 import ts from 'typescript';
+import { bindingFollower } from '../bindings.ts';
 import type { ScriptContext } from '../context.ts';
 import { unwrap } from '../syntax.ts';
-import { bindingFollower } from './bindings.ts';
 
 /** A collection that is named in `x.collection('name')`. */
 export interface Collection {

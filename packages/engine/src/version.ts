@@ -1,2 +1,2 @@
 /** Stored in every index and report, so the same input and version give the same output. */
-export const ENGINE_VERSION = '0.4.0';
+export const ENGINE_VERSION = '0.5.0';

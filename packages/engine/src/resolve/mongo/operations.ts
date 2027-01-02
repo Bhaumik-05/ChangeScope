@@ -1,7 +1,7 @@
 import ts from 'typescript';
+import { bindingFollower } from '../bindings.ts';
 import type { ScriptContext } from '../context.ts';
 import { unwrap } from '../syntax.ts';
-import { bindingFollower } from './bindings.ts';
 import type { Definition, Lookup } from './definitions.ts';
 import { type documentFollower, documentWrites } from './documents.ts';
 import type { Collection } from './driver.ts';

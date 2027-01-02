@@ -766,7 +766,9 @@ export function follower(following: Following) {
   }
 
   /** Whether a variable is given another value after its declaration. */
-  function isSetAgain(declaration: ts.VariableDeclaration | ts.BindingElement): boolean {
+  function isSetAgain(
+    declaration: ts.VariableDeclaration | ts.BindingElement | ts.ParameterDeclaration,
+  ): boolean {
     if (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) return false;
     const { name } = declaration;
     const symbol = ts.isIdentifier(name) ? checker.getSymbolAtLocation(name) : undefined;

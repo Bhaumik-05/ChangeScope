@@ -13,25 +13,16 @@ const fixture = fileURLToPath(new URL('../../../fixtures/mern-orders/', import.m
 // F05 spec, "Part B". They are the same for base and head.
 const DOCUMENT = 'client|client/index.html|document|index.html';
 const PLACE_ORDER = 'client|client/src/api.ts|function|placeOrder';
-const CREATE_ORDER = 'server|server/src/controllers/orders.ts|function|createOrder';
 const ENDPOINT = 'server|server/src/routes/orders.ts|endpoint|POST /api/orders';
-const ROUTES_FILE = 'server|server/src/routes/orders.ts|file|orders.ts';
-
-/** The `endpoint` entity (F11, part 2). The schema and the model are as expected. */
-const missingKeys = [ENDPOINT];
-const extraKeys: string[] = [];
 
 const missingRows = [
   // F10
   `${DOCUMENT} LOADS_SCRIPT client|client/src/main.jsx|file|main.jsx resolved`,
   `${DOCUMENT} LOADS_STYLE client|client/src/styles.css|file|styles.css resolved`,
   `${DOCUMENT} USES_STYLE client|client/src/styles.css|selector|.banner inferred`,
-  // F11
+  // F11, part 3
   `${PLACE_ORDER} REQUESTS ${ENDPOINT} inferred`,
-  `${ENDPOINT} HANDLED_BY ${CREATE_ORDER} resolved`,
 ];
-/** F04 links that F11 will replace. */
-const extraRows = [`${ROUTES_FILE} REFERENCES ${CREATE_ORDER} resolved`];
 
 const without = (all: string[], others: string[]) => all.filter((x) => !others.includes(x)).sort();
 
@@ -63,8 +54,8 @@ describe('runner index on mern-orders (AC16)', () => {
       expect(index.diagnostics.map((d) => d.code)).not.toContain('NOT_IMPLEMENTED');
 
       const keys = index.entities.map((e) => e.key);
-      expect(without(expected.entities, keys)).toEqual([...missingKeys].sort());
-      expect(without(keys, expected.entities)).toEqual([...extraKeys].sort());
+      expect(without(expected.entities, keys)).toEqual([]);
+      expect(without(keys, expected.entities)).toEqual([]);
 
       const keyOf = (id: string) => id.slice(sha.length + 1);
       const rows = index.dependencies.map(
@@ -74,7 +65,7 @@ describe('runner index on mern-orders (AC16)', () => {
         (d) => `${d.source} ${d.type} ${d.target} ${d.status}`,
       );
       expect(without(wanted, rows)).toEqual([...missingRows].sort());
-      expect(without(rows, wanted)).toEqual([...extraRows].sort());
+      expect(without(rows, wanted)).toEqual([]);
     },
   );
 });
