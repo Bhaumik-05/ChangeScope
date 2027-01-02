@@ -70,6 +70,8 @@ export interface Edits {
   evidence: readonly UseOfLink[];
   /** Unresolved references to remove. */
   unresolvedReferences: readonly Pick<UnresolvedReference, 'sourceId' | 'reason' | 'range'>[];
+  /** The names and additions of files that were read again, with the ids after the edits. */
+  files?: readonly Required<Pick<ParsedFile, 'path' | 'names' | 'additions'>>[];
 }
 
 /** The result of one resolver. A resolver that adds entities lists them in `entities`. */

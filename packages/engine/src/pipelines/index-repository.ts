@@ -1,5 +1,6 @@
 import type { RepositoryIndex } from '@cs/contracts';
 import { readSnapshot } from '../git/snapshot.ts';
+import { loadParsers } from '../parse/grammars.ts';
 import { parseSources } from '../parse/parse-sources.ts';
 import { runIndexing, runStages } from './run-indexing.ts';
 import type { IndexedRevision, Stages } from './stages.ts';
@@ -17,7 +18,7 @@ async function defaultStages(): Promise<Stages> {
     snapshot: ({ repositoryPath, ref }) => readSnapshot(repositoryPath, ref),
     parse: ({ commitSha, packages, parsable }) =>
       parseSources({ commitSha, packages, files: parsable }),
-    resolvers: scriptResolvers([linkScripts, linkMongo]),
+    resolvers: scriptResolvers([linkScripts, linkMongo(await loadParsers())]),
   };
 }
 

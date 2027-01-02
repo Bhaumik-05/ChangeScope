@@ -1,5 +1,6 @@
 import type { Entity, RepositoryIndex } from '@cs/contracts';
 import { type ParseFile, parseSources } from '../../src/index.ts';
+import { loadParsers } from '../../src/parse/grammars.ts';
 import { runIndexing } from '../../src/pipelines/run-indexing.ts';
 import { scriptResolvers } from '../../src/resolve/context.ts';
 import { linkMongo } from '../../src/resolve/mongo/link-mongo.ts';
@@ -37,7 +38,7 @@ export async function indexed(
         limitations: [],
       }),
       parse: ({ packages, parsable }) => parseSources({ commitSha, packages, files: parsable }),
-      resolvers: scriptResolvers([linkScripts, linkMongo]),
+      resolvers: scriptResolvers([linkScripts, linkMongo(await loadParsers())]),
     },
     { repositoryPath: 'r', ref: 'main' },
   );

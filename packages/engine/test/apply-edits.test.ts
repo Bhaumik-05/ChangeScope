@@ -190,6 +190,15 @@ describe('applyEdits', () => {
     expect(earlier[0]?.unresolvedReferences).toEqual([unresolved(again.id, 21)]);
   });
 
+  it('takes the names and additions of a file that was read again', () => {
+    const model = entity('model', 'Order', 4);
+    const names = [{ entityId: model.id, range: model.range }];
+    const additions = [{ kind: 'model' as const, declaredAt: 6 }];
+    const { parse } = applyEdits(edits({ files: [{ path: 'a.ts', names, additions }] }), results());
+
+    expect(parse.files).toEqual([{ ...results().parse.files[0], names, additions }]);
+  });
+
   it('leaves what it is given as it was', () => {
     const given = results();
     applyEdits(
@@ -227,6 +236,7 @@ describe('applyEdits', () => {
     ['the type of a use', { evidence: [{ ...evidence, type: 'IMPORTS' }] }],
     ['the place of a use', { evidence: [{ ...evidence, range: at(12) }] }],
     ['the place of a reference', { unresolvedReferences: [{ ...reference, range: at(20) }] }],
+    ['a file', { files: [{ path: 'b.ts', names: [], additions: [] }] }],
     ['the reason of a reference', { unresolvedReferences: [{ ...reference, reason: 'other' }] }],
   ])('refuses an edit that names what is not there: %s', (_, part) => {
     expect(() => applyEdits(edits(part), results())).toThrowError(

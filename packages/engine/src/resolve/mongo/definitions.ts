@@ -1,12 +1,16 @@
-import type { Entity } from '@cs/contracts';
 import ts from 'typescript';
 import type { ScriptContext } from '../context.ts';
-import { unwrap } from '../syntax.ts';
+import { isExportTarget, unwrap } from '../syntax.ts';
 
-/** A module-level variable that holds a schema or a model. */
+/** A schema or a model of a file. */
 export interface Definition {
-  /** The variable that F03 made of it. */
-  entity: Entity;
+  /** The expression that makes it, with the `mongoose.models.Name ||` before it. */
+  made: ts.Expression;
+  /** The module-level variable that holds it, when one does. */
+  variable?: ts.VariableDeclaration;
+  name: string;
+  qualifiedName: string;
+  exported: boolean;
   /** Missing for a schema. */
   model?: {
     registeredName: string;
@@ -25,6 +29,33 @@ function moduleVariables(file: ts.SourceFile): ts.VariableDeclaration[] {
     else if (ts.isModuleBlock(node)) pending.push(...node.statements);
   }
   return found;
+}
+
+const isAssignment = (node: ts.Node): node is ts.BinaryExpression =>
+  ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+
+/** What a variable is given: in `const x = module.exports = …`, what both are. */
+function givenTo(initializer: ts.Expression): ts.Expression {
+  let given = unwrap(initializer);
+  while (isAssignment(given) && isExportTarget(given.left)) given = unwrap(given.right);
+  return given;
+}
+
+/** The name that a module exports an expression by, when it does so itself; `default` for whole. */
+function exportedAs(made: ts.Expression): string | undefined {
+  let value: ts.Node = made;
+  let name: string | undefined;
+  for (let node = made.parent; ; value = node, node = node.parent) {
+    if (ts.isExpression(node) && unwrap(node) !== node) continue;
+    if (ts.isExportAssignment(node)) return name ?? 'default';
+    if (isAssignment(node) && node.right === value && isExportTarget(node.left)) {
+      const atTop = ts.isExpressionStatement(node.parent) && ts.isSourceFile(node.parent.parent);
+      const whole = node.left.getText() === 'module.exports';
+      return atTop ? (name ?? (whole ? 'default' : node.left.name.text)) : undefined;
+    }
+    if (ts.isPropertyAssignment(node)) name = node.name.getText();
+    else if (!ts.isObjectLiteralExpression(node)) return undefined;
+  }
 }
 
 const either = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
@@ -101,22 +132,78 @@ export function mongooseDefinitions(context: ScriptContext) {
     if (!ts.isCallExpression(written)) return undefined;
     const [name, schema] = written.arguments;
     // Without a schema it is a lookup.
-    return name && schema && isMember(written.expression, 'model') ? [name, schema] : undefined;
+    if (!name || !schema || schema.getText() === 'undefined') return undefined;
+    return isMember(written.expression, 'model') ? [name, schema] : undefined;
+  }
+
+  /** The model that an expression makes, and the schema written inside its call. */
+  function modelOf(made: ts.Expression, name: string, held: Partial<Definition>): Definition[] {
+    const given = modelArguments(made);
+    if (!given) return [];
+    const [registered, schema] = given;
+    const written = ts.isStringLiteralLike(registered) ? registered.text : '';
+    if (!(name || written)) return [];
+    const model = {
+      made,
+      name: name || written,
+      qualifiedName: name || written,
+      exported: exportedAs(made) !== undefined,
+      ...held,
+      model: { registeredName: written || name, schema },
+    };
+    if (!isSchema(schema)) return [model];
+    const inside = {
+      made: unwrap(schema),
+      name: `${model.name}.schema`,
+      qualifiedName: `${model.qualifiedName}.schema`,
+      exported: false,
+    };
+    return [model, inside];
   }
 
   return (path: string): Definition[] => {
     const file = sources.sourceFile(path);
-    return (file ? moduleVariables(file) : []).flatMap((variable): Definition[] => {
-      const { initializer } = variable;
-      if (!initializer || !ts.isIdentifier(variable.name)) return [];
+    if (!file) return [];
+    const found: Definition[] = [];
+    /** What is found already, in which only other models are looked for. */
+    const known = new Set<ts.Node>();
+    const add = (definitions: Definition[]) => {
+      found.push(...definitions);
+      for (const { made, model } of definitions) {
+        known.add(made);
+        if (model && ts.isBinaryExpression(made)) known.add(unwrap(made.right));
+      }
+    };
+
+    for (const variable of moduleVariables(file)) {
+      if (!variable.initializer || !ts.isIdentifier(variable.name)) continue;
       const entity = byId.get(entityOf(variable) ?? '');
-      if (entity?.kind !== 'variable') return [];
-      if (isSchema(initializer)) return [{ entity }];
-      const model = modelArguments(initializer);
-      if (!model) return [];
-      const [name, schema] = model;
-      const written = ts.isStringLiteralLike(name) ? name.text : '';
-      return [{ entity, model: { registeredName: written || entity.name, schema } }];
-    });
+      if (entity?.kind !== 'variable') continue;
+      const { name, qualifiedName, exported } = entity;
+      const made = givenTo(variable.initializer);
+      const held = { variable, qualifiedName, exported };
+      add(isSchema(made) ? [{ made, name, ...held }] : modelOf(made, name, held));
+    }
+
+    // A list, not recursion, which a deeply nested file would overflow.
+    const pending: ts.Node[] = [file];
+    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+      const isLogical = ts.isBinaryExpression(node) && either.has(node.operatorToken.kind);
+      if (!known.has(node) && (isLogical || ts.isCallExpression(node))) {
+        add(modelOf(node as ts.Expression, '', {}));
+      }
+      if (
+        !known.has(node) &&
+        (ts.isNewExpression(node) || ts.isCallExpression(node)) &&
+        exportedAs(node) === 'default' &&
+        isSchema(node)
+      ) {
+        add([{ made: node, name: 'default', qualifiedName: 'default', exported: true }]);
+      }
+      ts.forEachChild(node, (child) => {
+        pending.push(child);
+      });
+    }
+    return found;
   };
 }

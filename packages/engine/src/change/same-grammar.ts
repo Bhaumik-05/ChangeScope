@@ -31,7 +31,7 @@ function readWith(
   // Only hashes and records are taken, which do not depend on the layer.
   const read = parseFile(
     index.commitSha,
-    { ...source, layer: 'unclassified', text },
+    { ...source, layer: 'unclassified', text, additions: file.additions ?? [] },
     grammar,
     parsers,
   );

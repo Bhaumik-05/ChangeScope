@@ -25,3 +25,16 @@
   code. It took 1,097 s and 6,277 MB on mains power, and 1,022 s and 6,288 MB in a run that began on battery. The
   memory is that of the whole process. F04 takes about 57% of the time, and parsing about 31%.
 - **Suggested fix:** profile F03 and F04. Both revisions are indexed in full, although only one entity differs here.
+
+### 3. A schema in a local variable of a function has no entity
+
+- **Priority:** a decision of the owner before part 1 is verified (T10). It needs a change of the spec.
+- **Effect:** the spec makes a schema of a module-level binding, of one written inside the `model` call, and of a
+  whole export. A schema that a function keeps in a local `const` and then gives to `model('X', schema)` is none of
+  these. Its model has no `USES_SCHEMA` link, and a change to the schema changes only the function around it, so
+  impact does not reach what uses the model.
+- **Seen:** T4 read the models, schemas and types of `packages/data-schemas` of LibreChat `94707095c4`. Of the 100
+  models in `src/models` outside tests, 71 have the link. In all other 29 the schema is a local `const` of the
+  function that makes the model.
+- **Suggested fix:** when the second argument is a `const` of the same function that holds `new Schema(…)`, make a
+  `schema` named `X.schema` of it, as for one written inside the call.

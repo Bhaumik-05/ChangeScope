@@ -75,6 +75,11 @@ export function applyEdits(edits: Edits, { parse, earlier }: Earlier): Earlier {
     throw missing('an unresolved reference that is not there');
   }
 
+  const readAgain = new Map((edits.files ?? []).map((file) => [file.path, file]));
+  const paths = new Set(parse.files.map((file) => file.path));
+  for (const path of readAgain.keys())
+    if (!paths.has(path)) throw missing('a file that is not there');
+
   return {
     parse: {
       ...parse,
@@ -82,6 +87,7 @@ export function applyEdits(edits: Edits, { parse, earlier }: Earlier): Earlier {
       files: parse.files.map((file) => ({
         ...file,
         names: file.names.map((name) => ({ ...name, entityId: newId(name.entityId) })),
+        ...readAgain.get(file.path),
       })),
     },
     earlier: after,

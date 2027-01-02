@@ -103,7 +103,12 @@ function contentReader(
       const [source, file, text] = [sources.get(path), records.get(path), texts.get(path)];
       const parts: FileParts | undefined =
         source && file && text !== undefined
-          ? partsOfFile({ ...source, layer, text }, file.grammar, parsers, wanted)
+          ? partsOfFile(
+              { ...source, layer, text, additions: file.additions ?? [] },
+              file.grammar,
+              parsers,
+              wanted,
+            )
           : undefined;
       content = { records: file, parts };
       read.set(path, content);

@@ -119,7 +119,11 @@ export function packageFollower(
 
   function ofDeclaration(declaration: ts.Declaration, names: readonly string[]): Given {
     return guarded(declaration, () => {
-      if (ts.isVariableDeclaration(declaration) || ts.isBindingElement(declaration)) {
+      if (
+        ts.isVariableDeclaration(declaration) ||
+        ts.isBindingElement(declaration) ||
+        ts.isParameter(declaration)
+      ) {
         return ofVariable(declaration, names);
       }
       const specifier = importedSpecifier(declaration);
@@ -134,7 +138,7 @@ export function packageFollower(
   }
 
   function ofVariable(
-    declaration: ts.VariableDeclaration | ts.BindingElement,
+    declaration: ts.VariableDeclaration | ts.BindingElement | ts.ParameterDeclaration,
     names: readonly string[],
   ): Given {
     const keys: string[] = [];
@@ -147,13 +151,57 @@ export function packageFollower(
       keys.unshift(key.text);
       node = node.parent.parent;
     }
-    if (!ts.isVariableDeclaration(node)) return undefined;
+    if (ts.isParameter(node)) return ofType(node.type, keys, names);
+    if (!ts.isVariableDeclaration(node) || ts.isParameter(declaration)) return undefined;
     const given = node.initializer
       ? follow.isSetAgain(declaration)
         ? undefined
         : node.initializer
       : follow.givenLater(node);
     return given && ofExpression(given, [...keys, ...names]);
+  }
+
+  /**
+   * What `names` are, read from a parameter whose written type is `typeof import('m')`, or from
+   * which `keys` are destructured down to a member of this type.
+   */
+  function ofType(
+    type: ts.TypeNode | undefined,
+    keys: readonly string[],
+    names: readonly string[],
+  ): Given {
+    if (!type) return undefined;
+    if (ts.isImportTypeNode(type)) {
+      const { argument, isTypeOf, qualifier } = type;
+      const literal = ts.isLiteralTypeNode(argument) ? argument.literal : undefined;
+      return isTypeOf && !qualifier && literal && ts.isStringLiteral(literal)
+        ? taken(pathOfNode(type), literal.text, [...keys, ...names])
+        : undefined;
+    }
+    const [key, ...rest] = keys;
+    if (key === undefined) return undefined;
+    if (ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName)) {
+      const [value, another] = follow.named(type.typeName, true);
+      if (!value || another || 'module' in value) return undefined;
+      const { node } = value;
+      if (ts.isInterfaceDeclaration(node)) return ofMember(node.members, key, rest, names);
+      return ts.isTypeAliasDeclaration(node)
+        ? guarded(node, () => ofType(node.type, keys, names))
+        : undefined;
+    }
+    return ts.isTypeLiteralNode(type) ? ofMember(type.members, key, rest, names) : undefined;
+  }
+
+  function ofMember(
+    members: readonly ts.TypeElement[],
+    key: string,
+    keys: readonly string[],
+    names: readonly string[],
+  ): Given {
+    const member = members.find(
+      (each) => each.name && 'text' in each.name && each.name.text === key,
+    );
+    return member && ts.isPropertySignature(member) ? ofType(member.type, keys, names) : undefined;
   }
 
   return (expression: ts.Expression): Given => {
