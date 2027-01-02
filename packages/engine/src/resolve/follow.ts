@@ -357,11 +357,23 @@ export function follower(following: Following) {
     return guarded(first, [], () => {
       const imported = importedBy(first, asType);
       if (imported) return imported;
-      return declarations
-        .filter((d) => !ts.isSourceFile(d) && means(d, asType))
-        .map((node): Value => ({ node }));
+      const known = declaredAs.get(symbol) ?? new Map<boolean | undefined, Value[]>();
+      declaredAs.set(symbol, known);
+      const values =
+        known.get(asType) ??
+        declarations
+          .filter((d) => !ts.isSourceFile(d) && means(d, asType))
+          .map((node): Value => ({ node }));
+      known.set(asType, values);
+      return values;
     });
   }
+
+  /**
+   * What each symbol is declared as, for a type, a value or either. Each `C.run = …` is one more
+   * declaration of `C`, so going through them for every use would take the square of the time.
+   */
+  const declaredAs = new Map<ts.Symbol, Map<boolean | undefined, Value[]>>();
 
   /** What a declaration takes from another module; nothing when it takes from none. */
   function importedBy(declaration: ts.Declaration, asType?: boolean): Value[] | undefined {
