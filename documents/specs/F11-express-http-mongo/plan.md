@@ -144,15 +144,15 @@ A prototype followed routers, mounts and models in four real projects with F04's
 | **T1, mains: baseline** | LibreChat | 10,000 | 49.3 / 54.5 | 158.6 / 177.2 | 319.1 / 309.7 | – | **1,097 s** | **6,277 MB** | – | – |
 | T1, mains, Node's own heap limit | LibreChat | 10,000 | 25.8 / – | 93.9 / – | out of memory | – | – | – | – | – |
 
-"F11 added" is the comparison time and the peak memory minus those of the baseline rows. Each pull request of a part gives both numbers.
+**"F11 added: time" is timed directly**, not taken from the totals, which vary by 60 s between equal runs. T10, T18 and T26 put a timer around each piece of work of F11, in base and head, and add them up: the resolvers, applying `edits`, reading files with additions again, and hashing endpoints again in the comparison. The F11 column gives it for base / head. Work that F11 causes elsewhere, such as more links to trace, is not in it; the comparison time beside it shows when that is large. "F11 added: memory" is the peak memory minus that of the baseline row, because memory cannot be timed this way. Each pull request of a part gives both numbers.
 
 **How T1 measured** (2027-01-02, engine 0.3.1, Node 24.19, Intel Core Ultra 5 228V, 32 GB):
 
 - **Commits:** GrowthBook `e10a27e8` and LibreChat `94707095c4`, each against its parent. "Files" are those the engine parses. Stages are seconds for base / head. The comparison is everything that `runner analyze` does, except writing the report.
 - **Memory** is the largest physical memory of the whole process (`maxRSS`), not of the heap alone. The heap limit was `--max-old-space-size=6144`, except in the last row, where Node chose 4,288 MB. The largest heap seen at the end of a stage was 3,258 MB for GrowthBook and 5,757 MB for LibreChat.
-- **Noise:** two runs of the same commits on mains differ by 60 s. A smaller "F11 added" time says nothing from one run. Some Git commands and file searches ran beside both GrowthBook runs on mains, and short ones beside LibreChat.
+- **Noise:** two runs of the same commits on mains differ by 60 s, so the time that F11 added is timed directly. Some Git commands and file searches ran beside both GrowthBook runs on mains, and short ones beside LibreChat.
 - **Base and head:** the base was twice as slow as the head in the run on battery only. On mains the head was slower, by 8% to 20%, so it is no property of the base, and its cause was not looked for.
-- **Without a higher heap limit** LibreChat ended both times in F04 of the base, with Node's "JavaScript heap out of memory" and exit code 134.
+- **Without a higher heap limit** LibreChat was run twice. Both runs ended in F04 of the base with exit code 134. The second printed Node's "JavaScript heap out of memory"; the error text of the first was not kept.
 
 **Client requests outside tests** (estimated by T1, counted by T21 and T26)
 
@@ -174,7 +174,7 @@ A request is a call of a client outside tests. It counts as linked when it gives
 | Question | Used in T1 | Effect |
 | --- | --- | --- |
 | An Axios base is set, and the URL starts with an environment value, as in `axios.post(API_BASE_URL + 'logout')`. Is that a host of its own? | No, it is joined to the base, which gives `computed-path` | idurar: 5 linked requests. With yes, 10. |
-| The spec compares letter case. Express ignores it, unless `case sensitive routing` is set. | Case counts | VRMS: 5 requests that work are not linked, such as `/api/recurringEvents` to `/api/recurringevents`. |
+| Should paths be matched without regard to letter case, unless the application or router turns on case-sensitive routing (`app.enable('case sensitive routing')`, or `caseSensitive` of `Router`), as Express does? **Recommended: yes.** It changes "Matching" and AC15, where `/Users/admins` has no match today. | Case counts | VRMS: 5 requests that work are not linked, such as `/api/recurringEvents` to `/api/recurringevents`. |
 | A request with a repeated slash or one at the end, as in `/api/events//${id}`. The spec says only for endpoints that these are dropped. | They are dropped | VRMS: 3 links with a repeated slash, 6 with one at the end |
 | `Object.assign(env, json)` changes a member. Does that count as assigning it? | No, so `env.apiHost` is read as `''` | GrowthBook: 7 of its 8 linked requests rest on it. They are right, but the value that was read is not. |
 | `fetch` that a function gets as a parameter | No client | VRMS: 8 more requests in `backend/workers` are not seen. With them, 58 of 82 are linked (71%). |

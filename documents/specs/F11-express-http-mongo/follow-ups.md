@@ -9,8 +9,8 @@
   34 GB of memory, and it differs between computers. So a large project can end with an out-of-memory error of Node
   inside the limits of the SRS, and without the stable error code that NFR-10 asks for.
 - **Seen:** T1 compared LibreChat `94707095c4` with its parent without a higher limit. Node chose 4,288 MB, and both
-  runs ended in F04 of the base with "JavaScript heap out of memory" and exit code 134. With 6,144 MB the same
-  comparison finishes.
+  runs ended in F04 of the base with exit code 134. The second printed "JavaScript heap out of memory"; the error
+  text of the first was not kept. With 6,144 MB the same comparison finishes.
 - **Suggested fix:** start the engine with `--max-old-space-size=6144`. The worker (F17) needs the same for its child
   process.
 
