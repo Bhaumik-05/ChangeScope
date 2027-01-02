@@ -64,7 +64,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 - [x] **T9** Comparison of schemas, models and collections: detail kinds, a file renamed to another grammar, a file that was not read. Test: `packages/engine/test/change/data-entities.test.ts`, `packages/engine/test/change/mern-orders.test.ts`. Covers: AC10 (collection), AC20, AC28 (schema, model)
 - [x] **T27** A schema in a local `const` that is given to a `model` call of the same function. Then count the models of LibreChat's `data-schemas` that have their schema: 71 of 100 before, 99 after. The other one gets its schema from a function. Test: `mongo/local-schema.test.ts`, `packages/engine/test/change/data-entities.test.ts`. Covers: AC31
 - [x] **T28** The files that a collection came through, recorded where the follower steps into another file, and handed over in `foundIn`. T17 reuses it for endpoints. Test: `packages/engine/test/change/data-entities.test.ts`. Covers: AC10 (collection: name, database, passed on)
-- [ ] **T29** Firestore: a chain of calls that starts at a Firebase package, and a test for each other case. Test: `mongo/driver.test.ts`. Covers: AC32
+- [x] **T29** Firestore: a chain of calls that starts at a Firebase package, and a test for each other case. Test: `mongo/driver.test.ts`. Covers: AC32
 - [ ] **T10** What holds for everything, for MongoDB; SRS, decision 0007, specs and `CLAUDE.md`. Measure GrowthBook and LibreChat again, and report the time and memory that F11 added. Test: `mongo/safety.test.ts`. Covers: AC27 (MongoDB), choice 4. **First pull request.**
 
 **Part 2: Express** (engine 0.5.0)

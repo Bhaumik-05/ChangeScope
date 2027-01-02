@@ -184,6 +184,78 @@ function go() { return [db.collection('orders').where('a', '==', 1), admin.fires
     expect({ collections, links }).toEqual({ collections: [], links: [] });
   });
 
+  describe('of Firestore, in a package that lists MongoDB too (AC32)', () => {
+    const both = {
+      configs: {
+        'package.json': uses(
+          'mongodb',
+          'express',
+          'mongodb-legacy',
+          'firebase-admin',
+          'firebase',
+          '@google-cloud/firestore',
+        ),
+      },
+    };
+    const admin = `const admin = require('firebase-admin');\n`;
+
+    it.each([
+      ['what the package gives', admin, 'admin.firestore()'],
+      ['a chain of calls', admin, 'admin.app().firestore()'],
+      ['a longer chain', admin, 'admin.initializeApp({}).firestore().withConverter(x)'],
+      ['a chain that a const cuts in two', `${admin}const app = admin.app();\n`, 'app.firestore()'],
+      ['a const', `${admin}const db = admin.app().firestore();\n`, 'db'],
+      ['a subpath', "import { getFirestore } from 'firebase-admin/firestore';\n", 'getFirestore()'],
+      [
+        'the client package',
+        "import { getFirestore } from 'firebase/firestore';\n",
+        'getFirestore(x)',
+      ],
+      ['a class', "import { Firestore } from '@google-cloud/firestore';\n", 'new Firestore()'],
+      ['an import', "import { db } from './db';\n", 'db'],
+    ])('is none, through %s', async (_, head, on) => {
+      const { collections, links } = await found(
+        [
+          file('db.js', `${admin}exports.db = admin.app().firestore();`),
+          file(
+            'u.js',
+            `${head}export function go(x) { return ${on}.collection('orders').where('a', '==', 1); }`,
+          ),
+        ],
+        both,
+      );
+
+      expect({ collections, links }).toEqual({ collections: [], links: [] });
+    });
+
+    it.each([
+      ['a parameter', '', 'x'],
+      [
+        'mongodb-legacy',
+        "import { MongoClient } from 'mongodb-legacy';\n",
+        'new MongoClient(x).db()',
+      ],
+      [
+        'a chain of another package',
+        "import express from 'express';\nconst app = express();\n",
+        "app.get('db').use()",
+      ],
+      [
+        'a chain of the driver',
+        "import { MongoClient } from 'mongodb';\n",
+        'new MongoClient(x).db().admin()',
+      ],
+    ])('is inferred on %s', async (_, head, on) => {
+      const call = `${on}.collection('orders').find()`;
+      const { links } = await found(
+        [file('u.js', `${head}export function go(x) { return ${call}; }`)],
+        both,
+      );
+
+      expect(links).toEqual([link('READS', 'inferred', `${head.split('\n').length}:${call}`)]);
+    });
+  });
+
   it('needs MongoDB in the nearest package.json that has dependency fields', async () => {
     const body = `exports.go = (db) => db.collection('orders').where('a', '==', 1);`;
     const read = async (own: string, root = uses('mongodb')) =>

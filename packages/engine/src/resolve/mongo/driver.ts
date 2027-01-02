@@ -27,6 +27,8 @@ export function driverCollections(context: ScriptContext) {
   /** Where `x` of `x.collection()` comes from: MongoDB, Firestore, or something else. */
   function originOf(expression: ts.Expression): 'mongodb' | 'firestore' | 'unknown' {
     let written = unwrap(expression);
+    // What another method gives is not known to be MongoDB, but it is still of Firestore.
+    let proven: 'mongodb' | 'unknown' = 'mongodb';
     for (let steps = 0; steps < 10; steps += 1) {
       const made =
         ts.isCallExpression(written) || ts.isNewExpression(written) ? written : undefined;
@@ -36,16 +38,15 @@ export function driverCollections(context: ScriptContext) {
       if (member && firestore.test(member.specifier)) return 'firestore';
       if (member?.specifier === 'mongodb') {
         const gives = ts.isNewExpression(written) ? 'MongoClient' : 'MongoClient.connect';
-        return makes && read === gives ? 'mongodb' : 'unknown';
+        return makes && read === gives ? proven : 'unknown';
       }
       if (!makes && member?.specifier === 'mongoose') {
-        return read === 'connection' || read === 'connection.db' ? 'mongodb' : 'unknown';
+        return read === 'connection' || read === 'connection.db' ? proven : 'unknown';
       }
       if (ts.isCallExpression(written)) {
         const callee = unwrap(written.expression);
-        if (!ts.isPropertyAccessExpression(callee) || !passedOn.has(callee.name.text)) {
-          return 'unknown';
-        }
+        if (!ts.isPropertyAccessExpression(callee)) return 'unknown';
+        if (!passedOn.has(callee.name.text)) proven = 'unknown';
         written = unwrap(callee.expression);
         continue;
       }
