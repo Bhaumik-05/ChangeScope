@@ -210,7 +210,8 @@ export const linkMongo =
           const targetId = found && 'model' in found ? ids.get(found.model) : undefined;
           if (!source || targetId === undefined) continue;
           const edge = 'at' in target ? byModelName : { rule: 'model-operation' };
-          link(newId(source.id), targetId, range, { type, ...edge });
+          const rule = on ? edge.rule : 'document-operation';
+          link(newId(source.id), targetId, range, { type, ...edge, rule });
         }
       });
     }

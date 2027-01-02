@@ -25,7 +25,7 @@ async function inGo(body: string, parameters = 'x') {
     unresolved,
   };
 }
-const write = (line: number, call: string, rule = 'model-operation resolved') =>
+const write = (line: number, call: string, rule = 'document-operation resolved') =>
   `u.js|function|go WRITES order.js|model|Order ${rule} @ ${line}:${call}`;
 
 describe('a document of a model (AC23)', () => {
@@ -48,7 +48,7 @@ describe('a document of a model (AC23)', () => {
     const places = [...(own ? [`3:${own}`] : []), '4:doc.save()'];
     expect(writes).toHaveLength(1);
     expect(writes[0]).toContain(
-      'u.js|function|go WRITES order.js|model|Order model-operation resolved @ ',
+      'u.js|function|go WRITES order.js|model|Order document-operation resolved @ ',
     );
     for (const place of places) expect(writes[0]).toContain(place);
     expect(unresolved).toEqual([]);
@@ -108,7 +108,7 @@ describe('a document of a model (AC23)', () => {
   it('is not a list that create gives', async () => {
     const { writes } = await inGo('const doc = await Order.create([x]);\ndoc.save();');
 
-    expect(writes).toEqual([write(3, 'Order.create([x])')]);
+    expect(writes).toEqual([write(3, 'Order.create([x])', 'model-operation resolved')]);
   });
 
   it('is not an inner variable of the same name, nor a module-level one', async () => {
@@ -139,7 +139,7 @@ function none(x) { const doc = new (mongoose.model('None'))(x); doc.save(); }`,
     ]);
 
     expect(links.filter((l) => l.includes(' WRITES '))).toEqual([
-      write(3, 'new Model(x).save()', 'model-name inferred'),
+      write(3, 'new Model(x).save()', 'document-operation inferred'),
     ]);
     expect(unresolved).toEqual(["unknown-model u.js|function|none @ 4:mongoose.model('None')"]);
   });
@@ -156,7 +156,7 @@ module.exports = mongoose.model('M', new mongoose.Schema({}));`,
 
     expect(links.filter((l) => l.startsWith('u.js|function|go'))).toEqual([
       'u.js|function|go CALLS m.js|model|M new resolved @ 2:new M(x)',
-      'u.js|function|go WRITES m.js|model|M model-operation resolved @ 2:new M(x).save()',
+      'u.js|function|go WRITES m.js|model|M document-operation resolved @ 2:new M(x).save()',
     ]);
     expect(unresolved).toEqual([]);
   });
