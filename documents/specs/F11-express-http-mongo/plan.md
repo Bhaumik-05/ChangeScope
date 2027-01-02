@@ -51,7 +51,7 @@ New tests are in `packages/engine/test/resolve/` unless a path is given: `mongo/
 
 **Part 1: MongoDB and replacing** (engine 0.4.0)
 
-- [ ] **T1** Measure before any F11 code. No product code. Test: none; the check is the two filled tables under "Measurements", and the stop rule. Covers: no criterion (spec, question 4)
+- [x] **T1** Measure before any F11 code. No product code. Test: none; the check is the two filled tables under "Measurements", and the stop rule. Covers: no criterion (spec, question 4)
   - **Time and memory** of GrowthBook and LibreChat: each stage, and one comparison of two revisions, each run alone. Memory is the peak of the whole process, with a heap limit of 6 GB.
   - **Requests that can be linked** in VRMS, idurar, GrowthBook and LibreChat. The throwaway prototype is written again outside the repository, and extended with the static values, addresses and matching of the spec. For each project it gives the requests outside tests, how many would be linked, and the reasons of the others. Requests that depend on a parameter are counted apart, with the number of their callers.
 - [ ] **T2** The shared context, with the output of F04 unchanged, and `edits` with their checks. A file on which a later resolver overflows is reported (choice 4). Test: `context.test.ts`, `packages/engine/test/apply-edits.test.ts`. Covers: AC29 (references follow a replaced entity), choice 4
@@ -120,7 +120,7 @@ A prototype followed routers, mounts and models in four real projects with F04's
 | What does looking for routes, models and requests cost? | VRMS 0.1 s, idurar 0.2 s, GrowthBook 2.7 s, LibreChat 10.3 s |
 | How many route calls lead to an application? | VRMS 58 of 62, idurar 70 of 70, GrowthBook 713 of 713, LibreChat 625 of 708. The prototype did not follow functions that return a router. |
 | Are route paths static? | Literal in 62 of 62 calls in VRMS, 59 of 70 in idurar and 712 of 713 in GrowthBook. The other 11 of idurar are templates in a function that a loop over its entities calls. |
-| Are request URLs static? | VRMS: 36 of 82 start with literal text, and others come from class fields and constants. idurar: 21 of 27 are a value followed by something. GrowthBook: 2 of 47 are literal. |
+| Are request URLs static? | VRMS: 36 of 82 start with literal text, and others come from class fields and constants. idurar: 21 of 27 are a value followed by something. GrowthBook: 2 of 47 are literal. T1 counts 27, because calls of its own `fetch` function are callers of a wrapper. |
 | Are models found? | VRMS 10 `model` calls, idurar 98, GrowthBook 43, LibreChat 0. See amendment A1 for the reason. |
 | How long does LibreChat take? | Parsing got through 4,340 of 10,000 files in 60 s. F04 on it was not measured. |
 | How much memory does LibreChat take? | 3.9 GB of heap were in use after the prototype. That is no peak: it ran without F03 and F04, so the real number is higher. |
@@ -137,19 +137,48 @@ A prototype followed routers, mounts and models in four real projects with F04's
 
 | Task | Project | Files | Snapshot | Parse | F04 | F11 | Comparison | Peak memory | F11 added: time | F11 added: memory |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T1 | GrowthBook | | | | | – | | | – | – |
-| T1 | LibreChat | | | | | – | | | – | – |
+| T1, battery | GrowthBook | 5,312 | 25.7 / 21.2 | 98.7 / 57.5 | 123.8 / 42.7 | – | 378 s | 4,227 MB | – | – |
+| T1, mains 1 | GrowthBook | 5,312 | 10.5 / 11.6 | 36.8 / 54.0 | 113.7 / 127.8 | – | 371 s | 3,246 MB | – | – |
+| **T1, mains 2: baseline** | GrowthBook | 5,312 | 20.4 / 19.7 | 76.3 / 78.8 | 102.2 / 116.4 | – | **431 s** | **3,507 MB** | – | – |
+| T1, battery, then mains | LibreChat | 10,000 | 26.4 / 57.4 | 125.1 / 185.6 | 247.6 / 344.4 | – | 1,022 s | 6,288 MB | – | – |
+| **T1, mains: baseline** | LibreChat | 10,000 | 49.3 / 54.5 | 158.6 / 177.2 | 319.1 / 309.7 | – | **1,097 s** | **6,277 MB** | – | – |
+| T1, mains, Node's own heap limit | LibreChat | 10,000 | 25.8 / – | 93.9 / – | out of memory | – | – | – | – | – |
 
-"F11 added" is the comparison time and the peak memory minus those of T1. Each pull request of a part gives both numbers.
+"F11 added" is the comparison time and the peak memory minus those of the baseline rows. Each pull request of a part gives both numbers.
+
+**How T1 measured** (2027-01-02, engine 0.3.1, Node 24.19, Intel Core Ultra 5 228V, 32 GB):
+
+- **Commits:** GrowthBook `e10a27e8` and LibreChat `94707095c4`, each against its parent. "Files" are those the engine parses. Stages are seconds for base / head. The comparison is everything that `runner analyze` does, except writing the report.
+- **Memory** is the largest physical memory of the whole process (`maxRSS`), not of the heap alone. The heap limit was `--max-old-space-size=6144`, except in the last row, where Node chose 4,288 MB. The largest heap seen at the end of a stage was 3,258 MB for GrowthBook and 5,757 MB for LibreChat.
+- **Noise:** two runs of the same commits on mains differ by 60 s. A smaller "F11 added" time says nothing from one run. Some Git commands and file searches ran beside both GrowthBook runs on mains, and short ones beside LibreChat.
+- **Base and head:** the base was twice as slow as the head in the run on battery only. On mains the head was slower, by 8% to 20%, so it is no property of the base, and its cause was not looked for.
+- **Without a higher heap limit** LibreChat ended both times in F04 of the base, with Node's "JavaScript heap out of memory" and exit code 134.
 
 **Client requests outside tests** (estimated by T1, counted by T21 and T26)
 
 | Task | Project | Requests | Linked | In a wrapper (callers) | Other reasons |
 | --- | --- | --- | --- | --- | --- |
-| | VRMS | | | | |
-| | idurar | | | | |
-| | GrowthBook | | | | |
-| | LibreChat | | | | |
+| T1 | VRMS | 74 | **58 (78%)** | 25 (10 callers, 5 linked) | 7 foreign host, 5 letter case, 3 `relative-path`, 1 `unknown-base-url` |
+| T1 | idurar | 27 | 5 (19%) | 20 (108 callers, 40 linked) | 21 `computed-path`, 1 foreign host |
+| T1 | GrowthBook | 27 | 8 (30%) | 12 (176 callers, 1 linked) | Mostly `computed-path` and foreign hosts |
+| T1 | LibreChat | 101 | 0 | 52 (570 callers, 0 linked) | Mostly `computed-path`: the start of the URL cannot be read |
+
+A request is a call of a client outside tests. It counts as linked when it gives at least one link: its own, or that of one of its callers. All four are at the heads that F13 pins. Without the foreign hosts, VRMS has 58 of 67.
+
+**Result of T1: no stop rule was hit.** GrowthBook stays under 540 s, and the estimate for VRMS is above half. LibreChat is above 600 s and 6 GB before any F11 code; see [follow-ups.md](follow-ups.md), item 2.
+
+**How good the estimate is.** All 58 endpoints and every link of VRMS, the links of idurar and the 8 linked requests of GrowthBook were compared with the sources by Claude Code, not by a developer. None was false. Ports are not used, and limitations are not made.
+
+**What T1 found that the spec does not settle.** Each needs a decision of the owner before part 3 (T19). The table above uses the reading in the second column.
+
+| Question | Used in T1 | Effect |
+| --- | --- | --- |
+| An Axios base is set, and the URL starts with an environment value, as in `axios.post(API_BASE_URL + 'logout')`. Is that a host of its own? | No, it is joined to the base, which gives `computed-path` | idurar: 5 linked requests. With yes, 10. |
+| The spec compares letter case. Express ignores it, unless `case sensitive routing` is set. | Case counts | VRMS: 5 requests that work are not linked, such as `/api/recurringEvents` to `/api/recurringevents`. |
+| A request with a repeated slash or one at the end, as in `/api/events//${id}`. The spec says only for endpoints that these are dropped. | They are dropped | VRMS: 3 links with a repeated slash, 6 with one at the end |
+| `Object.assign(env, json)` changes a member. Does that count as assigning it? | No, so `env.apiHost` is read as `''` | GrowthBook: 7 of its 8 linked requests rest on it. They are right, but the value that was read is not. |
+| `fetch` that a function gets as a parameter | No client | VRMS: 8 more requests in `backend/workers` are not seen. With them, 58 of 82 are linked (71%). |
+| A wrapper without callers: AC16 says `computed-path`, and "Wrappers" says "reported as usual" | As usual, so `/api/users/${id}` is linked | VRMS: 13 links |
 
 **The limits** are in SRS §5.1, "Default Limits", and NFR-03 asks that they are enforced and that each one reached is reported:
 
@@ -163,10 +192,10 @@ The SRS names no other repository size for the time and the memory, so they hold
 | Limit | LibreChat (commit `94707095c4`, 2026-12-24) | Inside? |
 | --- | --- | --- |
 | 10,000 files | 10,526 files of the six types, 5,698 without tests. F02 kept exactly 10,000 and skipped the rest. | **No.** `FILE_LIMIT_REACHED`, and the last files by path are missing |
-| 6 GB | `quality.md` measured 4.8 GB for 9,851 files, before most of the engine existed. The 3.9 GB above are no peak. | Probably, not proven |
-| 10 minutes | 106 s for one revision in `quality.md`. A comparison with the present engine was never measured. | Not known; T1 |
+| 6 GB (6,144 MB) | 6,277 and 6,288 MB for a comparison, measured by T1 | **No** |
+| 10 minutes | 1,022 and 1,097 s for a comparison, measured by T1 | **No** |
 
-Node's own heap limit is 4.5 GB on the computer used, below the 6 GB of the SRS, and the runner does not raise it. So a large project can end with an out-of-memory error inside the limits. T1 runs with `NODE_OPTIONS=--max-old-space-size=6144` and also notes whether the run ends without it. Raising it in the runner is no part of F11; see [follow-ups.md](follow-ups.md), item 1.
+Node's own heap limit is 4.5 GB on the computer used, below the 6 GB of the SRS, and the runner does not raise it. So a large project can end with an out-of-memory error inside the limits. T1 ran with a limit of 6 GB. Without it, LibreChat ends in that error. Raising it in the runner is no part of F11; see [follow-ups.md](follow-ups.md), item 1.
 
 **Stop rule**, for T1 and for the measurement after each part. F09 measured 487 s for a comparison of GrowthBook, which has 5,322 files and is inside the limits.
 
