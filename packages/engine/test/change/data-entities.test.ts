@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { analyzeImpact } from '../../src/index.ts';
 import type { TestEntry } from '../helpers/git-repo.ts';
 import { compareFiles, lines } from './helpers.ts';
 
@@ -60,6 +61,54 @@ describe('a changed schema or model (AC20)', { timeout: 60_000 }, () => {
       changed: ['modified m.js|model|Order: data-access'],
       limitations: [],
     });
+  });
+});
+
+describe('a schema in a local const (AC31)', { timeout: 60_000 }, () => {
+  const make = (schema: string, index: string, more = '') => ({
+    'm.js': `${mongoose}function make() {
+  const schema = ${schema};
+  schema.index(${index});
+  ${more}return mongoose.model('X', schema);
+}
+`,
+  });
+  const before = make(fields('a'), '{ a: 1 }');
+
+  it.each([
+    ['a field', fields('a', 'b')],
+    ['an option', "new mongoose.Schema({ a: String }, { collection: 'x' })"],
+  ])('is all that changes with %s', async (_, schema) => {
+    expect(await compared(before, make(schema, '{ a: 1 }'))).toEqual({
+      changed: ['modified m.js|schema|X.schema: schema'],
+      limitations: [],
+    });
+  });
+
+  it('is not changed by a later statement, which belongs to the function', async () => {
+    expect(await compared(before, make(fields('a'), '{ a: -1 }'))).toEqual({
+      changed: ['modified m.js|function|make: body'],
+      limitations: [],
+    });
+  });
+
+  it('affects what uses either of its two models', async () => {
+    const second = "mongoose.model('Y', schema);\n  ";
+    const use = (name: string) =>
+      `${mongoose}exports.go = () => mongoose.model('${name}').find();\n`;
+    const comparison = await compareFiles(
+      { ...manifest, ...make(fields('a'), '{}', second), 'x.js': use('X'), 'y.js': use('Y') },
+      make(fields('a', 'b'), '{}', second),
+    );
+    const { impacts } = analyzeImpact(comparison);
+
+    expect(comparison.changes.changedEntities.map(({ key }) => key)).toEqual([
+      '.|m.js|schema|Y.schema',
+    ]);
+    const inHead = impacts.filter(({ revision }) => revision === 'head');
+    expect(
+      inHead.map((i) => `${i.entityId.slice(i.entityId.indexOf('|') + 1)} ${i.distance}`).sort(),
+    ).toEqual(['m.js|model|X 1', 'm.js|model|Y 1', 'x.js|function|go 2', 'y.js|function|go 2']);
   });
 });
 

@@ -18,6 +18,8 @@ export interface Definition {
     lookupName?: string;
     /** The second argument of the `model` call. */
     schema: ts.Expression;
+    /** The schema that is made for this model: in that argument, or in a `const` that it names. */
+    own?: ts.Expression;
   };
 }
 
@@ -68,6 +70,13 @@ function exportedAs(made: ts.Expression): string | undefined {
     if (ts.isPropertyAssignment(node)) name = node.name.getText();
     else if (!ts.isObjectLiteralExpression(node)) return undefined;
   }
+}
+
+/** The function around a node. */
+function functionAround(node: ts.Node): ts.Node | undefined {
+  let around = node.parent;
+  while (around && !ts.isFunctionLike(around)) around = around.parent;
+  return around;
 }
 
 const either = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
@@ -147,7 +156,22 @@ export function mongooseDefinitions(context: ScriptContext) {
     return isMember(written.expression, 'model') ? [name, schema] : undefined;
   }
 
-  /** The model that an expression makes, and the schema written inside its call. */
+  /** The schema that the argument of a `model` call makes, or the local `const` that it names. */
+  function ownSchema(argument: ts.Expression): ts.Expression | undefined {
+    const written = unwrap(argument);
+    if (isSchema(written)) return written;
+    if (!ts.isIdentifier(written)) return undefined;
+    const [declaration, another] = follow.symbolOf(written)?.declarations ?? [];
+    if (!declaration || another || !ts.isVariableDeclaration(declaration)) return undefined;
+    const { initializer, name } = declaration;
+    if (!initializer || !ts.isIdentifier(name)) return undefined;
+    if (!(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return undefined;
+    const around = functionAround(declaration);
+    const isLocal = around !== undefined && around === functionAround(written);
+    return isLocal && isSchema(initializer) ? unwrap(initializer) : undefined;
+  }
+
+  /** The model that an expression makes. */
   function modelOf(made: ts.Expression, name: string, held: Partial<Definition>): Definition[] {
     const given = modelArguments(made);
     if (!given) return [];
@@ -155,22 +179,33 @@ export function mongooseDefinitions(context: ScriptContext) {
     const lookupName = staticText(registered);
     const written = lookupName ?? '';
     if (!(name || written)) return [];
+    const own = ownSchema(schema);
+    const registeredName = written || name;
     const model = {
       made,
       name: name || written,
       qualifiedName: name || written,
       exported: exportedAs(made) !== undefined,
       ...held,
-      model: { registeredName: written || name, schema, ...(written && { lookupName }) },
+      model: { registeredName, schema, ...(own && { own }), ...(written && { lookupName }) },
     };
-    if (!isSchema(schema)) return [model];
-    const inside = {
-      made: unwrap(schema),
-      name: `${model.name}.schema`,
-      qualifiedName: `${model.qualifiedName}.schema`,
-      exported: false,
-    };
-    return [model, inside];
+    return [model];
+  }
+
+  /** The schemas that models make: one for each place, named after the first model there. */
+  function ownSchemas(definitions: readonly Definition[]): Definition[] {
+    const schemas = new Map<ts.Expression, Definition>();
+    const inOrder = [...definitions].sort((a, b) => a.made.getStart() - b.made.getStart());
+    for (const { name, qualifiedName, model } of inOrder) {
+      if (!model?.own || schemas.has(model.own)) continue;
+      schemas.set(model.own, {
+        made: model.own,
+        name: `${name}.schema`,
+        qualifiedName: `${qualifiedName}.schema`,
+        exported: false,
+      });
+    }
+    return [...schemas.values()];
   }
 
   /** The lookup that an expression is. */
@@ -258,7 +293,7 @@ export function mongooseDefinitions(context: ScriptContext) {
         pending.push(child);
       });
     }
-    return found;
+    return [...found, ...ownSchemas(found)];
   }
 
   return { definitionsIn, lookupsIn };

@@ -28,7 +28,9 @@
 
 ### 3. A schema in a local variable of a function has no entity
 
-- **Priority:** before T10. The owner decided on 2027-01-02 to build it: amendment A2 (AC31), task T27, once approved.
+- **Priority:** before T10. The owner decided on 2027-01-02 to build it: amendment A2 (AC31).
+- **Done in T27.** Of these 100 models 99 now have the link. One of the 29 was no local `const`: the schema of
+  `ChannelReply` is what a function returns, for which the spec makes no entity.
 - **Effect:** the spec makes a schema of a module-level binding, of one written inside the `model` call, and of a
   whole export. A schema that a function keeps in a local `const` and then gives to `model('X', schema)` is none of
   these. Its model has no `USES_SCHEMA` link, and a change to the schema changes only the function around it, so

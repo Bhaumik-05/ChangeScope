@@ -141,13 +141,13 @@ export const linkMongo =
     };
     const usesSchema = { type: 'USES_SCHEMA', rule: 'model-schema' } as const;
 
-    // A schema that is written inside the call is not a use that F04 could see.
-    for (const [{ variable, made, model }, id] of ids) {
-      if (model || variable) continue;
-      const range = rangeOf(made);
-      const holder = modelAt.get(at(sources.pathOf(made.getSourceFile()) ?? '', range));
-      const sourceId = holder && ids.get(holder);
-      if (sourceId !== undefined) link(sourceId, id, range, usesSchema);
+    // A schema written inside the call, or in a local `const`, is not a use that F04 could see.
+    const madeAt = new Map([...ids].map(([{ made }, id]) => [made, id]));
+    for (const [{ model }, id] of ids) {
+      const schemaId = model?.own && madeAt.get(model.own);
+      if (model && schemaId !== undefined) {
+        link(id, schemaId, rangeOf(unwrap(model.schema)), usesSchema);
+      }
     }
 
     const targetOf = targetFollower(context, ids.keys(), lookups);
